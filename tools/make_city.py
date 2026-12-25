@@ -77,7 +77,8 @@ W = {}
 for f in ('n', 's'):
     for e in json.load(open(f'{WORK}/osm/city-roads-{f}.json'))['elements']:
         if e['tags'].get('highway') in WIDE and e['tags'].get('covered') != 'yes' and len(e['geometry']) > 1: W[e['id']] = e
-correct_streets(); RAW = [[e['id'], e['tags']['highway'], e['tags'].get('name', ''), round(e.get('wide') or WIDE[e['tags']['highway']], 2), 1 if e['tags'].get('oneway') in ('yes', '1', '-1') or e['tags'].get('junction') == 'roundabout' else 0, [round(v, 2) for c in e['geometry'] for v in P((c['lon'], c['lat']), 'osm')], 1 if 'wide' in e else 0] for e in W.values()] # for the editor
+def wide(e): t = e['tags']; return e.get('wide') or WIDE[t['highway']] * (.62 if t.get('oneway') == 'yes' and t['highway'] in MAIN and 'link' not in t['highway'] else 1) # one half of a divided road
+correct_streets(); RAW = [[e['id'], e['tags']['highway'], e['tags'].get('name', ''), round(wide(e), 2), 1 if e['tags'].get('oneway') in ('yes', '1', '-1') or e['tags'].get('junction') == 'roundabout' else 0, [round(v, 2) for c in e['geometry'] for v in P((c['lon'], c['lat']), 'osm')], 1 if 'wide' in e else 0] for e in W.values()] # for the editor
 up = []; measured = []
 for f in layer('roads'):
     p = f['properties']; l = line(f)
@@ -100,7 +101,38 @@ def node(c): return nodes.setdefault((round(c['lat'], 7), round(c['lon'], 7)), l
 for e in W.values():
     t = e['tags']; g = [P((c['lon'], c['lat']), 'osm') for c in e['geometry']]; ids = [node(c) for c in e['geometry']]
     if t.get('oneway') == '-1': g.reverse(); ids.reverse()
-    ways.append({'k': t['highway'], 'one': t.get('oneway') in ('yes', '1', '-1') or t.get('junction') == 'roundabout', 'w': e.get('wide') or WIDE[t['highway']] * (.62 if t.get('oneway') == 'yes' and t['highway'] in MAIN and 'link' not in t['highway'] else 1), 'n': t.get('name', ''), 'ids': ids, 'g': g})
+    ways.append({'k': t['highway'], 'one': t.get('oneway') in ('yes', '1', '-1') or t.get('junction') == 'roundabout', 'w': wide(e), 'id': e['id'], 'n': t.get('name', ''), 'ids': ids, 'g': g})
+# widths read with the tool Widths of the map editor: both edges at some places along a street. Between two places the width goes over evenly, and the street moves to the middle of its edges
+READ = defaultdict(list); bend = defaultdict(list); n_read = 0
+for q, g in cor('width', 'add'): READ[str(q['osm'])].append([P(c) for c in g['coordinates']])
+def beside_at(l, s): a, b = l.interpolate(max(0, s - .5)), l.interpolate(min(l.length, s + .5)); d = np.array([b.x - a.x, b.y - a.y]); d /= np.hypot(*d) + 1e-9; return np.array([-d[1], d[0]])
+for w in ways:
+    l = LineString(w['g']); r = []
+    for a, b in READ.pop(str(w['id']), []):
+        m = np.mean([a, b], 0); s = l.project(Point(m)); q = l.interpolate(s); d = math.dist(a, b); far = math.dist(m, (q.x, q.y))
+        if far > 12 or not 2 <= d <= 60: say('  a width that does not fit its street:', w['id'], round(d, 1), 'm wide,', round(far, 1), 'm beside it'); continue
+        r.append((s, float((m - (q.x, q.y)) @ beside_at(l, s)), d))
+    if not r: continue
+    r.sort(); S_, O_, D_ = map(np.array, zip(*r)); n_read += len(r); at_ = [l.project(Point(c)) for c in w['g']]
+    if w['g'][0] == w['g'][-1]: at_[-1] = l.length
+    v = list(zip(at_, w['ids'], w['g']))
+    for k, s in enumerate(S_): # a corner where it was read, so that the width changes there and not elsewhere
+        if min(abs(s - a) for a in at_) > 1: q = l.interpolate(s); n = nodes[('read', w['id'], k)] = len(nodes); v.append((s, n, (q.x, q.y)))
+    v.sort(key=lambda t: t[0]); w['ids'], w['g'] = [t[1] for t in v], [t[2] for t in v]; w['prof'] = (S_ / l.length, D_); w['w'] = float(np.interp(np.linspace(0, 1, 50), *w['prof']).mean())
+    for s, n, _ in v: bend[n].append((beside_at(l, s), np.interp(s, S_, O_)))
+for n in READ: say('  widths for a street that is gone:', n)
+move = {}
+for n, c in bend.items(): d = np.linalg.lstsq(np.array([a for a, _ in c]), np.array([b for _, b in c]), rcond=.35)[0]; move[n] = d * min(1, 8 / (np.hypot(*d) + 1e-9)) # where two such streets meet, the place that suits both
+for w in ways: w['g'] = [(c[0] + move[n][0], c[1] + move[n][1]) if n in move else c for n, c in zip(w['ids'], w['g'])]
+ends = defaultdict(list)
+for w in ways:
+    if 'prof' in w: ends[w['ids'][0]].append((w['k'], w['n'], w['prof'][1][0])); ends[w['ids'][-1]].append((w['k'], w['n'], w['prof'][1][-1]))
+for w in ways: # pieces too short to be asked for take the width of their neighbours
+    if 'prof' not in w and LineString(w['g']).length < 25: q = [d for n in (w['ids'][0], w['ids'][-1]) for k, m, d in ends[n] if (k, m) == (w['k'], w['n'])]; w['w'] = float(np.mean(q)) if q else w['w']
+if n_read: say('widths read from the picture', n_read, 'on streets', sum('prof' in w for w in ways), 'moved sideways: median', round(float(np.median([abs(o) for c in bend.values() for _, o in c])), 2), 'm')
+def width_on(w, l, q): return float(np.interp(l.project(Point(q), normalized=True), *w['prof']))
+def local(w, g): return w['w2'] if 'prof' not in w or w['w2'] != w['w'] else float(np.mean([width_on(w, LineString(w['g']), LineString(g).interpolate(t, True).coords[0]) for t in np.linspace(.05, .95, 9)]))
+
 place = {}; wide_at = {}
 for w in ways:
     for i, (n, c) in enumerate(zip(w['ids'], w['g'])):
@@ -110,7 +142,13 @@ for w in ways:
         else: place.setdefault(n, place.get(n, []))
 for w in ways: w['g'] = [tuple(np.mean(place[n], 0)) if place.get(n) else c for n, c in zip(w['ids'], w['g'])]; q = [wide_at[(id(w), i)] for i in range(len(w['g'])) if (id(w), i) in wide_at]; w['w2'] = float(np.median(q)) if len(q) > len(w['g']) / 2 else w['w']
 UP25 = UP.buffer(2.5); shapely.prepare(UP25)
-def surface(ws): return unary_union([p for w in ws for l in lines(LineString(w['g']).difference(UP25) if len(w['g']) > 1 else LineString()) for p in [l.buffer(w['w'] / 2, quad_segs=4)]])
+def body(w): # the asphalt of one street
+    if len(w['g']) < 2: return []
+    l = LineString(w['g']); free_ = lines(l.difference(UP25))
+    if 'prof' not in w: return [p.buffer(w['w'] / 2, quad_segs=4) for p in free_]
+    disc = lambda q: Point(q).buffer(width_on(w, l, q) / 2, quad_segs=6)
+    return [disc(a).union(disc(b)).convex_hull for p in free_ for a, b in zip(p.coords, p.coords[1:])]
+def surface(ws): return unary_union([p for w in ws for p in body(w)])
 close = lambda g, r: g.buffer(r, quad_segs=5).buffer(-r, quad_segs=5)
 osm_main, osm_all = surface([w for w in ways if w['k'] in MAIN]), surface(ways)
 ROAD = close(unary_union([osm_all, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); ROADMAIN = close(unary_union([osm_main, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); shapely.prepare(ROAD)
@@ -245,7 +283,7 @@ for w in ways:
     for i in range(1, len(w['ids'])):
         if deg[w['ids'][i]] > 2 or i == len(w['ids']) - 1:
             g = w['g'][a:i + 1]; ids = (w['ids'][a], w['ids'][i])
-            if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': w['w2'], 'one': w['one'], 'k': w['k'], 'n': w['n']}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
+            if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': local(w, g), 'one': w['one'], 'k': w['k'], 'n': w['n']}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
             a = i
 edges = [e for e in edges if e['k'] != 'service']
 while True: # what one cannot get out of again is left out
@@ -426,5 +464,5 @@ signals = [[*map(r2, P(f['geometry']['coordinates'])), f['properties'].get('face
 D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops})
 D('city', {'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
 for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
-D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b)] for l, a, b, _ in up], 'kit': KIT})
+D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right, 1 if the width is measured and not estimated]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b), int(p.get('basis_width') == 'measured')] for l, a, b, p in up], 'kit': KIT})
 if COR: say('corrections used:', dict(used_c), 'of', len(COR))

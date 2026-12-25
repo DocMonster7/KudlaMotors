@@ -4,17 +4,17 @@
 header{grid-column:1/4;display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--p)}header b{color:var(--y);font-size:17px;margin-right:14px}header span{margin-left:auto;opacity:.85}
 aside{padding:10px;overflow:auto;background:var(--p);border-top:1px solid #0004}button,select,input{font:inherit;color:var(--t);background:#3a404b;border:1px solid #0005;border-radius:6px;padding:5px 9px}button{cursor:pointer}button:hover{background:#4a5160}button.on{background:var(--y);color:var(--d);font-weight:600}button:disabled{opacity:.45;cursor:default}
 #tools button{display:flex;justify-content:space-between;width:100%;margin-bottom:5px}#tools kbd{opacity:.55;font:12px monospace}h3{margin:14px 0 6px;font-size:13px;color:var(--y)}h3:first-child{margin-top:0}label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}label input:not([type=checkbox]),label select{width:150px}input[type=range]{padding:0}
-canvas{width:100%;height:100%;display:block;cursor:crosshair}#view{position:relative;overflow:hidden;background:#8fae74}footer{grid-column:1/4;padding:6px 12px;background:var(--p);display:flex;gap:20px;min-height:31px}footer #pos{margin-left:auto;font-variant-numeric:tabular-nums}.warn{color:#ffb38a}small{opacity:.75;display:block}pre{white-space:pre-wrap;font-size:11px;max-height:180px;overflow:auto;background:#0003;padding:6px;border-radius:6px}
+canvas{width:100%;height:100%;display:block;cursor:crosshair}#view{position:relative;overflow:hidden;background:#8fae74}.w #side>:not(#props):not(#log),.w #show{display:none}#thanks{position:absolute;right:0;bottom:0;padding:2px 8px;background:#000a;font-size:11px;pointer-events:none}footer{grid-column:1/4;padding:6px 12px;background:var(--p);display:flex;gap:20px;min-height:31px}footer #pos{margin-left:auto;font-variant-numeric:tabular-nums}.warn{color:#ffb38a}small{opacity:.75;display:block}pre{white-space:pre-wrap;font-size:11px;max-height:180px;overflow:auto;background:#0003;padding:6px;border-radius:6px}
 </style>
 <header><b>Kudla Motors map editor</b><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button><button id="save" title="Ctrl+S">Save</button><button id="build" hidden>Build the city</button><span id="count"></span></header>
 <aside><h3>Tools</h3><div id="tools"></div>
 <h3>Show</h3><div id="show"></div>
 <h3>Find a street</h3><input id="find" list="names" style="width:100%" placeholder="name"><datalist id="names"></datalist></aside>
-<div id="view"><canvas id="c"></canvas></div>
-<aside><h3>Source of what you draw now</h3>
+<div id="view"><canvas id="c"></canvas><div id="thanks" hidden>Picture: Esri, Vantor, Earthstar Geographics, and the GIS User Community</div></div>
+<aside id="side"><h3>Source of what you draw now</h3>
 <label>Source <select id="skind"><option value="">choose</option><option value="own photo from above">own photo from above</option><option value="seen on the street">seen on the street</option><option value="measured on the street">measured on the street</option><option value="openstreetmap">OpenStreetMap</option><option value="free picture">free picture (name it)</option></select></label>
 <label>Name, link <input id="sname"></label><label>Date seen <input id="sdate" type="date"></label><label>Known by <select id="sbasis"><option>estimated</option><option>mapped</option><option>measured</option></select></label>
-<small>The satellite layer is only for checking against and finding your way. What you draw needs one of these sources.</small>
+<small>The satellite layers are for checking against and finding your way; widths are read with the tool Widths. What you draw needs one of these sources.</small>
 <h3>Reference picture</h3><input type="file" id="file" accept="image/*" style="width:100%"><div id="pics"></div>
 <h3>Chosen</h3><div id="props"><small>Nothing. Choose something with the arrow tool.</small></div><pre id="log" hidden></pre></aside>
 <footer><span id="hint"></span><span id="msg"></span><span id="pos"></span></footer>
