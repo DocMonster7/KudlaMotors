@@ -214,7 +214,9 @@ ALLB = STRtree([b[0] for b in B]); BP = [b[0] for b in B]
 
 # ================= footpaths, zebra crossings, lines on the road
 mt = tiles(ROADMAIN); hold = unary_union([BP[i].buffer(.25) for i in set(ALLB.query(mt, predicate='dwithin', distance=4)[1])])
-FP = ROADMAIN.buffer(2.1, join_style='mitre', mitre_limit=1.5).difference(ROAD).difference(hold).buffer(-.35).buffer(.35, join_style='mitre').intersection(AREA); foot = defaultdict(lambda: [[], []]); nt = 0
+walked = [(line(f), f['properties'].get('width_m') or 1.5) for f in layer('footpaths') if f['properties']['kind'] in ('footpath', 'raised-walk')] # only footpaths that somebody saw: no record, no footpath
+off_ = [(l.interpolate(.5, True).distance(ROAD) - w / 2) for l, w in walked]; say('recorded footpaths', len(walked), 'km', round(sum(l.length for l, _ in walked) / 1000, 1), 'gap to the road: median', round(float(np.median(off_)), 2), 'p10, p90', np.percentile(off_, [10, 90]).round(2))
+FP = unary_union([l.buffer(w / 2 + .1, cap_style='flat', join_style='mitre', mitre_limit=1.5) for l, w in walked]).buffer(.4, join_style='mitre').buffer(-.4, join_style='mitre').difference(ROAD).difference(hold).buffer(-.3).buffer(.3, join_style='mitre').intersection(AREA); foot = defaultdict(lambda: [[], []]); nt = 0
 for p in polys(FP):
     if p.area < 4: continue
     x, y, X, Y = p.bounds; shapely.prepare(p); E_ = sides(p); ET = STRtree(E_)
@@ -230,7 +232,7 @@ for p in polys(FP):
                     for a in range(len(r)): b = (a + 1) % len(r); m = Point((r[a][0] + r[b][0]) / 2, (r[a][1] + r[b][1]) / 2); (wall.append((n0 + a, n0 + b)) if len(ET.query(m, predicate='dwithin', distance=.06)) else None)
                     n0 += len(r)
                 ch[0] += [int(round(k_ * 100)) for c in v for k_ in (c[0] - ox, c[1] - oy)]; ch[1].append([o, [int(k_) for k_ in t], [k_ for s in wall for k_ in s]]); nt += len(t) // 3
-walk = [l for l in lines(linemerge([l for l in lines(ROADMAIN.buffer(1.05).boundary.intersection(FP.buffer(-.55)))])) if l.length > 12]; say('footpath ha', round(FP.area / 1e4, 2), 'triangles', nt, 'walking lines', len(walk), 'km', round(sum(l.length for l in walk) / 1000, 1))
+walk = [q for l, _ in walked for q in lines(l.intersection(FP.buffer(-.25))) if q.length > 12]; say('footpath ha', round(FP.area / 1e4, 2), 'triangles', nt, 'walking lines', len(walk), 'km', round(sum(l.length for l in walk) / 1000, 1))
 zebra = [[round(v, 2) for c in (l.coords[0], l.coords[-1]) for v in c] + [f['properties'].get('width_m') or 3] for f in layer('crossings-and-dividers') if f['properties']['kind'] in ('zebra-crossing', 'raised-crossing') for l in [line(f)] if 4 < l.length < 30] + [[round(v, 2) for c in g['coordinates'] for v in P(c)] + [q.get('width_m') or 3] for q, g in cor('crossing', 'add')]
 
 # ================= the net the traffic drives on
@@ -336,13 +338,14 @@ for l in lane: l['name'] = CALL.get(l['name'], '')
 NAMES = sorted({l['name'] for l in lane})
 net = {'names': NAMES, 'lanes': [[l['a'], l['b'], l['r'], round(l['w'], 1), l['one'], NAMES.index(l['name']), l['e'], l['to'], [round(v, 2) for c in l['g'].coords for v in c], int(i in shut)] for i, l in enumerate(lane)]}
 say('traffic: lanes', len(lane), 'km', round(sum(l['g'].length for l in lane) / 1000, 1), 'junctions', len(J), 'turns', sum(len(l['to']) for l in lane), 'dead ends', len(bad), 'shortest lane', round(min(l['g'].length for l in lane), 1))
-dash = []; nodeT = cKDTree(np.array([at_node[n] for n in ids]))
-for e in edges:
-    l = LineString(e['g'])
-    if e['one'] or e['w'] < 8 : continue
-    for s in np.arange(2, l.length - 4, 7):
-        p, q = l.interpolate(s), l.interpolate(s + 2.6)
-        if nodeT.query((p.x, p.y))[0] > e['w'] * .9 and nodeT.query((q.x, q.y))[0] > e['w'] * .9: dash.append([round(v, 2) for v in (p.x, p.y, q.x, q.y)])
+dash = []; left = [] # lines on the road: only those that somebody saw and wrote down
+for f in layer('street-things'):
+    q = f['properties']
+    if q['kind'] != 'road-marking' or q.get('marking') not in ('lane-line', 'edge-line'): continue
+    if 'both' in q['what'] or f['geometry']['type'] != 'LineString': left.append(q['id']); continue
+    l = line(f); a, b = (3, 9) if q['marking'] == 'lane-line' else (3, 3) # broken lines after IRC:35, 3 m and 6 m between; edge lines go through
+    dash += [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - .5, b)]
+say('lines on the road, pieces', len(dash), 'recorded but not drawn yet:', left)
 
 # ================= trees, lamps, poles, walls
 lanes = unary_union([LineString(e['g']).parallel_offset(o).buffer(1.3) for e in edges for o in (([0] if e['one'] else [e['w'] / 4, -e['w'] / 4])) if e['k'] in MAIN]) ; shapely.prepare(lanes)
@@ -371,26 +374,13 @@ for f in layer('street-lights'):
     p = f['properties']; x, y = P(f['geometry']['coordinates'])
     if p['kind'] in ('street-light', 'ball-lamp') and AREA.contains(Point(x, y)) and not lanes.contains(Point(x, y)): lamps.append([x, y, p.get('arm_deg') or 0, 2 if p['kind'] == 'ball-lamp' else 1 if p.get('heads', 1) > 1 else 0])
 T = cKDTree(np.array([l[:2] for l in lamps]))
-def beside(kinds_, step, out, both):
-    for w in ways:
-        if w['k'] not in kinds_: continue
-        l = LineString(w['g']); s = step / 2; side = 1
-        while s < l.length: 
-            p, q = l.interpolate(s), l.interpolate(s + .5); d = np.array([q.x - p.x, q.y - p.y]); d /= np.hypot(*d) + 1e-9; nrm = np.array([-d[1], d[0]]) * side; r = w['w2'] / 2 + out; yield p.x + nrm[0] * r, p.y + nrm[1] * r, math.degrees(math.atan2(-nrm[0], -nrm[1])), id(w), side; s += step; side = -side if both else side
-for x, y, a, _, _ in beside(MAIN, 27, .55, True):
-    q = Point(x, y)
-    if AREA.contains(q) and not ROAD.contains(q) and T.query((x, y))[0] > 24 and free(x, y, .3): lamps.append([x, y, a % 360, 0])
-poles = []; wires = []; prev = None
+poles = []; wires = []
 for f in layer('poles'):
     if f['properties']['kind'] in ('line-pole', 'transformer'): x, y = P(f['geometry']['coordinates']); poles.append([x, y, int(f['properties']['kind'] == 'transformer')])
 n_pole = len(poles); T = cKDTree(np.array([p[:2] for p in poles])); D, I = T.query(T.data, k=3)
 for i in range(n_pole):
     for d, j in zip(D[i][1:], I[i][1:]):
         if i < j and 8 < d < 42: wires.append([i, int(j)])
-for x, y, a, w, side in beside({'residential', 'unclassified', 'living_street', 'tertiary'}, 32, .35, False):
-    q = Point(x, y); good = AREA.contains(q) and not ROAD.contains(q) and T.query((x, y))[0] > 25 and free(x, y, .15)
-    if good: poles.append([x, y, 0]); (wires.append([len(poles) - 2, len(poles) - 1]) if prev == w else None)
-    prev = w if good else None
 walls = [[round((p := f['properties']).get('height_m') or 1.5, 2), max(.18, p.get('thickness_m') or .25), ['wall', 'rail', 'gate', 'fence'].index(p['kind']), [round(v, 2) for c in l.coords for v in c]] for f in layer('walls') for l in [line(f)] if AREA.contains(l) and l.length > 1]
 divider = []
 for f in layer('crossings-and-dividers'):
