@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 120 --path . --script res://tests/check_city.gd
 var bad := 0
 var m: Node
+var _div := []
 func _initialize() -> void: _run.call_deferred()
 func ok(what: bool, say: String) -> void:
 	if not what: bad += 1
@@ -14,6 +15,11 @@ func hold(keys: Array, s: float) -> void:
 	for k in keys: Input.action_release(k)
 func tap(key: Key) -> void:
 	for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = key; e.pressed = down; Input.parse_input_event(e); await wait(0.05)
+func on_divider(c: City, p: Vector3) -> bool:
+	if _div.is_empty(): for d: Dictionary in c._in.values(): _div.append_array(d.get("dividers", []))
+	for q: Array in _div: for i in range(0, q[3].size() - 2, 2):
+		if Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(q[3][i], -q[3][i + 1]), Vector2(q[3][i + 2], -q[3][i + 3])).distance_to(Vector2(p.x, p.z)) < q[0] / 2 + 0.1: return true
+	return false
 func feet() -> Vector3: return m.player._base.origin
 func _run() -> void:
 	m = load("res://main.tscn").instantiate(); root.add_child(m); m.builder.file = "user://check-built.json"
@@ -27,6 +33,7 @@ func _run() -> void:
 	for i in 60: # solid ground and drawn ground are the same, in ten far places
 		if i % 6 == 0: var l: Traffic.Path = m.traffic.lanes[r.randi() % m.traffic.lanes.size()]; var q := l.p[l.p.size() / 2]; m.player.put(Vector3(q.x, 0, q.y)); c.fetch(Vector3(q.x, 0, q.y)); m.player.put(c.on_ground(q.x, q.y)); await wait(0.1)
 		var f := feet() + Vector3(r.randf_range(-3, 3), 0, r.randf_range(-3, 3)); var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(f + Vector3(0, 2.5, 0), f - Vector3(0, 4, 0), Vehicle.LAYER_WORLD))
+		if hit and on_divider(c, hit.position): n += 1; continue # its top is not the ground
 		if hit: n += 1; worst = maxf(worst, absf(hit.position.y - c.height(hit.position.x, hit.position.z)) if hit.normal.y > 0.7 and hit.position.y < c.height(f.x, f.z) + 0.4 else 0.0)
 	ok(n == 60 and worst < 0.35, "ground is solid at %d of 60 spots, at most %.2f m off" % [n, worst])
 	# vehicles that come new into the traffic must not touch anybody on their way to their place

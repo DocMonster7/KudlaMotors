@@ -10,7 +10,7 @@ import json, os, re, struct, subprocess, sys, threading, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); FILE = os.path.join(ROOT, 'data/corrections.geojson')
 PORT = int(os.environ.get('PORT', 8765)); ARGS = sys.argv[1:]; NOTE = os.path.join(ROOT, 'build/editor-picture.txt'); PIC = ARGS.pop(ARGS.index('--picture') + 1) if '--picture' in ARGS[:-1] else open(NOTE).read().strip() if os.path.exists(NOTE) else ''; BUILD = [a for a in ARGS if os.path.isdir(a)][:2]; job = {'text': '', 'runs': False}
-READ = {f'/city/{n}': os.path.join(ROOT, 'data/city', n) for n in ('streets.json', 'places.json', 'buildings.json', 'things.json', 'city.json', 'heights.bin')} | {'/': os.path.join(HERE, 'index.html'), '/editor.js': os.path.join(HERE, 'editor.js')}
+READ = {f'/city/{n}': os.path.join(ROOT, 'data/city', n) for n in ('streets.json', 'places.json', 'buildings.json', 'things.json', 'city.json', 'conflicts.json', 'heights.bin')} | {'/': os.path.join(HERE, 'index.html'), '/editor.js': os.path.join(HERE, 'editor.js')}
 
 class Package: # an Esri tile package: a zip that is not compressed, with 128 x 128 tiles in each bundle
     def __init__(self, path):

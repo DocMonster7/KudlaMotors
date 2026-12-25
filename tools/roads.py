@@ -6,9 +6,10 @@ Cura and others 2018, StreetGen (soft changes of width, arcs at the corners) and
   1 strokes   pieces that go on from each other become one long line
   2 pairs     the two halves of a divided road become one road with one middle
   3 fit       the middle and the width are one soft curve each. What was recorded pulls on the curve, measured more than estimated
-  4 ends      a side street ends on the middle of the road it meets
-  5 surface   the curve and its width make the asphalt, corners get an arc
-  6 lines     painted along the same curve, so they cannot jump
+  4 dividers  where one was recorded, or where the map has two halves. The road gets wider by half the divider on each side
+  5 ends      a side street ends on the middle of the road it meets
+  6 surface   the curve and its width make the asphalt, corners get an arc
+  7 lines     painted along the same curve, so they cannot jump
 """
 import math
 from collections import Counter, defaultdict
@@ -23,6 +24,8 @@ from shapely.ops import unary_union
 MAIN = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
 STEP = 3.0 # metres from place to place along a street
 LANE = 3.4
+DIVIDER = .55 # metres, as wide as most of the recorded ones
+EACH = ('w', 'own', 'pair', 'div', 'off', 'open', 'seen') # one value for each place along a street
 
 
 def ways_of(c): d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; return d
@@ -128,7 +131,7 @@ def fit(S, ways, up, used):
         for u, v in runs(two): # where a divided road begins the middle goes over softly
             for x in (u, v):
                 if 0 < x < m: wc[max(0, x - 7):x + 7] = .002; ww[max(0, x - 7):x + 7] = .004
-        tc, tw = base.copy(), wide.copy(); s['rec'] = np.zeros(m, bool)
+        s['base'] = base; tc, tw = base.copy(), wide.copy(); s['rec'] = np.zeros(m, bool)
         for i in range(m):
             best = None; q = base[i]
             for k in T.query(Point(q).buffer(16)):
@@ -145,6 +148,55 @@ def fit(S, ways, up, used):
         s['c'] = soft(tc, wc, stiff_for(85, .5) if main else stiff_for(20, .15)); s['w'] = np.maximum(3., soft(tw, ww, stiff_for(100, 1.) if main else stiff_for(50, .6)))
 
 
+def divide(S, ways, known):
+    """Dividers. known: [(corners, width, ...)], what somebody saw: it stands exactly there. Elsewhere between the two halves of a divided road, open where the map has a way across."""
+    K = [LineString(k[0]) for k in known]; T = STRtree(K) if K else None; G = [LineString(w['g']) for w in ways]; TG = STRtree(G); told = Counter()
+    for s in S:
+        m = len(s['c']); n = left(ways_of(s['c'])); s['seen'] = np.full(m, -1); s['off'] = np.zeros(m); s['open'] = np.zeros(m, bool); s['div'] = np.zeros(m); pair = s['pair'] > 0
+        if m < 4: continue
+        if T is not None and (s['main'] or s['w'].max() > 7):
+            d = ways_of(s['c'])
+            for k in {int(k) for k in T.query(LineString(s['c']).buffer(8))}:
+                for i in np.flatnonzero(shapely.distance(shapely.points(s['c']), K[k]) < s['w'] / 2 - 2):
+                    r = K[k].project(Point(s['c'][i])); a, b = [np.array(K[k].interpolate(np.clip(r + e, 0, K[k].length)).coords[0]) for e in (-1, 1)]; v = b - a; q = np.array(K[k].interpolate(r).coords[0]) - s['c'][i]
+                    if abs(v @ d[i]) < .9 * np.hypot(*v) or abs(q @ d[i]) > STEP / 2 + .1: continue # beside its end, or across
+                    s['seen'][i] = k; s['div'][i] = known[k][1]; s['off'][i] = q @ n[i]
+        near = ni.binary_dilation(s['seen'] >= 0, iterations=12) # where somebody recorded dividers, the gaps between them are real
+        rule = pair & ~near; s['div'][rule] = DIVIDER; told['recorded'] += int((s['seen'] >= 0).sum()) * 3; told['two halves'] += int(rule.sum()) * 3; told['two halves, road recorded, no divider recorded'] += int((rule & s['rec']).sum()) * 3 if len(s['rec']) == m else 0
+        if rule.any():
+            mid = LineString(s['base'] if len(s.get('base', [])) == m else s['c']); far = np.r_[0, np.cumsum(np.hypot(*np.diff(shapely.get_coordinates(mid), axis=0).T))]; mine = set(s['own'].tolist())
+            for k in TG.query(mid, predicate='crosses'):
+                if int(k) in mine: continue
+                x = mid.intersection(G[k])
+                for q in getattr(x, 'geoms', [x]): s['open'] |= rule & (abs(far - mid.project(q.centroid)) < ways[k]['w'] / 2 + 5)
+        if (s['div'] > 0).any():
+            o = np.flatnonzero(s['seen'] >= 0)
+            if len(o): s['off'] = np.interp(np.arange(m), o, s['off'][o]) * np.exp(-(ni.distance_transform_edt(s['seen'] < 0) / 6) ** 2)
+            s['off'] = ni.gaussian_filter1d(s['off'], 2, mode='nearest'); has = ni.binary_closing(np.pad(s['div'] > 0, 20), iterations=10)[20:-20]; x = np.flatnonzero(s['div'] > 0) # short gaps do not make the road narrower
+            full = np.where(has, np.interp(np.arange(m), x, s['div'][x]), 0); s['w'] = s['w'] + np.maximum(ni.gaussian_filter1d(ni.maximum_filter1d(full, 9, mode='nearest'), 2, mode='nearest'), s['div'])
+    return dict(told)
+
+
+def dividers(S, X, known):
+    """The dividers as lines: [corners, width, number of the record or -1]. Open where a big street or a street that goes across meets."""
+    out = []; cut = defaultdict(list)
+    for i, j, q, s, h, sin, t in X:
+        a, b = S[i], S[j]; there = min(t, b['line'].length - t) < 4
+        if (a['main'] and b['main']) or not there: cut[i].append((s, h / max(sin, .45) + 2.5))
+    for i, s in enumerate(S):
+        far = np.r_[0, np.cumsum(np.hypot(*np.diff(s['c'], axis=0).T))]; ok = (s['div'] > 0) & ~s['open']
+        for x, r in cut[i]: ok &= abs(far - x) > r
+        c = s['c'] + left(ways_of(s['c'])) * s['off'][:, None]
+        for u, v in runs(ok):
+            for k in np.unique(s['seen'][u:v]):
+                for a, b in runs(s['seen'][u:v] == k):
+                    e = min(v, u + b + 1) if k >= 0 or u + b < v else u + b # goes on to the next piece without a hole
+                    if e - (u + a) >= 3: out.append([c[u + a:e], float(np.median(s['div'][u + a:u + b])), int(k), i])
+                    else: s['open'][u + a:u + b] = True
+        s['div'] = np.where(ok & ~s['open'], s['div'], 0)
+    return out
+
+
 def tie(S, ways):
     """An end that belongs to a node with other streets goes on to the middle of the nearest of them."""
     at = defaultdict(list)
@@ -154,7 +206,7 @@ def tie(S, ways):
     every = STRtree([s['line'] for s in S])
     for i, s in enumerate(S):
         s['meets'] = []
-        if s['ring'] and s['ends'][0] == s['ends'][1]: s['c'] = np.r_[s['c'], s['c'][:1]]; s['w'] = np.r_[s['w'], s['w'][:1]]; s['own'] = np.r_[s['own'], s['own'][:1]]; s['pair'] = np.r_[s['pair'], s['pair'][:1]]; continue
+        if s['ring'] and s['ends'][0] == s['ends'][1]: s.update({f: np.r_[s[f], s[f][:1]] for f in ('c', *EACH)}); continue
         for e in (0, 1):
             q = Point(s['c'][0 if e == 0 else -1]); host = [j for j in at.get(s['ends'][e], []) if j != i]; t = s['tied'][e]
             if t is not None: host += [j for j, x in enumerate(S) if x is t]
@@ -166,11 +218,11 @@ def tie(S, ways):
                 far = shapely.distance(shapely.points(s['c']), l); T2 = cKDTree(S[j]['c']); inside = far < S[j]['w'][T2.query(s['c'])[1]] / 2; k = int(np.argmin(inside if e == 0 else inside[::-1]))
                 if inside.all(): s['drop'] = True; break
                 if k:
-                    for f in ('c', 'w', 'own', 'pair'): s[f] = s[f][k:] if e == 0 else s[f][:-k]
+                    for f in ('c', *EACH): s[f] = s[f][k:] if e == 0 else s[f][:-k]
                     q = Point(s['c'][0 if e == 0 else -1])
             h = np.array(l.interpolate(l.project(q)).coords[0]); s['meets'].append((e, j))
             ins = 0 if e == 0 else len(s['c']); k = 0 if e == 0 else -1
-            for f in ('w', 'own', 'pair'): s[f] = np.insert(s[f], ins, s[f][k])
+            for f in EACH: s[f] = np.insert(s[f], ins, s[f][k])
             s['c'] = np.insert(s['c'], ins, h, axis=0); m = float(S[j]['w'][int(np.argmin(np.hypot(*(S[j]['c'] - h).T)))]); s['w'][0 if e == 0 else -1] = max(3., min(s['w'][k], m * .9)) # does not look out on the far side
     S[:] = [s for s in S if not s.get('drop') and len(s['c']) > 1]
     for s in S: s['line'] = LineString(s['c'])
@@ -239,12 +291,26 @@ def lines(S, X, road):
         one = np.array([s['one'][k] for k in range(len(c))]) & (s['pair'] <= 0); n = left(ways_of(c)); k = calm(np.where(one, np.maximum(1, np.round(w / LANE)), 100 + np.maximum(1, np.round(w / 2 / LANE))).astype(int))
         for u, v in [(a, b) for v_ in np.unique(k) for a, b in runs(ok & (k == v_))]:
             if v - u < 4: continue
-            m = int(k[u]); rows = [(2 * t / m - 1, False) for t in range(1, m)] if m < 100 else [(0, m > 101)] + [(g * t / (m - 100), False) for t in range(1, m - 100) for g in (1, -1)]
+            m = int(k[u])
+            if (s['div'][u:v] > 0).any(): # beside a divider: a line along it on both sides, and the lanes of each half
+                for a, b in runs(s['div'][u:v] > 0):
+                    if b - a < 3: continue
+                    a, b = u + a, u + b
+                    for g in (1, -1):
+                        lo = s['off'][a:b] * g + s['div'][a:b] / 2; hi = w[a:b] / 2; lanes = max(1, round(float(np.median(hi - lo)) / LANE))
+                        for t in range(lanes): f = lo + .25 if t == 0 else lo + (hi - lo) * t / lanes; q = LineString(c[a:b] + n[a:b] * (g * f)[:, None]); paint(q, t == 0, 0, q.length)
+            free = s['div'][u:v] <= 0
+            if not free.all():
+                for a, b in runs(free):
+                    if b - a < 4: continue
+                    for f, full in ([(0, m > 101)] if m >= 100 else []) + [(g * t / (m - 100), False) for t in range(1, m - 100) for g in (1, -1)]: q = LineString(c[u + a:u + b] + n[u + a:u + b] * (w[u + a:u + b] * f / 2)[:, None]); paint(q, full, 0, q.length)
+                continue
+            rows = [(2 * t / m - 1, False) for t in range(1, m)] if m < 100 else [(0, m > 101)] + [(g * t / (m - 100), False) for t in range(1, m - 100) for g in (1, -1)]
             for f, full in rows: q = LineString(c[u:v] + n[u:v] * (w[u:v] * f / 2)[:, None]); paint(q, full, 0, q.length)
     return out, dict(made)
 
 
-def build(ways, up, say=print):
+def build(ways, up, say=print, known=()):
     S = pairs(strokes(ways), ways); used = defaultdict(list)
     fit(S, ways, up, used)
     have = unary_union([ribbon(s['c'], s['w']) for s in S]); shapely.prepare(have); extra = 0
@@ -254,12 +320,16 @@ def build(ways, up, say=print):
             if v - u < 4: continue
             u, v = max(0, u - 1), min(m, v + 1); q = c[u:v]; extra += LineString(q).length; S.append({'c': soft(q, np.full(len(q), .3), stiff_for(18, .3)), 'w': np.full(len(q), a + b), 'own': np.full(len(q), -1), 'pair': np.zeros(len(q)), 'nodes': set(), 'ends': [None, None], 'tied': [None, None], 'ring': False, 'main': False, 'loose': True, 'rec': np.ones(len(q), bool), 'target': (q, np.full(len(q), a + b))})
     err = np.concatenate([abs(s['w'] - s['target'][1])[s['rec']] for s in S]); mid = np.concatenate([np.hypot(*(s['c'] - s['target'][0])[s['rec']].T) for s in S])
-    tie(S, ways); X = crossings(S)
+    told = divide(S, ways, known); tie(S, ways); X = crossings(S); D = dividers(S, X, known); say('dividers, metres', told, '| made', len(D), 'pieces,', round(sum(LineString(d[0]).length for d in D)), 'm, recorded', round(sum(LineString(d[0]).length for d in D if d[2] >= 0)), 'of', round(sum(LineString(k[0]).length for k in known)))
     for s in S: s['one'] = np.array([k >= 0 and bool(ways[k]['one']) for k in s['own']])
-    road, big = surface(S, X); marks, made = lines(S, X, road)
+    road, big = surface(S, X); marks, made = lines(S, X, road); TB = [(j, s['road'].buffer(1.5)) for j, s in enumerate(S) if s['main']]; T = STRtree([r for _, r in TB]); clean = []
+    for c, w, k, i in D: # not into the mouth of another big street
+        l = LineString(c); o = [TB[q][1] for q in T.query(l, predicate='intersects') if TB[q][0] != i]; l = l.difference(unary_union(o)) if o else l
+        clean += [[shapely.get_coordinates(q), w, k, i] for q in getattr(l, 'geoms', [l]) if q.length > 5]
+    D = clean
     say('roads: streets', len(S), 'from', len(ways), 'pieces; divided road joined', round(sum((s['pair'] > 0).sum() for s in S) * STEP / 1000, 1), 'km; recorded but on no other map', round(extra), 'm; meetings', len(X) // 2)
     say('roads against the records: width median', round(float(np.median(err)), 2), 'p90', round(float(np.percentile(err, 90)), 2), 'm, middle median', round(float(np.median(mid)), 2), 'p90', round(float(np.percentile(mid, 90)), 2), 'm'); say('lines by rule, metres', made, 'pieces', len(marks))
-    return road, big, marks, S
+    return road, big, marks, S, D
 
 
 def kinks(road, most=65):
