@@ -72,8 +72,11 @@ func _ready() -> void:
 	else: cam.who = player; cam.jump()
 	if city:
 		city.who = player; traffic.who = player; add_child(traffic)
+		var empty := city.bare and DisplayServer.get_name() != "headless" ## the checks still try the traffic
+		if empty: traffic.many = 0
 		if args.has("cars"): traffic.many = int(args.cars)
 		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; add_child(crowd)
+		if empty: crowd.many = 0
 		if args.has("people"): crowd.many = int(args.people)
 		traffic.fill(); crowd.fill()
 	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
@@ -110,10 +113,16 @@ func _park() -> void:
 		while s < p.long - 9 and _homes.size() < FLEET.size():
 			var long: float = 12.5 if FLEET[_homes.size()] == "bus" else 8.0 if FLEET[_homes.size()] == "tanker" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var at := q + Vector2(d.y, -d.x) * out
+			if s + long < p.long - 9 and _footpath_near(at): s += 2; continue
 			if s + long < p.long - 9: _homes.append(Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(at.x, at.y) + Vector3(0, 0.06, 0)))
 			if _homes.size() == 2: var w := q + Vector2(d.y, -d.x) * (out + 2.1); start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
 			s += long
 		if _homes.size() >= FLEET.size(): return
+
+func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parked in their way
+	for l: Array in city.walks: for i in range(0, l.size() - 3, 2):
+		if Geometry2D.get_closest_point_to_segment(at, Vector2(l[i], -l[i + 1]), Vector2(l[i + 2], -l[i + 3])).distance_to(at) < 2.6: return true
+	return false
 
 func home(i: int) -> Transform3D:
 	if city: return _homes[i]

@@ -15,3 +15,7 @@ Made by `tools/make_city.py` from open data. **Licence: [Open Database Licence (
 `streets.json` is only for the [map editor](../../tools/map_editor/README.md). What is corrected by hand stands in `data/corrections.geojson`, under the same licence.
 
 `buildings.json`, `footpaths.json`, `net.json` (lanes and junctions), `things.json`, `heights.bin` (ground, 4 m grid), `ground.bin` (a picture with the distance to the next street, house and water), `city.json`. Metres; x east, y north; zero is 12.87586 N, 74.8450592 E.
+
+**Roads only, for now.** `only_roads` in `city.json` hides houses, trees, poles, footpaths, kerbs and dividers until the roads are right (`ONLY_ROADS` in `tools/make_city.py`). They are still made and stay in the files.
+
+**What is recorded and what is not.** Width: recorded by Mangalore OSS on 14.6 km. Elsewhere it is worked out from the nearest recorded piece of the same street, or else from the recorded middle of its kind, and never wider than the room between the houses. Lines on the road (`dash`, and the white edge in `scripts/ground.gdshader`) are painted by rule on every street after IRC:35. They do **not** show what is really painted there.
