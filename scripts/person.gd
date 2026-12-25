@@ -163,14 +163,30 @@ func _physics_process(dt: float) -> void:
 			if _clock > 1.1: state = WALK; _turn_to(line[_goal])
 
 ## Looks round eight times a second: what is near, is something in the way, how high is the ground.
+## Would the next step lead in front of a vehicle that is still moving? Whoever is already in front of it walks on.
+func _comes(v: Vehicle, now: Vector3, then: Vector3) -> bool:
+	if v.speed < 1.2: return false
+	var a := v.to_local(now); var b := v.to_local(then); var h := v.half(); var ahead := -b.z - h.z
+	return absf(a.x) > h.x + 0.25 and absf(b.x) < h.x + 0.45 and absf(b.x) < absf(a.x) and ahead > -h.z * 2 and ahead < 0.5 + v.speed * 0.9
+
 func _look_round(dir: Vector3) -> void:
 	_near.clear(); _in_way = waits
 	var at := _base.origin
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"): if v.visible and v.global_position.distance_squared_to(at) < 196.0: _near.append(v)
-	for v in _near: if v != through and v.about_to_hit(at + dir * 0.5 + Vector3(0, 0.6, 0), 0.0): _in_way = true
+	for v in _near: if v != through and (v.about_to_hit(at + dir * 0.5 + Vector3(0, 0.6, 0), 0.0) or on_road and _comes(v, at, at + dir * 0.6)): _in_way = true
 	if is_instance_valid(player) and player.visible and player.state == WALK and player.where().distance_to(where() + dir * 0.5) < 0.55: _in_way = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.9, 0), at + Vector3(0, -3, 0), Vehicle.LAYER_WORLD))
 	_floor = hit.position.y if not hit.is_empty() else NAN
+
+## Has stopped for a vehicle that drives past: keeps an arm's length away. The tail of a long bus swings out in a bend.
+func _step_back(dt: float) -> void:
+	for v in _near:
+		if not is_instance_valid(v) or v == through or absf(v.speed) < 0.4: continue
+		var q := v.to_local(_base.origin); var h := v.half()
+		if absf(q.x) > h.x + 0.9 or absf(q.x) < h.x * 0.6 or absf(q.z) > h.z + 1.5: continue
+		var away := v.global_basis.x * signf(q.x); away.y = 0; away = away.normalized(); var to := _base.origin + away * 0.6 + Vector3(0, 0.6, 0)
+		if _near.any(func(o: Vehicle) -> bool: return is_instance_valid(o) and o != v and o.about_to_hit(to, 0.3)): return # no room there
+		_base.origin += away * pace * 1.2 * dt; return
 
 ## Somebody stands on the crossing: walks round the nearer end of that vehicle.
 func _go_round() -> void:
@@ -192,6 +208,7 @@ func _walk(dt: float) -> void:
 		else: _goal = (_goal + 1) % line.size()
 		return
 	_held = _held + dt if _in_way and not waits else 0.0
+	if on_road and _in_way and not waits: _step_back(dt)
 	if on_road and _held > 1.0 and _held < 1.0 + dt * 1.5: _go_round()
 	if _held > 4.0 and back.is_valid(): _held = 0.0; _round.clear(); back.call(self)
 	if not _in_way:
