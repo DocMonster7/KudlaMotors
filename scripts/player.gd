@@ -24,8 +24,8 @@ func _ready() -> void:
 	# from the knee up: what is lower (a kerb, a hump) is stepped on, not walked into
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
-	s.radius = 0.27; s.height = 1.3
-	c.shape = s; c.position.y = 1.07
+	s.radius = 0.26; s.height = 1.2
+	c.shape = s; c.position.y = 1.02
 	_body.add_child(c)
 	_body.top_level = true
 	_body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING

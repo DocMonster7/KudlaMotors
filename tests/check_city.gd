@@ -45,7 +45,12 @@ func _run() -> void:
 		m.args.erase("drive"); v.gas = 0; v.linear_velocity = Vector3.ZERO; v.angular_velocity = Vector3.ZERO; await hold(["hand"], 1.0); v.linear_velocity = Vector3.ZERO; m.get_out(); await wait(0.2)
 		ok(m.me == null and m.player.visible, "gets out of it again"); v.put(m.home(m.FLEET.find(id))); v.handbrake = true
 	# one of the traffic
-	var t: Traffic.Car = m.traffic.cars.filter(func(k: Traffic.Car) -> bool: return k.near and k.state == Traffic.DRIVE)[0]; var tv := t.v
+	var l: Array = m.traffic.cars.filter(func(k: Traffic.Car) -> bool: return k.near and k.state == Traffic.DRIVE); var every: Array = m.traffic.cars.map(func(k: Traffic.Car) -> Vehicle: return k.v) + m.cars.values()
+	var free := func(v: Vehicle) -> float: # metres of free road ahead: one in the middle of a queue cannot drive off, whoever sits in it
+		var f := 60.0
+		for o: Vehicle in every: var d := v.to_local(o.global_position); if o != v and d.z < 0 and absf(d.x) < 3.0: f = minf(f, -d.z)
+		return f
+	l.sort_custom(func(a: Traffic.Car, b: Traffic.Car) -> bool: return free.call(a.v) > free.call(b.v)); var t: Traffic.Car = l[0]; var tv := t.v
 	m.get_in(tv); ok(m.me == tv and not tv.towed and tv.driven and not m.traffic.cars.any(func(k: Traffic.Car) -> bool: return k.v == tv), "takes over a %s from the traffic" % tv.spec.name)
 	var a := tv.global_position; await hold(["gas"], 3.0); ok(tv.global_position.distance_to(a) > 2.0, "and drives it"); await hold(["back"], 1.0); tv.linear_velocity = Vector3.ZERO; await wait(0.1); m.get_out()
 	# build mode

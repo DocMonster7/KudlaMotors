@@ -6,7 +6,8 @@ enum { WALK, FALL, RISE }
 const P := ["pelvis", "torso", "head", "arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
 const KG := [11.0, 24.0, 5.0, 2.2, 1.6, 2.2, 1.6, 7.0, 4.0, 7.0, 4.0]
 static var DATA: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/people/people.json"))
-static var SIZE: Array = DATA.size.map(func(s: Array) -> Vector2: return Vector2(s[0], s[1])) ## radius, length
+const TALL := 1.61 / 1.67 ## the model stands 1.67 m high in the game, legs a little apart. Made 1.61 m (1.65 upright, in shoes): between the average man, 1.665, and woman, 1.552, of 19 years in India (NCD-RisC 2020, read at second hand)
+static var SIZE: Array = DATA.size.map(func(s: Array) -> Vector2: return Vector2(s[0], s[1]) * TALL) ## radius, length
 static var REST: Array[Transform3D] = _transforms(DATA.rest)
 static var MOVES := { "walk": _move("walk"), "stand": _move("stand"), "run": _move("run"), "drive": _move("drive") }
 ## who holds on to whom: part, its holder, limits. swing for ball joints, [least, most] for hinges (Godot counts a hinge the other way round than a turn about the same axis)
@@ -40,12 +41,12 @@ var _floor := NAN
 
 static func _transforms(a: Array) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
-	for i in a.size() / 7: out.append(Transform3D(Basis(Quaternion(a[i * 7 + 3], a[i * 7 + 4], a[i * 7 + 5], a[i * 7 + 6]).normalized()), Vector3(a[i * 7], a[i * 7 + 1], a[i * 7 + 2])))
+	for i in a.size() / 7: out.append(Transform3D(Basis(Quaternion(a[i * 7 + 3], a[i * 7 + 4], a[i * 7 + 5], a[i * 7 + 6]).normalized()), Vector3(a[i * 7], a[i * 7 + 1], a[i * 7 + 2]) * TALL))
 	return out
 
 static func _move(id: String) -> Dictionary:
 	var m: Dictionary = DATA.moves[id]
-	return { "way": m.way, "seconds": m.seconds, "frames": m.frames.map(func(f: Array) -> Array[Transform3D]: return _transforms(f)) }
+	return { "way": m.way * TALL, "seconds": m.seconds, "frames": m.frames.map(func(f: Array) -> Array[Transform3D]: return _transforms(f)) }
 
 const SKIN := ["f0c9a4", "d9a07a", "b57a55", "9a6544", "7d4f33", "5c3a26"]
 const HAIR := ["15100d", "2b1b12", "5a3420", "8a5a2b", "8b8680", "b5472f"]
@@ -86,7 +87,7 @@ func _dress(wear: Dictionary) -> void:
 		var o := v.size()
 		var k := Color(wear[id])
 		for i in q.v.size() / 3:
-			v.append(Vector3(q.v[i * 3], q.v[i * 3 + 1], q.v[i * 3 + 2])); n.append(Vector3(q.n[i * 3], q.n[i * 3 + 1], q.n[i * 3 + 2])); c.append(k)
+			v.append(Vector3(q.v[i * 3], q.v[i * 3 + 1], q.v[i * 3 + 2]) * TALL); n.append(Vector3(q.n[i * 3], q.n[i * 3 + 1], q.n[i * 3 + 2])); c.append(k)
 			b.append_array([int(q.b[i * 2]), int(q.b[i * 2 + 1]), 0, 0]); w.append_array([q.w[i * 2], q.w[i * 2 + 1], 0.0, 0.0])
 		for i in q.t: t.append(int(i) + o)
 	var a := []
