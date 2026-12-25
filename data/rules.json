@@ -1,0 +1,21 @@
+{
+ "about": "The rules for the city. tools/make_city.py builds by them and tests/audit.gd measures them in the running game. Change them here or in the map editor (button Rules). what, to: road, kerb, footpath, divider, house, tree, lamp. min, max: metres between the two. on: false switches a rule off. builder: true means that the builder follows the number; the others are only measured.",
+ "build": {
+  "divider_widens": {"says": "A divider makes the road wider by this part of its width on each side", "value": 0.5},
+  "divider_width": {"says": "Width of a divider that nobody measured, metres", "value": 0.55},
+  "kerb_width": {"says": "Width of the kerb, metres", "value": 0.2},
+  "lamp_every": {"says": "Lamps on dividers that nobody recorded stand this far apart, metres", "value": 23.5}
+ },
+ "rules": [
+  {"id": "kerb-road", "says": "The kerb begins where the road ends", "what": "kerb", "to": "road", "max": 0.1, "on": true},
+  {"id": "footpath-kerb", "says": "A footpath begins at the kerb, without a gap", "what": "footpath", "to": "kerb", "max": 0.1, "on": true},
+  {"id": "house-road", "says": "No house on the road", "what": "house", "to": "road", "min": 0.2, "on": true, "builder": true},
+  {"id": "house-kerb", "says": "No house on the kerb", "what": "house", "to": "kerb", "min": 0.02, "on": true, "builder": true},
+  {"id": "tree-road", "says": "Trees keep 1 m away from the road", "what": "tree", "to": "road", "min": 1.0, "on": true, "builder": true},
+  {"id": "tree-kerb", "says": "Trees keep 1 m away from the kerb", "what": "tree", "to": "kerb", "min": 1.0, "on": true, "builder": true},
+  {"id": "lamp-road", "says": "A lamp stands on a divider or beside the road, never in a lane", "what": "lamp", "to": "road", "min": 0.1, "except": "divider", "on": true},
+  {"id": "lamp-house", "says": "No lamp in a house", "what": "lamp", "to": "house", "min": 0.1, "on": true},
+  {"id": "tree-house", "says": "No tree in a house", "what": "tree", "to": "house", "min": 0.3, "on": true, "builder": true},
+  {"id": "house-ground", "says": "Every house stands on the ground, none floats", "what": "house", "to": "ground", "max": 0.05, "on": true}
+ ]
+}

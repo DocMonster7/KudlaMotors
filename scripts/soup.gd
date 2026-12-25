@@ -7,6 +7,9 @@ var t := PackedInt32Array()
 var uv := PackedVector2Array()
 var uv2 := PackedVector2Array()
 var solid := PackedVector3Array() ## three points for each triangle
+var kinds := [] ## [what, from which index on]: the check in the running game (tests/audit.gd) asks a mesh what it shows
+
+func now(what: String) -> void: kinds.append([what, t.size()])
 
 ## Corners clockwise as seen from the front, beginning at the lower left.
 func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color, hard := false) -> void:

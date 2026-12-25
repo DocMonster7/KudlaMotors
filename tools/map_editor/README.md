@@ -36,6 +36,10 @@ Key `O`. Shows, street by street, the houses and trees that stood in the way of 
 
 At the end of the panel two buttons answer for all streets that are left. Until you decide, houses stay cut and trees stay away. After "Build the city" the game shows it.
 
+## Rules
+
+The button **Rules** opens a page with every rule for the city: switch one off, change its metres, add one ("a tree at least 2 m from a lamp"). Beside each stands how the last check in the game went. Some rules are only measured, the page says which: the builder does not follow a new number there by itself. Save, build the city, run `tests/audit.sh`.
+
 ## Widths of the streets
 
 Key `W`. The editor goes from place to place along the streets, about every 120 m, and shows the live satellite map of Esri with the edges that the game has now.

@@ -18,14 +18,8 @@ Made by `tools/make_city.py` from open data. **Licence: [Open Database Licence (
 
 `conflicts.json` is for the [map editor](../../tools/map_editor/README.md) too: every house and tree that stood on a street, on its kerb or, for trees, nearer than 1 m, and what was done with it.
 
-**Streets first, for now.** `only_roads` in `city.json` hides houses, trees, poles and walls until the streets are right (`ONLY_ROADS` in `tools/make_city.py`). They are still made and stay in the files. Shown are streets, lines, dividers, kerbs, street lamps and recorded footpaths.
+**Not everything is shown yet.** `hidden` in `city.json` (`HIDDEN` in `tools/make_city.py`) names what the game leaves out for now: trees, poles, walls, traffic. They are still made and stay in the files. `godot -- --everything` shows them.
 
-**Rules** (measured on the finished files by `uv run tests/check_rules.py`)
-
-1. A divider makes the street wider by half its width on each side.
-2. Kerbs begin where the street ends. Big streets have one, small lanes do not. A footpath stands only where somebody recorded one.
-3. No house stands on a street or kerb.
-4. No tree stands on a street or kerb, or nearer than 1 m to it.
-5. What is in the way is cut or left out and listed in the map editor, where a person decides.
+**Rules** stand in [`data/rules.json`](../rules.json). Change them there, or in the [map editor](../../tools/map_editor/README.md) with the button **Rules**. The builder follows them. Two checks measure them: `uv run tests/check_rules.py` on the files, and `tests/audit.sh` in the running game. What is in the way of a street or kerb is cut or left out and listed in the editor (key `O`), where a person decides.
 
 **Dividers** stand where Mangalore OSS recorded one, and where OpenStreetMap draws a big street as two halves (0.55 m wide, estimated). **Lamps:** the recorded ones, and by rule on dividers that nobody recorded: every 23.5 m with two arms, as on the recorded dividers. Lamps by rule are estimated; pictures of 2018 suggest that some of those roads have fewer.

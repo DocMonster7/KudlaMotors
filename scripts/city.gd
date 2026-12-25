@@ -20,10 +20,15 @@ var info: Dictionary
 var net: Dictionary
 var walks: Array
 var zebra: Array
-var bare := false ## ground and roads only, see ONLY_ROADS in tools/make_city.py
+var hidden: Array = [] ## what the game does not show yet, see HIDDEN in tools/make_city.py. godot -- --everything shows it all
+var bare := false ## no traffic and nobody walking
 var at_start := {} ## how long loading took, for the info display
 var _h: PackedFloat32Array
 var _gw := 0
+var _tree_at := {} ## the trees by squares of 8 m
+var _img: Image
+var _paint: PackedByteArray ## the picture that the ground is painted from
+var _pw := 0
 var _x0 := 0.0
 var _y0 := 0.0
 var _ch := 128.0
@@ -47,15 +52,19 @@ func _init() -> void:
 	var raw := FileAccess.get_file_as_bytes("res://data/city/heights.bin")
 	_h.resize(raw.size() / 2)
 	for i in _h.size(): _h[i] = raw.decode_s16(i * 2) * 0.01
-	bare = info.get("only_roads", false)
-	_houses = {} if bare else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
+	hidden = [] if "--everything" in OS.get_cmdline_user_args() else info.get("hidden", [])
+	bare = "traffic" in hidden
+	var img := Image.new(); img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin")); img.convert(Image.FORMAT_RGB8); _paint = img.get_data(); _pw = img.get_width(); _img = img
+	_houses = {} if "houses" in hidden else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
 	var t := _json("things")
 	walks = t.walk; zebra = t.zebra
-	for k in ["dash", "dividers", "lamps", "kerbs"] if bare else ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs"]:
+	for k in ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs"]:
+		if k in hidden or (k == "kit" and "houses" in hidden): continue
 		for q: Array in t[k]:
 			var p := Vector2(q[1], q[2]) if k in ["trees", "kit"] else Vector2(q[3][0], q[3][1]) if k in ["walls", "dividers"] else Vector2(q[0], q[1])
 			_put(_square(Vector3(p.x, 0, -p.y)), k, q)
-	if not bare: for w: Array in t.wires: var a: Array = t.poles[w[0]]; _put(_square(Vector3(a[0], 0, -a[1])), "wires", [a, t.poles[w[1]]])
+			if k == "trees": _tree_at.get_or_add(Vector2i(floori(p.x / 8), floori(-p.y / 8)), []).append(Vector2(p.x, -p.y))
+	if not "poles" in hidden: for w: Array in t.wires: var a: Array = t.poles[w[0]]; _put(_square(Vector3(a[0], 0, -a[1])), "wires", [a, t.poles[w[1]]])
 
 static func _json(id: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://data/city/%s.json" % id))
 func _put(sq: Vector2i, kind: String, what: Variant) -> void: _in.get_or_add(sq, {}).get_or_add(kind, []).append(what)
@@ -70,6 +79,19 @@ func height(x: float, z: float) -> float:
 	var k := j * _gw + i
 	if u >= w: return _h[k] + u * (_h[k + 1] - _h[k]) + w * (_h[k + _gw + 1] - _h[k + 1])
 	return _h[k] + w * (_h[k + _gw] - _h[k]) + u * (_h[k + _gw + 1] - _h[k + _gw])
+## How far away is the street? 5 m at most, minus is on it. The same numbers from which the street is painted.
+func edge(x: float, z: float) -> float:
+	var u := x - _x0 - 0.5; var w := z + _y0 + _n.y * _ch - 0.5; var i := floori(u); var j := floori(w); u -= i; w -= j
+	var g := func(a: int, b: int) -> float: var k := (clampi(b, 0, _paint.size() / _pw / 3 - 1) * _pw + clampi(a, 0, _pw - 1)) * 3; return (_paint[k] - 128) / 127.0 * 5.0
+	return lerpf(lerpf(g.call(i, j), g.call(i + 1, j), u), lerpf(g.call(i, j + 1), g.call(i + 1, j + 1), u), w)
+## So much may stick out from a wall before it hangs over the kerb: roofs, awnings, balconies.
+func _room(a: Vector3, c: Vector3, o: Vector3) -> float:
+	var n := maxi(1, ceili(a.distance_to(c))); var e := 5.0
+	for i in n + 1: var q := a.lerp(c, float(i) / n) + o; e = minf(e, edge(q.x, q.z))
+	e -= 0.45; var a2 := Vector2(a.x + o.x, a.z + o.z); var c2 := Vector2(c.x + o.x, c.z + o.z); var box := Rect2(a2, Vector2.ZERO).expand(c2).grow(2)
+	for i in range(floori(box.position.x / 8), floori(box.end.x / 8) + 1): for j in range(floori(box.position.y / 8), floori(box.end.y / 8) + 1): # a tree close to the wall
+		for t: Vector2 in _tree_at.get(Vector2i(i, j), []): e = minf(e, t.distance_to(Geometry2D.get_closest_point_to_segment(t, a2, c2)) - 0.35)
+	return maxf(0, e)
 func night(k: float) -> void: for m: String in LIT: _mats[m].set_shader_parameter("night", k)
 
 const LIT := ["ground", "house", "plain", "paint"]
@@ -96,9 +118,7 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	var g := ShaderMaterial.new()
 	g.shader = load("res://scripts/ground.gdshader")
-	var img := Image.new()
-	img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin"))
-	g.set_shader_parameter("map", ImageTexture.create_from_image(img))
+	g.set_shader_parameter("map", ImageTexture.create_from_image(_img)); _img = null
 	g.set_shader_parameter("area", Vector4(_x0, -(_y0 + _n.y * _ch), _n.x * _ch, _n.y * _ch))
 	var f := ShaderMaterial.new()
 	f.shader = load("res://scripts/facade.gdshader"); f.set_shader_parameter("signs", load("res://models/city/signs.png"))
@@ -186,6 +206,7 @@ func _finish(d: Array) -> void: # on the main thread: meshes go to the graphics 
 		m.mesh = Soup.mesh(part[1], Mesh.PRIMITIVE_LINES if part[0] == "wire" else Mesh.PRIMITIVE_TRIANGLES); m.material_override = _mats[part[0]]
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part[3] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part[2] > 0: m.visibility_range_end = part[2]
+		if part.size() > 4: m.set_meta("kinds", part[4])
 		n.add_child(m)
 	var woods := Node3D.new()
 	woods.name = "far" if k[1] == 0 else "near"
@@ -226,7 +247,7 @@ func _kit(h: Array, o: Vector3) -> Node3D:
 	var b := Basis(Vector3.UP, deg_to_rad(h[3])).scaled_local(Vector3(h[4], h[6], h[5]) * (Builder.CELL if h[0].begins_with("k-") else 1.0))
 	var half := _kit_box(h[0]).size / 2
 	var low := INF
-	for c in [[1, 1], [1, -1], [-1, 1], [-1, -1]]: var p := at + b * Vector3(half.x * c[0], 0, half.z * c[1]); low = minf(low, height(p.x, p.z))
+	for c in [[1, 1], [1, -1], [-1, 1], [-1, -1]]: var p := at + b * Vector3(half.x * c[0], 0, half.z * c[1]); low = minf(low, height(p.x, p.z) - 0.1)
 	var n := Track.model(_kit_file(h[0]), Vector3.ZERO)
 	n.transform = Transform3D(b, Vector3(at.x, low, at.z) - o)
 	return n
@@ -249,9 +270,9 @@ func _make_base(sq: Vector2i) -> Dictionary:
 	for j in 32: for i in 32: var k := j * 33 + i; t.append_array([k, k + 34, k + 1, k, k + 33, k + 34])
 	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nn; a[Mesh.ARRAY_INDEX] = t
 	var house := Soup.new()
-	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): _house(house, b, o)
+	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): house.now("house"); _house(house, b, o)
 	var foot := Soup.new()
-	_footpath(foot, sq, o, false); _kerbs(foot, sq, o); _dividers(foot, sq, o)
+	foot.now("footpath"); _footpath(foot, sq, o, false); foot.now("kerb"); _kerbs(foot, sq, o); foot.now("divider"); _dividers(foot, sq, o)
 	var paint := Soup.new()
 	for q: Array in _in.get(sq, {}).get("dash", []): _strip(paint, Vector2(q[0], -q[1]), Vector2(q[2], -q[3]), 0.07, o)
 	for q: Array in _in.get(sq, {}).get("zebra", []):
@@ -262,7 +283,7 @@ func _make_base(sq: Vector2i) -> Dictionary:
 		var palm: bool = q[0] in [0.0, 5.0]
 		var s: float = q[3] * (1.0 if q[0] != 3.0 else 1.5)
 		_place(many, "far_palm" if palm else "far_tree", on_ground(q[1], -q[2]) - o, q[1] * 7.0 + q[2], Vector3(s, s, s))
-	return { "meshes": [["ground", a, 0, false], ["house", house.arrays(), 0, true], ["plain", foot.arrays(), 0, false], ["paint", paint.arrays(), 420, false]], "many": many, "solid": PackedVector3Array() }
+	return { "meshes": [["ground", a, 0, false], ["house", house.arrays(), 0, true, house.kinds], ["plain", foot.arrays(), 0, false, foot.kinds], ["paint", paint.arrays(), 420, false]], "many": many, "solid": PackedVector3Array() }
 
 func _place(many: Dictionary, id: String, at: Vector3, turn: float, s: Vector3) -> void:
 	var b := Basis(Vector3.UP, turn).scaled_local(s)
@@ -323,10 +344,11 @@ func _house(s: Soup, b: Array, o: Vector3) -> void:
 		for q in 4: p[q].y = 0
 		a = p[k]; c = p[(k + 1) % 4]; d = p[(k + 2) % 4]; e = p[(k + 3) % 4]
 		var x := (c - a).normalized(); var z := (e - a).normalized(); var long := a.distance_to(c); var deep := a.distance_to(e); var over := 0.55
+		var by := [minf(over, _room(a, c, o)), minf(over, _room(c, d, o)), minf(over, _room(d, e, o)), minf(over, _room(e, a, o))]
 		var eave := Vector3(0, y + h - 0.12, 0); var up := (deep / 2 + over) * 0.52
-		a += (-x - z) * over + eave; c += (x - z) * over + eave; d += (x + z) * over + eave; e += (-x + z) * over + eave
 		var in_ := minf(deep / 2, long / 2 - 0.1) + over
-		var r0 := (a + e) / 2 + x * in_ + Vector3(0, up, 0); var r1 := (c + d) / 2 - x * in_ + Vector3(0, up, 0); var col := Color(TILES[seed_ % 4]); var l := deep / 2 + over
+		var r0 := (a + e) / 2 + x * (in_ - over) + eave + Vector3(0, up, 0); var r1 := (c + d) / 2 - x * (in_ - over) + eave + Vector3(0, up, 0)
+		a += -x * by[3] - z * by[0] + eave; c += x * by[1] - z * by[0] + eave; d += x * by[1] + z * by[2] + eave; e += -x * by[3] + z * by[2] + eave; var col := Color(TILES[seed_ % 4]); var l := deep / 2 + over
 		add.call(a, r0, r1, c, col, 5, [Vector2(0, 0), Vector2(in_, l), Vector2(long - in_, l), Vector2(long, 0)], Vector2.ONE)
 		add.call(d, r1, r0, e, col, 5, [Vector2(0, 0), Vector2(in_, l), Vector2(long - in_, l), Vector2(long, 0)], Vector2.ONE)
 		add.call(e, r0, r0, a, col.darkened(0.08), 5, [Vector2(0, 0), Vector2(l, l), Vector2(l, l), Vector2(2 * l, 0)], Vector2.ONE)
@@ -345,7 +367,8 @@ func _make_more(sq: Vector2i) -> Dictionary:
 	var g := func(i: int, j: int) -> Vector3: return Vector3(i * 4, _h[(j0 + j) * _gw + i0 + i], -j * 4)
 	for j in 32: for i in 32: s.solid.append_array([g.call(i, j), g.call(i + 1, j + 1), g.call(i + 1, j), g.call(i, j), g.call(i, j + 1), g.call(i + 1, j + 1)])
 	_footpath(s, sq, o, true)
-	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): _outside(s, b, o)
+	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): s.now("front"); _outside(s, b, o)
+	s.now("pole")
 	var r := RandomNumberGenerator.new()
 	for q: Array in here.get("trees", []):
 		var at := on_ground(q[1], -q[2]) - o; var kind := int(q[0]); r.seed = int(q[1] * 31 + q[2] * 17); var k: float = q[3]
@@ -361,6 +384,7 @@ func _make_more(sq: Vector2i) -> Dictionary:
 		var at := on_ground(q[0], -q[1]) - o - Vector3(0, 0.2, 0); var grey := Color("9a968c")
 		s.post(at, 0.13, 8.4, grey, 5, 0.09); s.stake(at, 0.13, 6.0); s.box(at + Vector3(0, 7.5, 0), Vector3(0.75, 0, 0), Vector3(0, 0, 0.05), 0.1, grey)
 		if q[2]: s.box(at + Vector3(0, 4.2, 0), Vector3(0.7, 0, 0), Vector3(0, 0, 0.45), 1.2, Color("6f8a8f")); s.post(at + Vector3(1.2, 0, 0), 0.13, 7.0, grey, 5)
+	s.now("wall")
 	for q: Array in here.get("walls", []):
 		var kind := int(q[2]); var col: Color = [Color("d8c8a8"), Color("5b6b73"), Color("3f5a63"), Color("8a6a45")][kind]; var l: Array = q[3]
 		for i in range(0, l.size() - 2, 2):
@@ -379,7 +403,7 @@ func _make_more(sq: Vector2i) -> Dictionary:
 			for i in 6: for e in [i, i + 1]: var u: float = e / 6.0; wires.append(a.lerp(b, u) + Vector3(x, 7.45 - sag * 4 * u * (1 - u), 0))
 	var lines := []
 	if not wires.is_empty(): lines.resize(Mesh.ARRAY_MAX); lines[Mesh.ARRAY_VERTEX] = wires
-	return { "meshes": [["plain", s.arrays(), 0, true], ["wire", lines, 160, false]], "many": many, "solid": s.solid }
+	return { "meshes": [["plain", s.arrays(), 0, true, s.kinds], ["wire", lines, 160, false]], "many": many, "solid": s.solid }
 
 ## The stone along the big streets: 0.2 m wide, outside the edge. The street lies to the left of its line.
 func _kerbs(s: Soup, sq: Vector2i, o: Vector3) -> void:
@@ -392,7 +416,7 @@ func _kerbs(s: Soup, sq: Vector2i, o: Vector3) -> void:
 			p.append(c)
 		var n := p.size(); var ins := PackedVector3Array(); var out := PackedVector3Array()
 		for i in n:
-			var d := (p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]).normalized(); var q := p[i] + Vector2(-d.y, d.x) * 0.2
+			var d := (p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]).normalized(); var q := p[i] + Vector2(-d.y, d.x) * float(info.get("kerb_m", 0.2))
 			ins.append(on_ground(p[i].x, p[i].y) - o); out.append(on_ground(q.x, q.y) - o)
 		for i in n - 1:
 			var j := i + 1; var y0 := Vector3(0, maxf(0, ins[i].y - out[i].y), 0); var y1 := Vector3(0, maxf(0, ins[j].y - out[j].y), 0)
@@ -435,26 +459,27 @@ func _outside(s: Soup, b: Array, o: Vector3) -> void:
 		if w < 1.5 or style == 4: continue
 		d /= w
 		var out := Vector3(-d.z, 0, d.x) # to the outside
+		var room := _room(a, c, o); var ledge := minf(0.22, room / 2); var deep_ := minf(0.5, room / 2); var awning := minf(1.15, room)
 		var shop: bool = b[4] and i == front
-		if shop: # awnings over the pavement
+		if shop and awning > 0.3: # awnings over the pavement
 			var bays := maxi(1, roundi(w / (2.4 if style == 3 else 3.0))); var bw := w / bays; var top := y + fh - (bw * 0.5 - 0.12) * 0.5 - 0.1
 			for k in bays:
 				if (k * 7 + seed_) % 3 == 0: continue
-				var l := a + d * (k * bw + 0.1); var r := a + d * ((k + 1) * bw - 0.1); var u := Vector3(0, top, 0); var f := out * 1.15 + Vector3(0, top - 0.42, 0); var stripes := 6
+				var l := a + d * (k * bw + 0.1); var r := a + d * ((k + 1) * bw - 0.1); var u := Vector3(0, top, 0); var f := out * awning + Vector3(0, top - 0.42, 0); var stripes := 6
 				for q in stripes:
 					var x0 := l.lerp(r, float(q) / stripes); var x1 := l.lerp(r, float(q + 1) / stripes); var col := Color(["d1495b", "2a7f9e", "2f8f5b", "e4872e"][(k + seed_) % 4]) if q % 2 else Color("f7f1e3")
 					s.quad(x0 + f, x0 + u, x1 + u, x1 + f, col); s.quad(x1 + f, x1 + u, x0 + u, x0 + f, col.darkened(0.3)); s.quad(x0 + f - Vector3(0, 0.18, 0), x0 + f, x1 + f, x1 + f - Vector3(0, 0.18, 0), col)
 		if style in [1, 2]:
 			for f in range(1 if shop else 0, floors):
 				var at := (a + c) / 2 + Vector3(0, y + f * fh + 2.42, 0)
-				if f * fh + 2.5 < h: s.box(at + out * 0.22, d * (w / 2 - 0.15), out * 0.22, 0.09, pale)
-				if style == 2 and f > 0 and w > 5 and (i == front or (front < 0 and i == 0)): # balconies in front of the tall windows
+				if f * fh + 2.5 < h and ledge > 0.04: s.box(at + out * ledge, d * (w / 2 - 0.15), out * ledge, 0.09, pale)
+				if style == 2 and f > 0 and w > 5 and deep_ > 0.25 and (i == front or (front < 0 and i == 0)): # balconies in front of the tall windows
 					var bays := maxi(1, roundi(w / 3.0)); var bw := w / bays
 					for k in bays:
 						if (k + seed_) % 2: continue
-						var m := a + d * (k + 0.5) * bw + Vector3(0, y + f * fh, 0); s.box(m + out * 0.5, d * (bw / 2 - 0.12), out * 0.5, 0.12, pale)
-						s.box(m + out * 0.96 + Vector3(0, 0.12, 0), d * (bw / 2 - 0.12), out * 0.04, 0.85, wall.darkened(0.12)); for e in [-1, 1]: s.box(m + out * 0.5 + d * e * (bw / 2 - 0.16) + Vector3(0, 0.12, 0), d * 0.04, out * 0.46, 0.85, wall.darkened(0.12))
-		elif style == 3 and front >= 0 and w > 6: # air conditioners
+						var m := a + d * (k + 0.5) * bw + Vector3(0, y + f * fh, 0); s.box(m + out * deep_, d * (bw / 2 - 0.12), out * deep_, 0.12, pale)
+						s.box(m + out * (deep_ * 2 - 0.04) + Vector3(0, 0.12, 0), d * (bw / 2 - 0.12), out * 0.04, 0.85, wall.darkened(0.12)); for e in [-1, 1]: s.box(m + out * deep_ + d * e * (bw / 2 - 0.16) + Vector3(0, 0.12, 0), d * 0.04, out * (deep_ - 0.04), 0.85, wall.darkened(0.12))
+		elif style == 3 and front >= 0 and w > 6 and room > 0.4: # air conditioners
 			for f in range(1, floors): if (f * 3 + i + seed_) % 3 == 0: s.box(a + d * fmod(f * 2.4 + 1.2, w - 1) + out * 0.2 + Vector3(0, y + f * fh + 0.1, 0), d * 0.42, out * 0.2, 0.55, Color("e6e4dc"))
 	var flat := PackedVector2Array()
 	for q in p: flat.append(Vector2(q.x, q.z))
@@ -462,8 +487,11 @@ func _outside(s: Soup, b: Array, o: Vector3) -> void:
 	for q in Geometry2D.triangulate_polygon(flat): s.solid.append(Vector3(flat[q].x, roof, flat[q].y))
 	if style in [1, 2, 3] and Geometry2D.is_point_in_polygon(Vector2(mid.x, mid.z), flat):
 		var d := (p[1] - p[0]) * Vector3(1, 0, 1); var w := d.length(); var deep := Vector2(p[1].x, p[1].z).distance_to(Vector2(p[2].x, p[2].z)); d /= maxf(w, 0.1); var z := Vector3(-d.z, 0, d.x)
-		if minf(w, deep) > 6: s.box(mid + Vector3(0, roof, 0), d * 1.4, z * 1.6, 2.4, wall, false, pale); mid += d * 2.3
-		if minf(w, deep) > 3: s.post(mid + Vector3(0, roof + 0.35, 0), 0.62, 1.15, Color("26272c") if seed_ % 3 else Color("e9e6dc"), 8, 0.55); s.box(mid + Vector3(0, roof, 0), d * 0.6, z * 0.6, 0.35, Color("9a968c"))
+		var fits := func(at: Vector3, x: float, y_: float) -> bool: # nothing on the roof may stick out over the wall
+			for k in [[1, 1], [1, -1], [-1, 1], [-1, -1]]: var q: Vector3 = at + d * x * k[0] + z * y_ * k[1]; if not Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), flat): return false
+			return true
+		if minf(w, deep) > 6 and fits.call(mid, 1.45, 1.65): s.box(mid + Vector3(0, roof, 0), d * 1.4, z * 1.6, 2.4, wall, false, pale); mid += d * 2.3
+		if minf(w, deep) > 3 and fits.call(mid, 0.65, 0.65): s.post(mid + Vector3(0, roof + 0.35, 0), 0.62, 1.15, Color("26272c") if seed_ % 3 else Color("e9e6dc"), 8, 0.55); s.box(mid + Vector3(0, roof, 0), d * 0.6, z * 0.6, 0.35, Color("9a968c"))
 
 # ---- simple trees for far away, leaves from the ground up about as large as the full ones
 func _far_palm() -> ArrayMesh:
