@@ -17,9 +17,11 @@ void fragment() {
 	vec3 earth = mix(vec3(0.47, 0.27, 0.14), vec3(0.55, 0.34, 0.18), step(0.5, mid));
 	vec3 tar = mix(vec3(0.085, 0.088, 0.10), vec3(0.105, 0.108, 0.12), step(0.55, big * 0.6 + mid * 0.4));
 	vec3 col = mix(earth, grass, smoothstep(0.0, 0.25, d.g - 1.0 - mid * 1.6));
-	col = mix(earth, col, smoothstep(0.0, 0.3, d.r - 0.5 - mid * 1.1)); // dust beside the street
+	col = mix(earth, col, smoothstep(0.0, 0.2, d.r - 0.35 - mid * 0.25)); // a narrow strip of earth beside the street
 	tar = mix(tar, vec3(0.24, 0.17, 0.12), 0.28 * smoothstep(-0.7, 0.0, d.r + mid * 0.5 - 0.25));
-	col = mix(col, tar, 1.0 - smoothstep(-blur, blur, d.r - 0.3)); // a little under the footpath, whose edge is not quite straight
+	col = mix(col, tar, 1.0 - smoothstep(-blur, blur, d.r)); // exactly where the edge is
+	float line = smoothstep(-0.36 - blur, -0.36 + blur, d.r) * (1.0 - smoothstep(-0.22 - blur, -0.22 + blur, d.r)); // white line along every edge
+	col = mix(col, vec3(0.62, 0.62, 0.60), line * 0.9);
 	col = mix(vec3(0.10, 0.36, 0.45), col, smoothstep(-0.1, 0.1, d.b));
 	ALBEDO = col; EMISSION = (col + 0.02) * lamp_light(world, vec3(0.0, 1.0, 0.0), 0.0) * 2.6;
 }

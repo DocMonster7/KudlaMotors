@@ -10,6 +10,8 @@ from collections import Counter, defaultdict
 import numpy as np, rasterio, shapely, mapbox_earcut as earcut
 from scipy import ndimage as ni
 from scipy.spatial import cKDTree
+from scipy import sparse
+from scipy.sparse.linalg import splu
 from shapely import STRtree, wkt
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import unary_union, linemerge
@@ -17,6 +19,7 @@ from PIL import Image
 from rasterio.warp import transform as warp
 csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
 LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
+ONLY_ROADS = True # until the roads are right the game shows ground and roads only. Everything else is still made and stays in the files
 X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
 X1, Y1 = X0 + NX * CH, Y0 + NY * CH; AREA = box(X0, Y0, X1, Y1); rng = np.random.default_rng(7)
 SH = {'osm': (1.5, 3.0), 'google': (-4.0, -0.5), 'gps': (2.33, 1.94), 'project': (0, 0), 'trees': (-4.7, -3.9)} # each source is moved onto the frame of Mangalore OSS (measured in the map work)
@@ -70,6 +73,16 @@ def correct_streets():
                     if d < best[0]: best = (d, o, i + 1)
             if best[1]: best[1]['geometry'].insert(best[2], dict(c))
 
+# ================= outlines of houses: a street is never wider than the room between them
+raw = []
+for f in json.load(open(f'{WORK}/3d/buildings.geojson'))['features']:
+    q = f['properties']
+    if q['confidence'] > .62: raw.append((Polygon([P(c, 'gps') for c in f['geometry']['coordinates'][0]]).buffer(0), q['height_m'] if q['basis_height'] == 'ml' else 0))
+for r in csv.DictReader(gzip.open(f'{WORK}/google/3ba3_buildings.csv.gz', 'rt'), fieldnames=['latitude', 'longitude', 'area', 'confidence', 'geometry', 'plus']): # the strip in the south that the map work did not cover: no heights there
+    la, lo = float(r['latitude']), float(r['longitude'])
+    if 12.8545 < la < 12.8599 and 74.8315 < lo < 74.8575 and float(r['confidence']) > .65: g = wkt.loads(r['geometry']); raw += [(Polygon([P(c, 'google') for c in p.exterior.coords]).buffer(0), 0) for p in polys_] if (polys_ := (list(g.geoms) if hasattr(g, 'geoms') else [g])) else []
+HOUSE = STRtree([p for p, _ in raw])
+
 # ================= streets
 WIDE = {'trunk': 14, 'primary': 13, 'secondary': 11, 'tertiary': 8.5, 'unclassified': 6.5, 'residential': 5.6, 'living_street': 5, 'service': 4.6, 'trunk_link': 7, 'primary_link': 7, 'secondary_link': 7, 'tertiary_link': 6.5}
 MAIN = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
@@ -90,9 +103,9 @@ UP = unary_union([l.buffer(a, single_sided=True, join_style='mitre', mitre_limit
 upT = STRtree([u[0] for u in up])
 def onto_measured(xy, d): # a two-way street of OpenStreetMap that lies on a measured one is moved onto its middle
     p = Point(xy); best = None
-    for i in upT.query(p.buffer(8)):
+    for i in upT.query(p.buffer(16)):
         l, a, b, _ = up[i]; r = p.distance(l)
-        if r < 7: s = l.project(p); q, q2 = l.interpolate(max(0, s - 1)), l.interpolate(min(l.length, s + 1)); v = np.array([q2.x - q.x, q2.y - q.y]); v = v / (np.hypot(*v) + 1e-9); 
+        if r < max(7, (a + b) / 2 + 1): s = l.project(p); q, q2 = l.interpolate(max(0, s - 1)), l.interpolate(min(l.length, s + 1)); v = np.array([q2.x - q.x, q2.y - q.y]); v = v / (np.hypot(*v) + 1e-9); 
         else: continue
         if abs(v @ d) > .85 and (best is None or r < best[0]): m = l.interpolate(s); k = (a - b) / 2; sgn = 1; best = (r, (m.x - v[1] * k, m.y + v[0] * k), a + b)
     return best
@@ -104,7 +117,10 @@ for e in W.values():
     ways.append({'k': t['highway'], 'one': t.get('oneway') in ('yes', '1', '-1') or t.get('junction') == 'roundabout', 'w': wide(e), 'id': e['id'], 'n': t.get('name', ''), 'ids': ids, 'g': g})
 # widths read with the tool Widths of the map editor: both edges at some places along a street. Between two places the width goes over evenly, and the street moves to the middle of its edges
 READ = defaultdict(list); bend = defaultdict(list); n_read = 0
-for q, g in cor('width', 'add'): READ[str(q['osm'])].append([P(c) for c in g['coordinates']])
+usual = {e['id']: wide(e) for e in W.values()}; asleep = 0
+for q, g in cor('width', 'add'):
+    if 'by' not in q and abs(q['width_m'] - usual.get(q['osm'], -9)) < .06: asleep += 1; continue # nobody read it, see real() in the map editor
+    READ[str(q['osm'])].append([P(c) for c in g['coordinates']])
 def beside_at(l, s): a, b = l.interpolate(max(0, s - .5)), l.interpolate(min(l.length, s + .5)); d = np.array([b.x - a.x, b.y - a.y]); d /= np.hypot(*d) + 1e-9; return np.array([-d[1], d[0]])
 for w in ways:
     l = LineString(w['g']); r = []
@@ -127,12 +143,32 @@ for w in ways: w['g'] = [(c[0] + move[n][0], c[1] + move[n][1]) if n in move els
 ends = defaultdict(list)
 for w in ways:
     if 'prof' in w: ends[w['ids'][0]].append((w['k'], w['n'], w['prof'][1][0])); ends[w['ids'][-1]].append((w['k'], w['n'], w['prof'][1][-1]))
+same, kind = defaultdict(list), defaultdict(list)
+for w in ways:
+    if 'prof' in w: same[w['k'], w['n'], w['one']].append(w['w']); kind[w['k'], w['one']].append(w['w'])
+learnt = {k: round(float(np.median(v)), 2) for k, v in kind.items() if len(v) >= 5}; spread = Counter()
+for w in ways: # nobody read this one: like the same street elsewhere, else like others of its kind
+    if 'prof' in w: continue
+    if w['n'] and (w['k'], w['n'], w['one']) in same: w['w'] = float(np.median(same[w['k'], w['n'], w['one']])); spread['same street'] += 1
+    elif (w['k'], w['one']) in learnt and 'wide' not in W[w['id']]: w['w'] = learnt[w['k'], w['one']]; spread['same kind'] += 1
+if asleep: say('readings that nobody read, left out', asleep)
+if learnt or spread: say('widths learnt', learnt, dict(spread))
 for w in ways: # pieces too short to be asked for take the width of their neighbours
     if 'prof' not in w and LineString(w['g']).length < 25: q = [d for n in (w['ids'][0], w['ids'][-1]) for k, m, d in ends[n] if (k, m) == (w['k'], w['n'])]; w['w'] = float(np.mean(q)) if q else w['w']
 if n_read: say('widths read from the picture', n_read, 'on streets', sum('prof' in w for w in ways), 'moved sideways: median', round(float(np.median([abs(o) for c in bend.values() for _, o in c])), 2), 'm')
 def width_on(w, l, q): return float(np.interp(l.project(Point(q), normalized=True), *w['prof']))
 def local(w, g): return w['w2'] if 'prof' not in w or w['w2'] != w['w'] else float(np.mean([width_on(w, LineString(w['g']), LineString(g).interpolate(t, True).coords[0]) for t in np.linspace(.05, .95, 9)]))
 
+for w in ways: # more corners where a street lies on a recorded one, so that it follows it
+    if w['one']: continue
+    g, ids = [w['g'][0]], [w['ids'][0]]
+    for a, b, n in zip(w['g'], w['g'][1:], w['ids'][1:]):
+        far_ = math.dist(a, b); m = int(far_ // 10); d = np.array([b[0] - a[0], b[1] - a[1]]) / (far_ + 1e-9)
+        for t in range(1, m + 1):
+            q = (a[0] + (b[0] - a[0]) * t / (m + 1), a[1] + (b[1] - a[1]) * t / (m + 1))
+            if onto_measured(q, d): k = nodes[('more', w['id'], len(g), t)] = len(nodes); g.append(q); ids.append(k)
+        g.append(b); ids.append(n)
+    w['g'], w['ids'] = g, ids
 place = {}; wide_at = {}
 for w in ways:
     for i, (n, c) in enumerate(zip(w['ids'], w['g'])):
@@ -141,17 +177,147 @@ for w in ways:
         elif w['one']: place.setdefault(n, []).append(c)
         else: place.setdefault(n, place.get(n, []))
 for w in ways: w['g'] = [tuple(np.mean(place[n], 0)) if place.get(n) else c for n, c in zip(w['ids'], w['g'])]; q = [wide_at[(id(w), i)] for i in range(len(w['g'])) if (id(w), i) in wide_at]; w['w2'] = float(np.median(q)) if len(q) > len(w['g']) / 2 else w['w']
-UP25 = UP.buffer(2.5); shapely.prepare(UP25)
-def body(w): # the asphalt of one street
-    if len(w['g']) < 2: return []
-    l = LineString(w['g']); free_ = lines(l.difference(UP25))
-    if 'prof' not in w: return [p.buffer(w['w'] / 2, quad_segs=4) for p in free_]
-    disc = lambda q: Point(q).buffer(width_on(w, l, q) / 2, quad_segs=6)
-    return [disc(a).union(disc(b)).convex_hull for p in free_ for a, b in zip(p.coords, p.coords[1:])]
-def surface(ws): return unary_union([p for w in ws for p in body(w)])
+shapely.prepare(UP)
+def curve(g): # a road bends, it has no kinks: a soft curve through all its corners (Catmull-Rom). Sharp turns of more than 60 degrees stay. Gives the points and where the old corners are in them
+    g = [np.array(c, float) for c in g]; n = len(g); out, at_ = [tuple(g[0])], [0]; shut = n > 3 and math.dist(g[0], g[-1]) < .01
+    turn = lambda a, b, c: math.degrees(math.acos(np.clip((b - a) @ (c - b) / (math.dist(a, b) * math.dist(b, c) + 1e-9), -1, 1)))
+    def way(i): # which way the curve runs at corner i
+        a, b, c = g[i - 1] if i else g[-2] if shut else None, g[i], g[i + 1] if i < n - 1 else g[1] if shut else None
+        if a is None or c is None or not 3 < turn(a, b, c) < 60: return None
+        d = (b - a) / (math.dist(a, b) + 1e-9) / (math.dist(a, b) + 1e-9) + (c - b) / (math.dist(b, c) + 1e-9) / (math.dist(b, c) + 1e-9); return d / (np.hypot(*d) + 1e-9)
+    for i in range(n - 1):
+        a, b = g[i], g[i + 1]; L = math.dist(a, b); u, v = way(i), way(i + 1)
+        if L > 2 and (u is not None or v is not None):
+            e = (b - a) / L; u = e if u is None else u; v = e if v is None else v; m = min(L, 40); pts_ = []
+            for t in np.linspace(0, 1, max(2, int(L / 2.5)) + 1)[1:-1]: pts_.append((2 * t ** 3 - 3 * t ** 2 + 1) * a + (t ** 3 - 2 * t ** 2 + t) * m * u + (3 * t ** 2 - 2 * t ** 3) * b + (t ** 3 - t ** 2) * m * v)
+            off_ = max((abs((p - a)[0] * e[1] - (p - a)[1] * e[0]) for p in pts_), default=0); k = min(1, 1.5 / (off_ + 1e-9)) # never more than 1.5 m beside the map
+            out += [tuple(a + (p - a) @ e * e + ((p - a) - (p - a) @ e * e) * k) for p in pts_]
+        out.append(tuple(b)); at_.append(len(out) - 1)
+    return out, at_
+for w in ways: w['c'], w['at'] = curve(w['g'])
+# how wide is a street that nobody recorded? tested in method/20: the nearest recorded piece of the same street is off by 1.6 m, the middle of its kind by 2.5 m
+CL = [LineString(w['c']) for w in ways]; CT = STRtree(CL)
+def ahead(l, s): a, b = l.interpolate(max(0, s - 1)), l.interpolate(min(l.length, s + 1)); d = np.array([b.x - a.x, b.y - a.y]); return d / (np.hypot(*d) + 1e-9)
+def room(l, own=None): # metres between the houses, and how far away the other half of a divided road is
+    gap, pair = [], []
+    for s in np.arange(min(3, l.length / 2), max(4, l.length - 2), 8):
+        q = l.interpolate(s); d = ahead(l, s); n = np.array([-d[1], d[0]]); tot = 0; best = np.nan
+        for v in (n, -n):
+            r = LineString([(q.x, q.y), (q.x + v[0] * 30, q.y + v[1] * 30)]); h = [r.intersection(HOUSE.geometries[k]).distance(q) for k in HOUSE.query(r, predicate='intersects')]; tot += min(h) if h else np.nan
+            if own is None: continue
+            r = LineString([(q.x + v[0] * 2, q.y + v[1] * 2), (q.x + v[0] * 26, q.y + v[1] * 26)])
+            for k in CT.query(r, predicate='intersects'):
+                if k == own or not ways[k]['one'] or ways[k]['k'] not in MAIN: continue
+                x = r.intersection(CL[k]); x = x if x.geom_type == 'Point' else x.centroid
+                if ahead(CL[k], CL[k].project(x)) @ d < -.85: best = np.nanmin([best, x.distance(q)])
+        gap.append(tot); pair.append(best)
+    gap = [v for v in gap if v == v]; two = [v for v in pair if v == v]; return float(np.percentile(gap, 25)) if len(gap) > 1 else None, float(np.median(two)) if len(two) > len(pair) / 2 else None
+for i, w in enumerate(ways): w['room'], w['apart'] = room(CL[i], i if w['one'] and w['k'] in MAIN else None)
+belongs = {}; rec = defaultdict(list); kinds_ = defaultdict(list); street = lambda w: w['n'] or w['id']
+sort_ = lambda w: (w['k'], 'half' if w['apart'] else 'one' if w['one'] else 'two')
+for l, a, b, p in up: # which street is it?
+    if l.length < 8: continue
+    v = Counter()
+    for t in np.linspace(.1, .9, 7):
+        q = l.interpolate(t, normalized=True); d = ahead(l, l.project(q))
+        for k in CT.query(q.buffer(10)):
+            e = CL[k].distance(q)
+            if e < 10 and abs(ahead(CL[k], CL[k].project(q)) @ d) > .85: v[k] += 10 - e
+    if v: w = ways[v.most_common(1)[0][0]]; rec[street(w)].append((l, a + b)); kinds_[sort_(w)].append(a + b); belongs[id(l)] = w
+usual_ = {k: float(np.median(v)) for k, v in kinds_.items() if len(v) >= 5}; how = Counter()
+for i, w in enumerate(ways):
+    if 'prof' in w or 'wide' in W[w['id']] or 'link' in w['k']: how['read by hand or a link'] += 1; continue
+    near_ = min(rec.get(street(w), []), key=lambda r: r[0].distance(CL[i]), default=None)
+    if near_ and near_[0].distance(CL[i]) < 1500: t = near_[1]; how['same street'] += 1
+    elif W[w['id']]['tags'].get('service') in ('driveway', 'parking_aisle', 'alley'): t = w['w']; how['driveway, alley'] += 1
+    elif sort_(w) in usual_: t = usual_[sort_(w)]; how['its kind'] += 1
+    else: t = w['w'] + (w['apart'] or 0); how['table'] += 1
+    if w['apart']: t = float(np.clip(t - w['apart'], 5.5, 10.5)) # the record is as wide as both halves together
+    if w['room'] and t > w['room'] * .95: t = max(3., w['room'] * .95); how['made narrower, houses'] += 1
+    if w['w2'] == w['w']: w['w2'] = t
+    w['w'] = t
+say('widths', dict(how), {' '.join(k): round(v, 1) for k, v in usual_.items()})
+def same_road(q, d, own): # the recorded road that this place of a street lies on, if there is one
+    p = Point(q); best = None
+    for k in upT.query(p.buffer(14 + own / 2)):
+        l, a, b, _ = up[k]; s = l.project(p)
+        if not .3 < s < l.length - .3: continue
+        v = ahead(l, s)
+        if abs(v @ d) < .8: continue
+        m = l.interpolate(s); n = np.array([-v[1], v[0]]); o = (p.x - m.x) * n[0] + (p.y - m.y) * n[1]; e = max(o - a, -b - o)
+        if e < own * .4 and (best is None or e < best[0]): best = (e, k)
+    return best
+def end_of(q, d): # the recorded road that goes on from here: its middle and width
+    p = Point(q); best = None
+    for k in upT.query(p.buffer(9)):
+        l, a, b, _ = up[k]; s = float(np.clip(l.project(p), .01, l.length - .01)); m = l.interpolate(s); v = ahead(l, s)
+        if abs(v @ d) < .7 or m.distance(p) > (a + b) / 2 + 3: continue
+        n = np.array([-v[1], v[0]]) * (a - b) / 2; r = (m.distance(p), np.array([m.x + n[0] - q[0], m.y + n[1] - q[1]]), a + b)
+        if best is None or r[0] < best[0]: best = r
+    return best[1:] if best else None
+bridged = Counter()
+def body(w): # the asphalt of one street: only where no recorded road lies, and joined to it in its middle and with its width
+    if len(w['c']) < 2: return []
+    l = LineString(w['c']); n = max(2, math.ceil(l.length)) + 1; S = np.linspace(0, l.length, n); c = np.array([l.interpolate(s).coords[0] for s in S]); D = np.gradient(c, axis=0); D /= np.hypot(*D.T)[:, None] + 1e-9
+    own = [width_on(w, l, q) if 'prof' in w else w['w'] for q in c]; on = shapely.contains_xy(UP, c[:, 0], c[:, 1]); on = np.array([o or same_road(q, d, x) is not None for o, q, d, x in zip(on, c, D, own)]); out = []; i = 0; w['path'] = []
+    while i < n:
+        if on[i]: i += 1; continue
+        j = i
+        while j + 1 < n and not on[j + 1]: j += 1
+        a, b = max(0, i - 2), min(n - 1, j + 2); A = end_of(c[a], D[a]) if a < i else None; B_ = end_of(c[b], D[b]) if b > j else None; L = S[b] - S[a]; f = min(25, L if A and B_ else 25) # goes over within 25 m
+        if A and B_ and L < 40: bridged['gaps closed'] += 1
+        ring = []; path = []
+        for k in range(a, b + 1):
+            u, v = (1 - min(1, (S[k] - S[a]) / max(f, 1e-6)) if A else 0), (1 - min(1, (S[b] - S[k]) / max(f, 1e-6)) if B_ else 0); u, v = (t * t * (3 - 2 * t) for t in (u, v)); q = c[k].copy(); x = own[k]
+            if A: q = q + A[0] * u; x += (A[1] - own[k]) * u
+            if B_: q = q + B_[0] * v; x += (B_[1] - own[k]) * v
+            ring.append(Point(q).buffer(max(2.4, x) / 2, quad_segs=8)); path.append((*q, max(2.4, x) / 2))
+        out += [x.union(y).convex_hull for x, y in zip(ring, ring[1:])]; w['path'].append(np.array(path)); i = j + 1
+    return out
+tar_ = {id(w): body(w) for w in ways}
+def surface(ws): return unary_union([p for w in ws for p in tar_[id(w)]])
 close = lambda g, r: g.buffer(r, quad_segs=5).buffer(-r, quad_segs=5)
 osm_main, osm_all = surface([w for w in ways if w['k'] in MAIN]), surface(ways)
-ROAD = close(unary_union([osm_all, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); ROADMAIN = close(unary_union([osm_main, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); shapely.prepare(ROAD)
+arms_ = Counter(); big_ = Counter(); half_ = defaultdict(float)
+for w in ways:
+    for i, n in enumerate(w['ids']): k = 1 if i in (0, len(w['ids']) - 1) else 2; arms_[n] += k; big_[n] += k * (w['k'] in MAIN); half_[n] = max(half_[n], w['w2'] / 2)
+where = {n: c for w in ways for n, c in zip(w['ids'], w['g'])}
+def corners(g): # the corner of two streets is a curve: radius 6 m, between two big ones 9 m (IRC:SP:41, IRC:86)
+    more = []
+    for r, count in ((6, arms_), (9, big_)):
+        near_ = unary_union([Point(where[n]).buffer(half_[n] + r + 4) for n, k in count.items() if k > 2]); more += [p for p in polys(close(g.intersection(near_.buffer(12)), r).difference(g).intersection(near_)) if p.area < 60]
+    return unary_union([g] + [p.buffer(.02) for p in more])
+def fill(g): return unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).buffer(-2).area > 12]) for p in polys(g)]) # no slivers of grass inside a road
+def finish(g): g = corners(fill(close(g, 3))); return g.buffer(-1.2, quad_segs=5).buffer(1.2, quad_segs=5).intersection(AREA.buffer(60)).simplify(.05)
+ROAD = finish(unary_union([osm_all, UP])); ROADMAIN = close(unary_union([osm_main, UP]), 3).buffer(.01).intersection(ROAD.buffer(.02)); shapely.prepare(ROAD)
+say('joined to recorded roads', dict(bridged)); off_road = [(round(q.x), round(q.y)) for l in [LineString(w['c']) for w in ways if len(w['c']) > 1] for s in np.arange(0, l.length, 2) for q in [l.interpolate(s)] if AREA.contains(q) and not ROAD.contains(q)]; say('places on a street without asphalt', len(off_road), off_road[:6])
+# ================= lines on the road: painted by rule on every street (IRC:35), not recorded. The white edge lines are drawn by scripts/ground.gdshader, they follow every edge
+def broken(q, a=3, b=7.5): # 3 m of paint and 4.5 m without; a = b is a line that goes through
+    l = LineString(q); return [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - 1, b)]
+marks = []; made = Counter(); cross_ = {n for n, k in big_.items() if k > 2}; meet = {n for n, k in arms_.items() if k > 2}; todo = []
+for l, a, b, p in up: # recorded roads: their own middle and width
+    w = belongs.get(id(l)); c = np.array([l.interpolate(t).coords[0] for t in np.linspace(0, l.length, max(3, int(l.length / 1.5)))]); d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; c = c + np.stack([-d[:, 1], d[:, 0]], 1) * (a - b) / 2
+    todo.append((c, np.full(len(c), (a + b) / 2), 'both' if not w or not w['one'] or (w['apart'] and a + b > w['apart'] + 3) else 'one', w['k'] in MAIN if w else False, street(w) if w else p['id'], 0, True))
+for w in ways:
+    for q in w.get('path', []): # the rest, just as its asphalt was laid
+        if len(q) > 2: todo.append((q[:, :2], q[:, 2], 'half' if w['apart'] else 'one' if w['one'] else 'both', w['k'] in MAIN, street(w), w['apart'] or 0, False))
+todo.sort(key=lambda t: (-t[6], -t[3], -float(np.median(t[1])))); shape_ = [LineString(t[0]).buffer(max(.5, float(np.median(t[1])) - .5), cap_style='flat') for t in todo]; ST_ = STRtree(shape_)
+xc, xm = [np.array([(*where[n], half_[n]) for n in g]) for g in (cross_, meet)]; tc, tm = cKDTree(xc[:, :2]), cKDTree(xm[:, :2])
+for i, (c, h, way, main_, name, apart, known_) in enumerate(todo):
+    d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; n = np.stack([-d[:, 1], d[:, 0]], 1); H_ = float(np.median(h)); ok = h * 2 >= 5; T_, X_ = (tc, xc) if main_ else (tm, xm)
+    for k in {k for v in T_.query_ball_point(c, 16) for k in v}: e = np.hypot(*(c - X_[k, :2]).T); ok &= ~((e < X_[k, 2] + 3) & (e.min() < H_ + 1)) # the lines stop before a junction; on a big street only where another big one comes
+    for k in ST_.query(LineString(c), predicate='intersects'):
+        if k < i and (todo[k][4] != name or todo[k][6] != known_): ok &= ~shapely.contains_xy(shape_[k], c[:, 0], c[:, 1]) # there the lines of the bigger street are painted
+    if way == 'both': k = max(1, round(H_ / 3.4)); rows_ = [(0, k > 1)] + [(g * t / k, False) for t in range(1, k) for g in (1, -1)]
+    else: k = max(1, round(2 * H_ / 3.4)); rows_ = [(2 * t / k - 1, False) for t in range(1, k)]
+    if way == 'half' and c[-1][0] > c[0][0]: rows_ = rows_ + [(-apart / 2 / H_, True)] # between the two directions; one of them paints it
+    e = np.flatnonzero(np.diff(np.r_[0, ok, 0]))
+    for a, b in zip(e[::2], e[1::2]):
+        if b - a < 5: continue
+        for f, full in rows_: q = c[a:b] + n[a:b] * (h[a:b] * f)[:, None]; marks += broken(q, 5, 5) if full else broken(q); made['through' if full else 'broken'] += round(LineString(q).length)
+m_ = np.array(marks); marks = [q for q, a, b in zip(marks, shapely.contains_xy(ROAD, m_[:, 0], m_[:, 1]), shapely.contains_xy(ROAD, m_[:, 2], m_[:, 3])) if a and b]
+say('lines by rule, metres', dict(made), 'pieces', len(marks))
+if os.environ.get('ROADS'): json.dump(marks, open(os.environ['ROADS'] + '.json', 'w')); open(os.environ['ROADS'], 'wb').write(shapely.to_wkb(ROAD)); sys.exit() # only to try the roads
 say('streets', len(ways), 'km', round(sum(LineString(w['g']).length for w in ways) / 1000, 1), 'measured km', round(sum(u[0].length for u in up) / 1000, 1), 'surface ha', round(ROAD.area / 1e4, 1))
 
 # ================= the ground: heights on a grid of 4 m
@@ -164,20 +330,44 @@ mp = np.array([(q.x, q.y, np.interp(s, S, h)) for l, h in measured for S in [[l.
 at = lambda F, x, y: ni.map_coordinates(F, [(np.asarray(y) - Y0) / GR, (np.asarray(x) - X0) / GR], order=1, mode='nearest')
 off = np.median(at(base, mp[:, 0], mp[:, 1]) - mp[:, 2]); base -= off; say('height 0 lies', round(float(off), 2), 'm above the sea'); res = mp[:, 2] - at(base, mp[:, 0], mp[:, 1]); T = cKDTree(mp[:, :2]); G = np.c_[GX.ravel(), GY.ravel()]
 dd, ii = T.query(G, k=24); w_ = 1 / (dd ** 2 + 60); R = (w_ * res[ii]).sum(1) / w_.sum(1); H = base + (R * np.exp(-(np.maximum(0, dd[:, 0] - 10) / 90) ** 2)).reshape(GX.shape)
-cl = [LineString(w['g']) for w in ways]; cp = np.array([(q.x, q.y, w['w2'] / 2) for w, l in zip(ways, cl) for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); up_ = np.array([(q.x, q.y, (a + b) / 2) for l, a, b, _ in up for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); cp = np.r_[cp, up_]
-run = np.hypot(*np.diff(cp[:, :2], axis=0).T); run = np.where((run > .5) & (run < 2.6), run, np.inf) # from point to point along one street; inf where the next street begins
-def gentle(h, most=.17): # no street is steeper than this along its length: the hill is cut or filled, half on each side
-    h = h.copy()
-    for _ in range(4000):
-        d = np.diff(h); x = np.sign(d) * np.maximum(0, abs(d) - most * run) * .33
-        if abs(x).max() < .004: break
-        h[:-1] += x; h[1:] -= x
-    return h
-for _ in range(3): # streets lie level from side to side
-    hc = gentle(at(H, cp[:, 0], cp[:, 1])); dd, ii = cKDTree(cp[:, :2]).query(G, k=6); w_ = 1 / (dd ** 2 + 4); hr = (w_ * hc[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - cp[ii[:, 0], 2] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); H = (H.ravel() * (1 - k) + hr * k).reshape(H.shape); H = ni.gaussian_filter(H, .7)
+# all streets together get one height for each place: near the ground, soft along the way, the same where they meet
+cl = [LineString(w['c']) for w in ways]; NP = {}; XY = []; wide_ = []; links = []; bends = []
+def put_(q, half, key=None):
+    if key is not None and key in NP: k = NP[key]; wide_[k] = max(wide_[k], half); return k
+    XY.append(q); wide_.append(half); k = len(XY) - 1
+    if key is not None: NP[key] = k
+    return k
+def chain(c, half, keys, most):
+    ks = []
+    for i, q in enumerate(c):
+        if i:
+            m = max(1, math.ceil(math.dist(c[i - 1], q) / 2.5))
+            for t in range(1, m): ks.append(put_((c[i - 1][0] + (q[0] - c[i - 1][0]) * t / m, c[i - 1][1] + (q[1] - c[i - 1][1]) * t / m), half))
+        ks.append(put_(q, half, keys.get(i)))
+    links.extend((a, b, most) for a, b in zip(ks, ks[1:]) if a != b); bends.extend((a, b, c_) for a, b, c_ in zip(ks, ks[1:], ks[2:]) if len({a, b, c_}) == 3)
+for w in ways: chain(w['c'], w['w2'] / 2, dict(zip(w['at'], w['ids'])), .12 if w['k'] in MAIN else .17)
+for l, a, b, _ in up: chain(list(l.coords), (a + b) / 2, {}, .12)
+XY = np.array(XY); wide_ = np.array(wide_); ia, ib, most_ = map(np.array, zip(*links)); most_ = most_.astype(float); dl = np.maximum(.3, np.hypot(*(XY[ia] - XY[ib]).T)); dd, ii = cKDTree(XY).query(G, k=6)
+def lay(H, z, near): # the ground beside the streets goes over into the height of the streets
+    w_ = 1 / (dd ** 2 + near); hr = (w_ * z[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - wide_[ii[:, 0]] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); return ni.gaussian_filter((H.ravel() * (1 - k) + hr * k).reshape(H.shape), .7)
+for _ in range(3): H = lay(H, at(H, XY[:, 0], XY[:, 1]), 4) # level from side to side, streets beside each other too
+h0 = at(H, XY[:, 0], XY[:, 1]); known = shapely.contains_xy(UP, XY[:, 0], XY[:, 1])
+u, v, q_ = np.array(bends).T; d1, d2 = np.maximum(.3, np.hypot(*(XY[v] - XY[u]).T)), np.maximum(.3, np.hypot(*(XY[q_] - XY[v]).T)); n_, m_ = len(XY), len(u); r_ = np.arange(m_)
+B2 = sparse.csr_matrix((np.r_[2.5 / d1, -2.5 / d1 - 2.5 / d2, 2.5 / d2], (np.r_[r_, r_, r_], np.r_[u, v, q_])), shape=(m_, n_)); trust = np.where(known, 12., 1.)
+Z = splu((sparse.diags(trust) + 40 * B2.T @ B2).tocsc()).solve(trust * h0); deg_ = np.maximum(1, np.bincount(np.r_[ia, ib], minlength=n_))
+for _ in range(6000): # no street is steeper than 12 % (big ones) or 17 %: the hill is cut and filled
+    d = Z[ib] - Z[ia]; x = np.sign(d) * np.maximum(0, abs(d) - most_ * dl) * .5
+    if abs(x).max() < .004: break
+    Z += (np.bincount(ia, x, n_) - np.bincount(ib, x, n_)) / deg_
+say('road heights', n_, 'places; moved from the ground: median', round(float(np.median(abs(Z - h0))), 2), 'p99', round(float(np.percentile(abs(Z - h0), 99)), 2), 'm; steepest', round(float((abs(Z[ib] - Z[ia]) / dl).max() * 100), 1), '%')
+H = lay(H, Z, 4)
+rest = abs(at(H, XY[:, 0], XY[:, 1]) - Z); o_ = np.argsort(-rest)[:400]; far_ = []
+for q in o_: far_ += [q] if all(math.dist(XY[q], XY[p]) > 60 for p in far_) else []
+say('ground against the planned road heights: median', round(float(np.median(rest)), 3), 'p99', round(float(np.percentile(rest, 99)), 2), 'm; worst places', [(round(float(rest[q]), 1), *map(round, XY[q].tolist())) for q in far_[:6]])
 err = at(H, mp[:, 0], mp[:, 1]) - mp[:, 2]; say('ground', H.shape, 'from', round(H.min(), 1), 'to', round(H.max(), 1), 'm; against the measured road: median', round(float(np.median(abs(err))), 2), 'p95', round(float(np.percentile(abs(err), 95)), 2))
 sl = [abs(np.diff(at(H, *np.array([l.interpolate(s).coords[0] for s in np.arange(0, l.length, 8)]).T))) / 8 for l in cl if l.length > 16]; sl = np.concatenate(sl); say('slope along streets: median %.1f%%, p99 %.1f%%, most %.1f%%' % tuple(100 * np.percentile(sl, [50, 99, 100])))
-np.round(H * 100).astype('<i2').tofile(OUT + '/heights.bin')
+np.round(H * 100).astype('<i2').tofile((os.environ.get('GROUND') or OUT) + '/heights.bin')
+if os.environ.get('GROUND'): sys.exit() # only to try the ground
 
 # ================= buildings
 RP = tiles(ROAD); RT = STRtree(RP); B = []; near_road = lambda p, r: unary_union([RP[i] for i in RT.query(p.buffer(r + 1), predicate='intersects')]).buffer(r)
@@ -188,13 +378,7 @@ for f in layer('buildings'):
 B = [b for b in B if not any(b[0].distance(Point(P(g['coordinates']))) < .5 for q, g in GONE['building'])]
 for q, g in cor('building', 'add'): B += [[g_, max(2.6, float(q.get('height_m') or 6)), 1] for g_ in polys(Polygon([P(c) for c in g['coordinates'][0]]).buffer(0))]
 higher = [(Point(P(g['coordinates'])), float(q['height_m'])) for q, g in cor('building', 'change')]
-UB = [b[0].buffer(.4) for b in B]; UBT = STRtree(UB); raw = []
-for f in json.load(open(f'{WORK}/3d/buildings.geojson'))['features']:
-    q = f['properties']
-    if q['confidence'] > .62: raw.append((Polygon([P(c, 'gps') for c in f['geometry']['coordinates'][0]]).buffer(0), q['height_m'] if q['basis_height'] == 'ml' else 0))
-for r in csv.DictReader(gzip.open(f'{WORK}/google/3ba3_buildings.csv.gz', 'rt'), fieldnames=['latitude', 'longitude', 'area', 'confidence', 'geometry', 'plus']): # the strip in the south that the map work did not cover: no heights there
-    la, lo = float(r['latitude']), float(r['longitude'])
-    if 12.8545 < la < 12.8599 and 74.8315 < lo < 74.8575 and float(r['confidence']) > .65: g = wkt.loads(r['geometry']); raw += [(Polygon([P(c, 'google') for c in p.exterior.coords]).buffer(0), 0) for p in polys_] if (polys_ := (list(g.geoms) if hasattr(g, 'geoms') else [g])) else []
+UB = [b[0].buffer(.4) for b in B]; UBT = STRtree(UB)
 lost = 0
 for p, h in raw:
     if p.is_empty or not AREA.contains(p) or any(p.distance(Point(P(g['coordinates']))) < .5 for q, g in GONE['building']): continue
@@ -282,7 +466,7 @@ for w in ways:
     a = 0
     for i in range(1, len(w['ids'])):
         if deg[w['ids'][i]] > 2 or i == len(w['ids']) - 1:
-            g = w['g'][a:i + 1]; ids = (w['ids'][a], w['ids'][i])
+            g = w['c'][w['at'][a]:w['at'][i] + 1]; ids = (w['ids'][a], w['ids'][i])
             if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': local(w, g), 'one': w['one'], 'k': w['k'], 'n': w['n']}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
             a = i
 edges = [e for e in edges if e['k'] != 'service']
@@ -323,7 +507,11 @@ lane, dropped = [], 0
 from rasterio.features import rasterize; from rasterio.transform import from_origin
 def edge_of(g, k=4): # metres to the edge, minus is inside; worked out at 0.5 m, 1 value each metre, row 0 in the north
     m = rasterize([(p, 1) for p in polys(g)], ((Y1 - Y0) * k // 2, (X1 - X0) * k // 2), transform=from_origin(X0, Y1, 2 / k, 2 / k), dtype='uint8'); d = ni.distance_transform_edt(1 - m).astype('float32') - ni.distance_transform_edt(m).astype('float32'); return d.reshape(d.shape[0] // (k // 2), k // 2, d.shape[1] // (k // 2), k // 2).mean((1, 3)) * 2 / k
-ED = edge_of(ROAD); ed = lambda x, y: ni.map_coordinates(ED, [Y1 - np.asarray(y) - .5, np.asarray(x) - X0 - .5], order=1, mode='nearest')
+def exact(d, g, near_=2.2): # the raster knows the edge to 0.25 m; close to it the true distance is worked out, so that edges are straight and in their place
+    r, c = np.nonzero(abs(d) < near_); x, y = X0 + c + .5, Y1 - r - .5; b = np.concatenate([np.stack([k[:-1], k[1:]], 1) for p in polys(g) for q in (p.exterior, *p.interiors) for k in [np.array(q.coords)]]); t = STRtree(shapely.linestrings(b)); out = d.copy()
+    pt = shapely.points(x, y); (i, _), e = t.query_nearest(pt, return_distance=True, all_matches=False); f = np.empty(len(pt)); f[i] = e; out[r, c] = f * np.where(shapely.contains_xy(g, x, y), -1, 1)
+    return out
+ED = exact(edge_of(ROAD), ROAD); ed = lambda x, y: ni.map_coordinates(ED, [Y1 - np.asarray(y) - .5, np.asarray(x) - X0 - .5], order=1, mode='nearest')
 def on_street(l, room=1.55): # a lane is pushed back until there is street on both sides of it
     if l.length < 4: return l
     c = np.array([l.interpolate(s).coords[0] for s in np.linspace(0, l.length, max(3, int(l.length / 3)))])
@@ -383,6 +571,7 @@ for f in layer('street-things'):
     if 'both' in q['what'] or f['geometry']['type'] != 'LineString': left.append(q['id']); continue
     l = line(f); a, b = (3, 9) if q['marking'] == 'lane-line' else (3, 3) # broken lines after IRC:35, 3 m and 6 m between; edge lines go through
     dash += [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - .5, b)]
+if ONLY_ROADS: dash = marks # every street has lines for now
 say('lines on the road, pieces', len(dash), 'recorded but not drawn yet:', left)
 
 # ================= trees, lamps, poles, walls
@@ -450,7 +639,7 @@ for e in json.load(open(f'{WORK}/osm/things-city.json'))['elements']:
     if t.get('natural') == 'water': water.append(q)
     elif t.get('leisure') in ('pitch', 'playground', 'stadium', 'track') or t.get('amenity') in ('parking', 'bus_station', 'marketplace'): earth.append(q)
 earth += [Polygon([P(c) for c in f['geometry']['coordinates'][0]]).buffer(0) for f in layer('open-ground')]
-img = np.stack([sdf(ED, 5), sdf(edge_of(unary_union([p.buffer(0) for p in BP] + earth + [FP]), 2), 5), sdf(edge_of(unary_union(water) if water else Point(1e6, 1e6).buffer(1), 2), 5)], -1); Image.fromarray(img).save(OUT + '/ground.bin', 'WEBP', lossless=True, quality=20, method=2)
+img = np.stack([sdf(ED, 5), sdf(edge_of(unary_union([Point(1e6, 1e6).buffer(1)] if ONLY_ROADS else [p.buffer(0) for p in BP] + earth + [FP]), 2), 5), sdf(edge_of(unary_union(water) if water else Point(1e6, 1e6).buffer(1), 2), 5)], -1); Image.fromarray(img).save(OUT + '/ground.bin', 'WEBP', lossless=True, quality=20, method=2)
 
 r1 = lambda v: round(float(v), 1); r2 = lambda v: round(float(v), 2); D = lambda n, o: json.dump(o, open(f'{OUT}/{n}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 D('buildings', {f'{i},{j}': v for (i, j), v in sorted(rows.items())}); D('footpaths', {f'{i},{j}': v for (i, j), v in sorted(foot.items())}); D('net', net)
@@ -462,7 +651,7 @@ for k, x, y, _ in trees:
 say('plants', len(plants))
 signals = [[*map(r2, P(f['geometry']['coordinates'])), f['properties'].get('faces_deg') or -1, int(f['properties']['kind'] == 'blinker')] for f in layer('poles') if f['properties']['kind'] in ('traffic-signal', 'blinker')] + [[*map(r2, P(g['coordinates'])), q.get('faces_deg', -1), 0] for q, g in cor('signal', 'add')]; say('signals', len(signals))
 D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops})
-D('city', {'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
+D('city', {'only_roads': ONLY_ROADS, 'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
 for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
 D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right, 1 if the width is measured and not estimated]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b), int(p.get('basis_width') == 'measured')] for l, a, b, p in up], 'kit': KIT})
 if COR: say('corrections used:', dict(used_c), 'of', len(COR))

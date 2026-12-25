@@ -20,6 +20,7 @@ var info: Dictionary
 var net: Dictionary
 var walks: Array
 var zebra: Array
+var bare := false ## ground and roads only, see ONLY_ROADS in tools/make_city.py
 var at_start := {} ## how long loading took, for the info display
 var _h: PackedFloat32Array
 var _gw := 0
@@ -46,14 +47,15 @@ func _init() -> void:
 	var raw := FileAccess.get_file_as_bytes("res://data/city/heights.bin")
 	_h.resize(raw.size() / 2)
 	for i in _h.size(): _h[i] = raw.decode_s16(i * 2) * 0.01
-	_houses = _json("buildings"); _foot = _json("footpaths"); net = _json("net")
+	bare = info.get("only_roads", false)
+	_houses = {} if bare else _json("buildings"); _foot = {} if bare else _json("footpaths"); net = _json("net")
 	var t := _json("things")
 	walks = t.walk; zebra = t.zebra
-	for k in ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers"]:
+	for k in ["dash"] if bare else ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers"]:
 		for q: Array in t[k]:
 			var p := Vector2(q[1], q[2]) if k in ["trees", "kit"] else Vector2(q[3][0], q[3][1]) if k in ["walls", "dividers"] else Vector2(q[0], q[1])
 			_put(_square(Vector3(p.x, 0, -p.y)), k, q)
-	for w: Array in t.wires: var a: Array = t.poles[w[0]]; _put(_square(Vector3(a[0], 0, -a[1])), "wires", [a, t.poles[w[1]]])
+	if not bare: for w: Array in t.wires: var a: Array = t.poles[w[0]]; _put(_square(Vector3(a[0], 0, -a[1])), "wires", [a, t.poles[w[1]]])
 
 static func _json(id: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://data/city/%s.json" % id))
 func _put(sq: Vector2i, kind: String, what: Variant) -> void: _in.get_or_add(sq, {}).get_or_add(kind, []).append(what)

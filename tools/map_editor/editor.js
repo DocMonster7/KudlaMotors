@@ -23,7 +23,7 @@ function fresh() { // streets as they are with your corrections
   S = new Map; for (const [i, s] of base.streets) S.set(i, s)
   for (const k in G) G[k] = cor.filter(c => c.kind == k && c.action == 'remove').map(c => c.pts[0])
   for (const c of cor) if (c.kind == 'street') { if (c.action == 'remove') S.delete(c.osm); else { const o = S.get(c.osm) || {}; S.set(c.osm, { ...o, id: c.osm, k: c.class ?? o.k, n: c.name ?? o.n ?? '', w: c.width_m ?? o.w, one: c.oneway ?? o.one, p: c.pts ?? o.p, cor: c }) } }
-  const read = new Map; for (const c of cor) if (c.kind == 'width' && c.action == 'add' && S.has(c.osm)) read.has(c.osm) ? read.get(c.osm).push(c) : read.set(c.osm, [c])
+  const read = new Map; for (const c of cor) if (c.kind == 'width' && c.action == 'add' && S.has(c.osm) && real(c)) read.has(c.osm) ? read.get(c.osm).push(c) : read.set(c.osm, [c])
   for (const [i, r] of read) { const o = S.get(i), k = r.map(c => { const a = proj(o.p, c.pts[0]), b = proj(o.p, c.pts[1]); return { s: (a.s + b.s) / 2, l: a.t, r: -b.t } }).sort((a, b) => a.s - b.s); S.set(i, { ...o, read: k, w: k.reduce((n, q) => n + q.l + q.r, 0) / k.length }) }
   const n = JSON.stringify(cor) != saved; $('count').textContent = `${cor.length} corrections${n ? ', not saved' : ''}`; $('save').classList.toggle('on', n); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; props(); dirty = true
 }
@@ -112,7 +112,7 @@ function finish() {
 onkeydown = e => {
   if (/INPUT|SELECT/.test(document.activeElement.tagName) && e.key != 'Escape') return; const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) { if (k == 'z') { e.preventDefault(); e.shiftKey ? step(redo, undo) : step(undo, redo) } else if (k == 'y') { e.preventDefault(); step(redo, undo) } else if (k == 's') { e.preventDefault(); save() } return }
-  if (tool == 'width' && WKEYS[k]) { e.preventDefault(); WKEYS[k](); return }
+  if (tool == 'width' && WKEYS[k]) { e.preventDefault(); if (!e.repeat) WKEYS[k](); return } // a key that is held down counts once
   if (k == 'enter') finish(); else if (k == 'escape') { draw = null; pairing = null; sel = null; document.activeElement.blur(); props(); dirty = true } else if (k == 'backspace' && draw) { draw.pop(); dirty = true } else if ((k == 'delete' || k == 'backspace') && sel) remove(sel)
   else for (const t in TOOLS) if (TOOLS[t][1].toLowerCase() == k) use(t)
 }
@@ -151,8 +151,8 @@ function fit(P, old) { // one pair: move. Two or three: move, turn, scale. Four 
 }
 
 // ---- widths: from place to place along the streets, the two edges are clicked on the live map of Esri, which allows this (see README). Saved: { kind: 'width', osm, pts: [left edge, right edge], width_m }
-const EVERY = 120, BIG = ['trunk', 'primary', 'secondary', 'tertiary'], SMALL = ['unclassified', 'residential', 'living_street', 'service'], RULE = { big: 'Big streets', small: 'Small streets', test: 'Test: 15 places whose width is known' }
-let W = { which: 'big', stops: [], i: -1, bar: null, busy: false, days: new Map, zoomed: false }
+const EVERY = 120, BIG = ['trunk', 'primary', 'secondary', 'tertiary'], SMALL = ['unclassified', 'residential', 'living_street', 'service'], RULE = { first: 'Start here: one place for each street', big: 'Big streets', small: 'Small streets', test: 'Test: 15 places whose width is known' }
+let W = { which: 'first', touched: false, since: 0, stops: [], i: -1, bar: null, busy: false, days: new Map, zoomed: false }
 const long = p => p.reduce((n, q, i) => i ? n + dist(q, p[i - 1]) : 0, 0)
 function along(p, s) { // the place s metres from the start, and which way is left there
   for (let i = 1; i < p.length; i++) { const d = dist(p[i], p[i - 1]); if ((s <= d && d) || i == p.length - 1) { const t = d ? s / d : 0, u = d ? [(p[i][0] - p[i - 1][0]) / d, (p[i][1] - p[i - 1][1]) / d] : [1, 0]; return { q: [p[i - 1][0] + t * (p[i][0] - p[i - 1][0]), p[i - 1][1] + t * (p[i][1] - p[i - 1][1])], n: [-u[1], u[0]] } } s -= d }
@@ -165,6 +165,9 @@ function half(t, s) { const r = t.read; if (!r) return [t.w / 2, t.w / 2]; let i
 const onMain = (p, more = 3) => base.main.some(m => { const [a, b] = m.box ??= [[Math.min(...m.p.map(q => q[0])) - 30, Math.min(...m.p.map(q => q[1])) - 30], [Math.max(...m.p.map(q => q[0])) + 30, Math.max(...m.p.map(q => q[1])) + 30]]; if (p[0] < a[0] || p[0] > b[0] || p[1] < a[1] || p[1] > b[1]) return false; return proj(m.p, p).d < (m.l + m.r) / 2 + more })
 function findStops(which) {
   if (which == 'test') { const o = []; base.main.forEach((m, i) => { const L = long(m.p); if (!m.sure || L < 25) return; for (const f of [.5, .35, .65]) { const q = along(m.p, L * f).q; if (Math.abs(q[0]) < 1250 && !base.dividers.some(d => proj(d, q).d < Math.max(m.l, m.r) + 1)) { o.push({ id: 'main-' + i, s: L * f, q }); break } } }); const n = Math.min(15, o.length); return [...Array(n)].map((_, i) => o[Math.floor(i * o.length / n)]) }
+  if (which == 'first') { // one place for each big street, and 40 small streets from all over: their widths then hold for the others of their kind
+    const best = new Map; for (const c of findStops('big')) { const k = (c.n || c.id) + '|' + S.get(c.id).one, L = long(S.get(c.id).p); if (!c.n && L < 60) continue; if (!best.has(k) || best.get(k).L < L) best.set(k, { ...c, L }) } const s = findStops('small'), o = [...best.values()], n = Math.min(40, s.length); for (let i = 0; i < n; i++) o.push(s[Math.floor((i + .5) * s.length / n)]); return o
+  }
   const list = which == 'big' ? BIG : SMALL, met = new Map, o = []; for (const t of S.values()) for (const q of t.p) { const k = key(q); met.has(k) ? met.get(k).add(t.id) : met.set(k, new Set([t.id])) }
   for (const t of S.values()) {
     const k = list.indexOf(t.k.replace('_link', '')), L = long(t.p); if (k < 0 || L < 25) continue; let n = 0; const joints = []; t.p.forEach((q, i) => { if (i) n += dist(q, t.p[i - 1]); if (met.get(key(q)).size > 1) joints.push(n) })
@@ -173,23 +176,25 @@ function findStops(which) {
   const out = []; let at = [0, 0]; for (let k = 0; k < list.length; k++) { let rest = o.filter(c => c.k == k), name = null; while (rest.length) { let same = name ? rest.filter(c => c.n == name) : []; if (!same.length) same = rest; const c = same.reduce((a, b) => dist(a.q, at) <= dist(b.q, at) ? a : b); out.push(c); at = c.q; name = c.n; rest = rest.filter(x => x != c) } } return out // one street after the other, always the nearest place next
 }
 const street = id => String(id).startsWith('main-') ? base.main[+id.slice(5)] : S.get(id)
-const readAt = c => cor.find(r => r.kind == 'width' && r.osm == c.id && (W.which == 'test') == (r.action == 'test') && street(c.id) && Math.abs(proj(street(c.id).p, r.pts.length > 1 ? [(r.pts[0][0] + r.pts[1][0]) / 2, (r.pts[0][1] + r.pts[1][1]) / 2] : r.pts[0]).s - c.s) < 40)
+const real = r => r.action != 'add' || r.by || Math.abs(r.width_m - (base.streets.get(r.osm)?.w ?? -9)) > .06 // the first version of this tool ran on by itself while Space was held down: what it saved then is only the width the game had, nobody read it
+const readAt = c => cor.find(r => r.kind == 'width' && real(r) && r.osm == c.id && (W.which == 'test') == (r.action == 'test') && street(c.id) && Math.abs(proj(street(c.id).p, r.pts.length > 1 ? [(r.pts[0][0] + r.pts[1][0]) / 2, (r.pts[0][1] + r.pts[1][1]) / 2] : r.pts[0]).s - c.s) < 40)
 function startWidths(id) { W.stops = findStops(W.which); let i = id == null ? -1 : W.stops.findIndex(c => c.id === id); if (id != null && i < 0) say('This street is measured already, too short, or not in this list.', true); if (i < 0) i = W.stops.findIndex(c => !readAt(c)); if (!W.zoomed && cv.height) { view.s = cv.height / 90; W.zoomed = true } goTo(i < 0 ? 0 : i) }
 function goTo(i) {
-  W.i = i; const c = W.stops[i]; if (!c) { W.bar = null; props(); dirty = true; return } const t = street(c.id), r = readAt(c); let s = c.s, l, m
+  W.i = i; W.touched = false; W.since = Date.now(); const c = W.stops[i]; if (!c) { W.bar = null; props(); dirty = true; return } const t = street(c.id), r = readAt(c); let s = c.s, l, m
   if (r?.pts.length > 1) { const a = proj(t.p, r.pts[0]), b = proj(t.p, r.pts[1]); s = (a.s + b.s) / 2; l = a.t; m = -b.t } else [l, m] = W.which == 'test' ? [4, 4] : half(t, s)
   W.bar = { id: c.id, s, l, r: m }; const q = beside(t.p, s, (l - m) / 2); view.x = q[0]; view.y = q[1]; day(q); props(); dirty = true
 }
 function edge(p, side) { // the edge nearer to the click goes there
-  const b = W.bar; if (!b) return null; const x = proj(street(b.id).p, p); if (!side) { if (x.d > 35) { say('That is far from the marked street. Skip to it with the arrow keys, or find it by its name.', true); return null } if (Math.abs(x.s - b.s) > 8) b.s = x.s; side = x.t > (b.l - b.r) / 2 ? 'l' : 'r' }
+  const b = W.bar; if (!b) return null; W.touched = true; const x = proj(street(b.id).p, p); if (!side) { if (x.d > 35) { say('That is far from the marked street. Skip to it with the arrow keys, or find it by its name.', true); return null } if (Math.abs(x.s - b.s) > 8) b.s = x.s; side = x.t > (b.l - b.r) / 2 ? 'l' : 'r' }
   const { q, n } = along(street(b.id).p, b.s), t = (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1]; if (side == 'l') b.l = Math.max(2 - b.r, Math.min(60 - b.r, t)); else b.r = Math.max(2 - b.l, Math.min(60 - b.l, -t)); say(''); props(); dirty = true; return side
 }
 function day(q) { // when Esri's picture of this place was taken
   const k = Math.round(q[0] / 500) + ',' + Math.round(q[1] / 500); if (!W.days.has(k)) { const [o, a] = ll(q); W.days.set(k, fetch(`${LIVE}/identify?f=json&geometry=${o},${a}&geometryType=esriGeometryPoint&sr=4326&layers=all:0&tolerance=1&mapExtent=${o - .01},${a - .01},${o + .01},${a + .01}&imageDisplay=800,800,96&returnGeometry=false`, { referrerPolicy: 'no-referrer' }).then(r => r.json()).then(j => { const d = j.results[0].attributes['DATE (YYYYMMDD)']; return /^\d{8}$/.test(d) ? d.replace(/(....)(..)(..)/, '$1-$2-$3') : null }).catch(() => { W.days.delete(k); return null })) } return Promise.race([W.days.get(k), new Promise(r => setTimeout(r, 4000, null))])
 }
+function pictureAt(q) { const o = ll([q[0] - OFF[0], q[1] - OFF[1]]); return !!got.get('live/' + FINEST + '/' + Math.floor(ty(o[1], FINEST)) + '/' + Math.floor(tx(o[0], FINEST))) }
 async function accept(unseen) {
-  const b = W.bar, c = W.stops[W.i]; if (!b || W.busy) return; W.busy = true; document.activeElement.blur(); const t = street(b.id), mid = beside(t.p, b.s, (b.l - b.r) / 2), s = { source: 'satellite picture: Esri World Imagery, live map', seen_on: await day(mid), basis: 'estimated' }, test = W.which == 'test', w = +(b.l + b.r).toFixed(2)
-  change(s => { const old = r => r.kind == 'width' && r.osm === b.id && (r === readAt(c) || (r.action != 'test' && Math.abs(proj(t.p, r.pts[0]).s - b.s) < 15)); cor = cor.filter(r => !old(r)); cor.push({ id: newId(), kind: 'width', action: test ? 'test' : unseen ? 'unseen' : 'add', osm: b.id, ...(unseen ? { pts: [mid] } : { pts: [beside(t.p, b.s, b.l), beside(t.p, b.s, -b.r)], width_m: w }), ...(test ? { known_m: +(t.l + t.r).toFixed(2) } : {}), ...s }) }, s)
+  const b = W.bar, c = W.stops[W.i]; if (!b || W.busy) return; if (!W.touched && (Date.now() - W.since < 900 || !pictureAt(beside(street(b.id).p, b.s, 0)))) { say('Look first: is each pink line on the edge of the asphalt? Click where it is not.', true); return } W.busy = true; document.activeElement.blur(); const t = street(b.id), mid = beside(t.p, b.s, (b.l - b.r) / 2), s = { source: 'satellite picture: Esri World Imagery, live map', seen_on: await day(mid), basis: 'estimated' }, test = W.which == 'test', w = +(b.l + b.r).toFixed(2)
+  change(s => { const old = r => r.kind == 'width' && r.osm === b.id && (r === readAt(c) || (r.action != 'test' && Math.abs(proj(t.p, r.pts[0]).s - b.s) < 15)); cor = cor.filter(r => !old(r)); cor.push({ id: newId(), kind: 'width', action: test ? 'test' : unseen ? 'unseen' : 'add', osm: b.id, ...(unseen ? { pts: [mid] } : { pts: [beside(t.p, b.s, b.l), beside(t.p, b.s, -b.r)], width_m: w, by: W.touched ? 'clicked' : 'looked' }), ...(test ? { known_m: +(t.l + t.r).toFixed(2) } : {}), ...s }) }, s)
   W.busy = false; if (await save()) say(test && !unseen ? `You read ${w.toFixed(1)} m, known is ${(t.l + t.r).toFixed(1)} m.` : 'Saved.'); skip(1, true)
 }
 function skip(d, open) { const n = W.stops.length; if (!n) return; if (open) { for (let j = 1; j <= n; j++) { const i = (W.i + j) % n; if (!readAt(W.stops[i])) return goTo(i) } say('All places of this list are done.'); goTo(W.i); return } goTo((W.i + d + n) % n) }
@@ -198,7 +203,7 @@ function widthPanel(b) {
   const el = (n, t, o = {}) => { const x = Object.assign(document.createElement(n), { textContent: t, ...o }); b.append(x); return x }, pick = el('select', ''); for (const k in RULE) pick.add(new Option(RULE[k], k, false, k == W.which)); pick.style.width = '100%'; pick.onchange = () => { W.which = pick.value; pick.blur(); startWidths() }
   const done = W.stops.filter(readAt).length, c = W.stops[W.i], t = c && street(c.id); el('b', `${done} of ${W.stops.length} places done`).style.cssText = 'display:block;margin-top:8px'; if (!t) return
   el('div', W.which == 'test' ? 'Known street' : `${t.n || 'street without a name'} (${t.k.replace('_', ' ')}${t.one ? ', one-way' : ''})`); if (W.bar) el('div', `${(W.bar.l + W.bar.r).toFixed(1)} m`, { id: 'wide' }).style.cssText = 'font-size:26px;font-weight:700;color:var(--y)'
-  const go = (n, f, on) => { const x = el('button', n, { onclick: () => { x.blur(); f() } }); x.style.cssText = 'width:100%;margin-top:5px'; if (on) x.className = 'on' }; go('Right, next (Space)', () => accept(), true); go('Cannot see it: trees, shadow (X)', () => accept(true)); go('Skip (→)', () => skip(1)); go('Back (←)', () => skip(-1))
+  const go = (n, f, on) => { const x = el('button', n, { onclick: () => { x.blur(); f() } }); x.style.cssText = 'width:100%;margin-top:5px'; if (on) x.className = 'on' }; go(W.touched ? 'Save, next (Space)' : 'Already right, next (Space)', () => accept(), true); go('Cannot see it: trees, shadow (X)', () => accept(true)); go('Skip (→)', () => skip(1)); go('Back (←)', () => skip(-1))
   if (W.which == 'test') { const e = cor.filter(r => r.action == 'test' && r.width_m).map(r => r.width_m - r.known_m), m = a => a.sort((x, y) => x - y)[a.length >> 1]; if (e.length > 2) el('small', `Typical difference ${m(e.map(Math.abs)).toFixed(1)} m, on average ${(e.reduce((a, b) => a + b) / e.length).toFixed(1)} m too ${e.reduce((a, b) => a + b) > 0 ? 'wide' : 'narrow'}`).style.marginTop = '8px' }
   el('small', 'The edge is where the asphalt ends: not the footpath, not the earth beside it. Where a divider runs in the middle and each side has its own line, measure one side: from the divider to the outer edge. Click anywhere else along the street to measure there. Source and date are written down by themselves; every place is saved at once.').style.marginTop = '8px'
 }

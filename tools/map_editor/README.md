@@ -25,7 +25,7 @@ The grey streets with a dark middle line are the main road measured by Mangalore
 
 Key `W`. The editor goes from place to place along the streets, about every 120 m, and shows the live satellite map of Esri with the edges that the game has now.
 
-1. Click the left and the right edge of the road, or drag them. Is the line right already? Then click nothing.
+1. Click the left and the right edge of the road, or drag them. Are both lines right already? Then click nothing: it is saved as `looked`, not as `clicked`. Holding the key down does nothing.
 2. `Space`: right, next place. `X`: trees or shadow hide it. Arrow keys: skip, back. Each place is saved at once.
 
 | Colour | Means |
@@ -36,6 +36,7 @@ Key `W`. The editor goes from place to place along the streets, about every 120 
 | pink | the two edges you are setting |
 
 - **The edge is where the asphalt ends**, not the footpath and not the earth beside it. A road with a divider that has a line for each side: measure one side, from the divider to the outer edge.
+- **Start here** in the list: one place for each big street and 40 small ones. From these the city builder learns: a street that nobody read takes the width of the same street elsewhere, or else the middle width of its kind once at least 5 streets of that kind were read.
 - **Test** in the list: 15 places of the main road whose width is known. The editor says how far you were off, so we know how good the readings are. They do not change the city.
 - Between two readings the width goes over evenly, and the street moves to the middle of its two edges.
 - One dot of the picture is 0.29 m, so a width is good to about half a metre at best. It is saved as `estimated`, with the date of the picture.
