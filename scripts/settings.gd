@@ -1,7 +1,7 @@
 class_name Settings
 ## What the player has chosen. Kept in user://settings.cfg; anything not chosen yet has the value below.
 const FILE := "user://settings.cfg"
-const START := { "quality": 1, "far": 1, "shadows": 2, "traffic": 42, "people": 34, "full": false, "vsync": true, "limit": 0, "sound": 80, "mouse": 100, "upside": false, "view": 62, "minimap": true, "grading": true }
+const START := { "quality": 1, "far": 1, "shadows": 2, "traffic": 80, "people": 34, "full": false, "vsync": true, "limit": 0, "sound": 80, "mouse": 100, "upside": false, "view": 62, "minimap": true, "grading": true }
 const SHADOWS := [[0, 0], [1024, 60], [2048, 120], [4096, 170]] ## size of the shadow picture, metres
 const FAR := [4, 7, 9] ## squares of 128 m
 static var now := START.duplicate()
@@ -27,7 +27,7 @@ static func apply(k := "") -> void:
 		var s: Array = SHADOWS[now.shadows]; var l: DirectionalLight3D = main.day.sky.sun
 		main.day.shadows = s[0] > 0
 		if s[0]: RenderingServer.directional_shadow_atlas_set_size(s[0], true); l.directional_shadow_max_distance = s[1]
-	if (all or k == "traffic") and main.traffic: main.traffic.many = 0 if main.city.bare else now.traffic; main.traffic.fit()
+	if (all or k == "traffic") and main.traffic: main.traffic.many = 0 if "traffic" in main.city.hidden else now.traffic; main.traffic.fit()
 	if (all or k == "people") and main.crowd: main.crowd.many = 0 if main.city.bare else now.people; main.crowd.fit()
 	if all or k == "full": DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if now.full else DisplayServer.WINDOW_MODE_WINDOWED)
 	if all or k == "vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if now.vsync else DisplayServer.VSYNC_DISABLED)

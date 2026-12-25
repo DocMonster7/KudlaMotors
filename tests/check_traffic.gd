@@ -27,9 +27,9 @@ func _run() -> void:
 		if p.falls: who += " %d at %.0f %.0f" % [p.falls, p.where().x, p.where().z]
 	var long := worst.keys().filter(func(c: Traffic.Car) -> bool: return worst[c] > 60); var name_ := a[0] if a else "start"
 	print("Traffic at ", name_)
-	ok(few > 25, "at least %d vehicles on the road" % few)
+	ok(few > 0.6 * t.goal, "at least %d vehicles on the road, %d belong there on %s" % [few, t.goal, m.day.date(t.flow) if m.day else "this day"])
 	ok(sum / n > 3.0, "average %.0f km/h, %.0f %% of the time standing" % [sum / n * 3.6, 100.0 * still / n])
-	ok(t.passed > mins * 30, "%d junctions crossed" % t.passed)
+	ok(t.passed > mins * t.goal * 0.5, "%d junctions crossed" % t.passed)
 	ok(long.is_empty(), "longest wait %.0f s" % most)
 	for c in long.slice(0, 5): print("       ", why[c])
 	ok(hits.size() <= mins, "%d times two vehicles touched" % hits.size())

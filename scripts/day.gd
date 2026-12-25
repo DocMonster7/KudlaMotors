@@ -10,6 +10,9 @@ var _lamps: Array[OmniLight3D] = []
 var _head := SpotLight3D.new()
 var _t := 0.0
 var _haze := Color.BLACK
+const FIRST := "2025-03-04" ## the first day, a Tuesday. The rain, the holidays and the counted traffic are those of 2025
+const DAYS := ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const DAY_FOG := Color("bfe2f2")
 const NIGHT_FOG := Color("1c2744")
 const DUSK_FOG := Color("d9a9a0")
@@ -20,7 +23,7 @@ func _ready() -> void:
 	process_priority = 100 # after Sky3D, which writes its own brown ambient light ten times a second
 	sky = Sky3D.new(); add_child(sky)
 	sky.fog_enabled = false; sky.minutes_per_day = 48.0; sky.current_time = float(main.args.get("hour", 9.5)); sky.update_interval = 0.1
-	sky.tod.year = 2026; sky.tod.month = 4; sky.tod.day = 10
+	var first: PackedStringArray = str(main.args.get("date", FIRST)).split("-"); sky.tod.year = int(first[0]); sky.tod.month = int(first[1]); sky.tod.day = int(first[2])
 	sky.tod.latitude = deg_to_rad(12.88); sky.tod.longitude = deg_to_rad(74.85); sky.tod.utc = 5.5
 	sky.sun_energy = 1.0; sky.ambient_energy = 0.6; sky.sky.cirrus_visible = false; sky.sky.sun_horizon_light_color = Color(1.0, 0.74, 0.5); sky.sky.horizon_offset = 0.03; sky.sky.cumulus_coverage = 0.5
 	var e := sky.environment
@@ -33,7 +36,13 @@ func _ready() -> void:
 		var o := OmniLight3D.new(); o.light_color = Color("ffd9a0"); o.omni_range = 15; o.light_energy = 0; o.visible = false; o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(o); _lamps.append(o)
 	_head.light_color = Color("fff0cc"); _head.spot_range = 45; _head.spot_angle = 38; _head.spot_angle_attenuation = 0.6; _head.light_energy = 0; _head.visible = false; add_child(_head)
 
-func on_hour() -> void: sky.current_time = fmod(floorf(sky.current_time) + 1.0, 24.0)
+func on_hour(hours := 1) -> void: # the calendar goes on too
+	for i in hours: sky.current_time = floorf(sky.current_time) + 1.0
+## Hour of the year, as the traffic wants it.
+func now(f: Flow) -> float: return f.day_of("%d-%02d-%02d" % [sky.tod.year, sky.tod.month, sky.tod.day]) * 24 + sky.current_time
+func date(f: Flow) -> String:
+	var h := now(f); var q := f.date_of(h); var free: bool = "%d-%02d-%02d" % [q.year, q.month, q.day] in f.d.holidays; var mm := f.rain(h)
+	return "%s %d %s%s%s" % [DAYS[q.weekday], q.day, MONTHS[q.month - 1], ", holiday" if free else "", ", rain" if mm >= 0.3 else ""]
 func clock() -> String: return "%02d:%02d" % [int(sky.current_time), int(fmod(sky.current_time, 1.0) * 60)]
 
 func _process(dt: float) -> void:
@@ -43,6 +52,7 @@ func _process(dt: float) -> void:
 	if not _haze.is_equal_approx(haze): _haze = haze; sky.sky.ground_color = haze # the sky under the horizon, behind the last houses
 	sky.sun.light_color = Color.WHITE.lerp(Color("ffcba0"), clampf(1.0 - up * 2.2, 0.0, 1.0)); sky.sun.light_energy = clampf(up * 9.0, 0.0, 1.15) # softer when it stands low
 	e.ambient_light_color = Color("cfe3f5").lerp(Color("6f88c8"), night).lerp(Color("c3a9c9"), dusk * 0.5); e.ambient_light_energy = lerpf(0.55, 0.42, night)
+	if main.traffic: main.traffic.now = now(main.traffic.flow)
 	var v: Vehicle = main.me
 	_head.visible = night > 0.3 and v != null
 	if _head.visible: _head.light_energy = night * 9.0; _head.global_transform = v.get_global_transform_interpolated().translated_local(Vector3(0, 0.8, -v._half.z - 0.1)).rotated_local(Vector3.RIGHT, -0.13)

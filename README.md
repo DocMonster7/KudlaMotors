@@ -16,7 +16,8 @@
 ## What is in it
 
 - **The middle of Mangaluru, about 2.7 by 4.2 km,** made from open map data: 190 km of streets and lanes with names close to the real ones (98 km of them have traffic), hills, 20,343 buildings, 22,000 trees, street lamps, poles, walls.
-- **Traffic** that keeps left, gives way at junctions, stops for people, goes round obstacles and honks. Hit a car and it is knocked away with real physics, then drives on.
+- **The traffic of a whole year.** A model of every road runs beside the game: how much drives where depends on the hour, the weekday, holidays, school, the month and the rain of 2025. It is fitted to counts of seven roads and three junctions of the real city. `N` goes on by an hour, `Shift+N` by a day.
+- **Vehicles** keep left, follow each other as measured in Chennai, stop at the traffic lights that really work (four junctions), give way elsewhere, go round obstacles and honk. Hit a car and it is knocked away with real physics, then drives on.
 - **People** who walk on the footpaths and cross the street. They fall, get up and walk on. No gore.
 - **18 kinds of vehicles,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and headlights come on.
@@ -59,7 +60,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 
 - No view from inside the vehicles yet.
 - Short stutters now and then. Measured at 1600 x 900 while driving: about 170 pictures a second on a GeForce GTX 1650 Max-Q and about 90 on the graphics inside a Ryzen 7 5800HS; the slowest hundredth is near 55 and 40.
-- Traffic has no lights at night, and there are no traffic signals. At busy junctions there can be a queue.
+- Traffic has no lights at night. At busy junctions there can be a queue. How fast people really drive in Mangaluru nobody has measured; the speeds are a guess.
 - People walk through lamp posts, and dogs and crows only stand there.
 - Edges of footpaths are rough in places.
 
@@ -81,6 +82,8 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | Map data into game data | `tools/make_city.py`. **When the map grows, run it again (one minute) and the game grows with it** |
 | **Map editor**: put streets, houses, trees and heights right from above | `python3 tools/map_editor/serve.py`, [how it works](tools/map_editor/README.md) |
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
+| How much traffic, when and where, and the traffic lights | `data/traffic/rules.json` with the source of every number, then `uv run tools/traffic.py`. In the game: `scripts/flow.gd`, `scripts/signals.gd` |
+| Is the traffic as it should be? | `GODOT=... tests/audit_traffic.sh 1 120`: 120 random places, days and hours in the running game |
 | Rules for streets, houses and trees | `data/rules.json`. On the files: `uv run tests/check_rules.py` |
 | The same in the running game | `GODOT=... tests/audit.sh 1 150 && uv run tests/audit.py`: goes to 150 random places, measures what is drawn there and takes pictures. **Look at `build/audit/sheet-*.jpg`** before you say that something is right. Another first number, other places. Needs a graphics card and `gamescope` |
 

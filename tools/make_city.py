@@ -19,7 +19,7 @@ from PIL import Image
 from rasterio.warp import transform as warp
 csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
 LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
-HIDDEN = ['trees', 'poles', 'walls', 'stops', 'zebra', 'traffic'] # made and kept in the files, but not shown in the game yet. Also possible: 'houses', 'lamps', 'dividers', 'kerbs', 'dash'
+HIDDEN = ['trees', 'poles', 'walls', 'stops', 'zebra', 'people'] # made and kept in the files, but not shown in the game yet. Also possible: 'houses', 'lamps', 'dividers', 'kerbs', 'dash'
 X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
 X1, Y1 = X0 + NX * CH, Y0 + NY * CH; AREA = box(X0, Y0, X1, Y1); rng = np.random.default_rng(7)
 SH = {'osm': (1.5, 3.0), 'google': (-4.0, -0.5), 'gps': (2.33, 1.94), 'project': (0, 0), 'trees': (-4.7, -3.9)} # each source is moved onto the frame of Mangalore OSS (measured in the map work)
@@ -503,10 +503,10 @@ for i, e in enumerate(span):
     g0 = LineString(e['g']); cut = []
     for n in (e['a'], e['b']): o = [span[j]['w'] / 2 for j in arms[root(n)] if j != i]; cut.append(min((max(o) + 1.2) if len(o) > 1 else 1.0, g0.length * .36))
     for back in ([0] if e['one'] else [0, 1]):
-        g = list(LineString(e['g']).simplify(.06).coords); (g.reverse() if back else None); c0, c1 = (cut[1], cut[0]) if back else (cut[0], cut[1]); o = [-e['w'] / 4, e['w'] / 4] if e['one'] and e['w'] >= 7 else [0] if e['one'] else [-min(max(e['w'] / 4, 1.35), 3.4)]
+        g = list(LineString(e['g']).simplify(.06).coords); (g.reverse() if back else None); c0, c1 = (cut[1], cut[0]) if back else (cut[0], cut[1]); o = [-e['w'] / 4, e['w'] / 4] if e['one'] and e['w'] >= 7 else [0] if e['one'] else [-e['w'] * 3 / 8, -e['w'] / 8] if e['w'] >= 12.4 and e['k'] in MAIN else [-min(max(e['w'] / 4, 1.35), 3.4)] # a wide two-way road has two lanes each way
         if len(o) == 2: # too narrow in places for two lanes side by side: one
             two = [on_street(beside_line(g, off)) for off in o]
-            if min(two[0].interpolate(t, True).distance(two[1]) for t in np.linspace(.1, .9, 25)) < 2.85: o = [0]
+            if min(two[0].interpolate(t, True).distance(two[1]) for t in np.linspace(.1, .9, 25)) < 2.85: o = [0] if e['one'] else [-min(e['w'] / 4, 3.4)]
         for q, off in enumerate(o):
             lane.append({'g': on_street(beside_line(g, off)), 'c': (c0, c1), 'e': i, 'back': back, 'q': q, 'n': len(o), 'a': J[root(e['b' if back else 'a'])], 'b': J[root(e['a' if back else 'b'])], 'r': RANK.get(e['k'].replace('_link', ''), 3), 'w': e['w'], 'one': int(e['one']), 'name': e['n']})
 arm = defaultdict(list) # where two lanes of different streets come together, both end before they touch
@@ -536,7 +536,8 @@ for i, l in enumerate(lane):
     for (e, bk), js in byedge.items():
         t = (way(lane[js[0]], 0) - way(l, 1) + math.pi) % (2 * math.pi) - math.pi; u = e == l['e'] or abs(t) > 2.7; k = 0 if abs(t) < .6 else 1 if t > 0 else 2
         if l['n'] == 2 and not u and ((k == 1 and l['q'] == 1) or (k == 2 and l['q'] == 0)): u = None # the left lane does not turn right, nor the right lane left
-        opt.append((3 if u else 2 if u is None else 0, js[l['q']] if len(js) == 2 and l['n'] == 2 else js[-1 if k == 2 else 0], k))
+        # one goes straight on in the same lane; out of a single lane, and when turning, one may take either lane, or some turns could never be reached
+        opt += [(3 if u else 2 if u is None else 0, j, k) for j in ([js[l['q']]] if len(js) == 2 and l['n'] == 2 and k == 0 else js if not u else js[-1:])]
     b = min((o[0] for o in opt), default=0); l['to'] = [[j, k] for q, j, k in opt if q == b]
 shut = {max((lane[k]['r'], -lane[k]['g'].length, k) for k in (i, j))[2] for m, i, j in far}
 for l in lane: l['to'] = [t for t in l['to'] if t[0] not in shut] or l['to']
@@ -552,7 +553,7 @@ for f in layer('street-things'):
     if 'both' in q['what'] or f['geometry']['type'] != 'LineString': left.append(q['id']); continue
     l = line(f); a, b = (3, 9) if q['marking'] == 'lane-line' else (3, 3) # broken lines after IRC:35, 3 m and 6 m between; edge lines go through
     dash += [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - .5, b)]
-if 'traffic' in HIDDEN: dash = marks # every street has lines for now
+dash = marks # every street has lines for now
 say('lines on the road, pieces', len(dash), 'recorded but not drawn yet:', left)
 
 # ================= trees, lamps, poles, walls

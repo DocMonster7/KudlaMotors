@@ -21,7 +21,7 @@ var net: Dictionary
 var walks: Array
 var zebra: Array
 var hidden: Array = [] ## what the game does not show yet, see HIDDEN in tools/make_city.py. godot -- --everything shows it all
-var bare := false ## no traffic and nobody walking
+var bare := false ## nobody walks yet, and only one car to take
 var at_start := {} ## how long loading took, for the info display
 var _h: PackedFloat32Array
 var _gw := 0
@@ -53,7 +53,7 @@ func _init() -> void:
 	_h.resize(raw.size() / 2)
 	for i in _h.size(): _h[i] = raw.decode_s16(i * 2) * 0.01
 	hidden = [] if "--everything" in OS.get_cmdline_user_args() else info.get("hidden", [])
-	bare = "traffic" in hidden
+	bare = "people" in hidden
 	var img := Image.new(); img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin")); img.convert(Image.FORMAT_RGB8); _paint = img.get_data(); _pw = img.get_width(); _img = img
 	_houses = {} if "houses" in hidden else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
 	var t := _json("things")
@@ -80,9 +80,9 @@ func height(x: float, z: float) -> float:
 	if u >= w: return _h[k] + u * (_h[k + 1] - _h[k]) + w * (_h[k + _gw + 1] - _h[k + 1])
 	return _h[k] + w * (_h[k + _gw] - _h[k]) + u * (_h[k + _gw + 1] - _h[k + _gw])
 ## How far away is the street? 5 m at most, minus is on it. The same numbers from which the street is painted.
-func edge(x: float, z: float) -> float:
+func edge(x: float, z: float, what := 0) -> float: # what: 0 street, 1 house (up to 2 m)
 	var u := x - _x0 - 0.5; var w := z + _y0 + _n.y * _ch - 0.5; var i := floori(u); var j := floori(w); u -= i; w -= j
-	var g := func(a: int, b: int) -> float: var k := (clampi(b, 0, _paint.size() / _pw / 3 - 1) * _pw + clampi(a, 0, _pw - 1)) * 3; return (_paint[k] - 128) / 127.0 * 5.0
+	var g := func(a: int, b: int) -> float: var k := (clampi(b, 0, _paint.size() / _pw / 3 - 1) * _pw + clampi(a, 0, _pw - 1)) * 3 + what; return (_paint[k] - 128) / 127.0 * (2.0 if what == 1 else 5.0)
 	return lerpf(lerpf(g.call(i, j), g.call(i + 1, j), u), lerpf(g.call(i, j + 1), g.call(i + 1, j + 1), u), w)
 ## So much may stick out from a wall before it hangs over the kerb: roofs, awnings, balconies.
 func _room(a: Vector3, c: Vector3, o: Vector3) -> float:
