@@ -5,6 +5,7 @@ extends Node3D
 const REACH := 230.0 ## metres round the player
 const SPEED := [11.5, 10.5, 9.0, 6.5] ## m/s on main, larger, middle and small streets
 const KINDS := { "auto": [6, 6, 7, 9], "hatchback": [5, 5, 5, 4], "sedan": [4, 4, 4, 3], "compact": [4, 4, 4, 3], "saloon": [4, 4, 4, 3], "wagon": [3, 3, 2, 0], "minivan": [3, 3, 2, 0], "car": [4, 4, 4, 4], "taxi": [3, 3, 2, 1], "bike": [6, 6, 7, 9], "scooter": [6, 6, 7, 9], "bus": [3, 2, 0, 0], "van": [2, 2, 1, 0], "lorry": [2, 2, 2, 2], "tanker": [1, 0, 0, 0], "ambulance": [0.4, 0.3, 0, 0], "police": [0.6, 0.5, 0.3, 0] }
+const GROUP := { "bike": "two", "scooter": "two", "auto": "three", "bus": "bus", "van": "truck", "lorry": "truck", "tanker": "truck" } ## all others are cars
 enum { DRIVE, LOOSE, BACK }
 
 class Path: ## a lane, or the turn from one lane into another
@@ -42,10 +43,21 @@ class Car:
 	var rest := 0.0 ## seconds since it last thought
 	var near := true
 	var why := ""
+	var stand := 1.8 ## metres to the one in front when standing
+	var gap := 1.0 ## seconds to the one in front
+	var faster := 2.2 ## m/s2
 
 var city: City
 var who: Player
-var many := 42
+var many := 80 ## at most so many, for slow computers
+var goal := 0 ## so many should be here now, says the traffic of the whole city
+var here := 0 ## so many are here
+var real := 0.0 ## and so many, if the computer could show them all
+var flow: Flow
+var signals: Signals
+var now := 0.0 ## hour of the year
+var _due := 0.0
+var _want := PackedFloat32Array()
 var cars: Array[Car] = []
 var lanes: Array[Path] = []
 var info: Array = [] ## of each lane: from, to, rank, width, one way, name, street, turns
@@ -61,15 +73,16 @@ var _pool := {}
 var _things: Array = [] ## what stands or walks on the road: [place, radius, moves, who]
 var _t := 0.0
 var _look := 0.0
-var _pick := PackedFloat32Array()
 var _r := RandomNumberGenerator.new()
 
 func _init(c: City) -> void:
-	city = c; _r.seed = 3
+	city = c; _r.seed = 3; flow = Flow.new(c.net.lanes.size())
 	for l: Array in c.net.lanes:
 		var q := PackedVector2Array()
 		for i in range(0, l[8].size(), 2): q.append(Vector2(l[8][i], -l[8][i + 1]))
 		var p := Path.new(q); p.lane = lanes.size(); lanes.append(p); info.append(l); _on.append([]); _other.get_or_add(int(l[6]), []).append(p.lane)
+
+func _ready() -> void: signals = Signals.new(self); add_child(signals)
 
 func street(i: int) -> String: return city.net.names[int(info[i][5])]
 ## The lane nearest to a place, and how far it is.
@@ -102,38 +115,49 @@ func _cross(a: Path, b: Path) -> bool:
 
 func _choose(c: Car) -> void:
 	var l: Array = info[c.path.lane]; var opts: Array = l[7]; var w := PackedFloat32Array()
-	for o: Array in opts: var r: int = info[int(o[0])][2]; w.append((3.0 if o[1] == 0 else 1.2) * [5.0, 4.0, 2.0, 1.0][r] * (1.0 if KINDS[c.v.id][r] > 0 else 0.02))
+	for o: Array in opts: var r: int = info[int(o[0])][2]; w.append((flow.share(c.path.lane, int(o[0])) + 1e-6) * (1.0 if KINDS[c.v.id][r] > 0 else 0.02))
 	var o: Array = opts[_r.rand_weighted(w)]
 	c.next = int(o[0]); c.link = link(c.path.lane, c.next, int(o[1])); c.go = false; c.since = 0.0
 
 func _spawn(first: bool) -> void:
 	var at := Vector2(who._base.origin.x, who._base.origin.z) if not who.vehicle else Vector2(who.vehicle.global_position.x, who.vehicle.global_position.z)
-	if _pick.is_empty(): for i in lanes.size(): _pick.append(0.0 if info[i][9] else lanes[i].long * [5.0, 3.5, 2.0, 0.7][int(info[i][2])])
 	var cam := get_viewport().get_camera_3d()
 	for go in 60 if first else 5:
-		var i := _r.randi() % lanes.size() if not first and go == 4 else _close(at)
+		var i := _r.rand_weighted(_odds) if _ids else -1
 		if i < 0: return
-		var p := lanes[i]
-		if p.long < 14 or info[i][9]: continue
-		var s := _r.randf_range(6, p.long - 6); var q := _point(p, s); var d := q.distance_to(at)
+		i = _ids[i]; var p := lanes[i]
+		if p.long < 9 or info[i][9]: continue
+		var s := _r.randf_range(4, p.long - 4); var q := _point(p, s); var d := q.distance_to(at)
 		if d > REACH or d < (18.0 if first else 70.0): continue
 		if not first and cam and d < 170 and cam.is_position_in_frustum(city.on_ground(q.x, q.y) + Vector3.UP): continue
-		if _on[i].any(func(c: Car) -> bool: return absf(c.s - s) < 16.0): continue
-		var w := PackedFloat32Array(); var ids := KINDS.keys()
-		for id in ids: w.append(KINDS[id][int(info[i][2])])
-		var id: String = ids[_r.rand_weighted(w)]; var c := Car.new()
+		if _on[i].any(func(c: Car) -> bool: return absf(c.s - s) < 11.0): continue
+		var id := _kind(int(info[i][2])); var c := Car.new(); var how: Dictionary = flow.d.driving[GROUP.get(id, "car")]
+		c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster
 		var spare: Array = _pool.get(id, [])
 		if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
 		else: c.v = spare.pop_back(); c.v.show()
 		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8)
-		c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0; _on[i].append(c); cars.append(c); _choose(c); _pose(c, 0.0)
+		c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0; _on[i].append(c); cars.append(c); here += 1; _choose(c); _pose(c, 0.0)
 		return
 
-func _close(at: Vector2) -> int: # a lane near the player, main streets more often
-	if at.distance_squared_to(_was_at) > 1600.0 or _ids.is_empty(): # worked out again only every 40 m: there are 2,000 lanes
-		_was_at = at; _ids.clear(); _odds.clear()
-		for i in lanes.size(): if lanes[i].p[0].distance_squared_to(at) < REACH * REACH * 1.3: _ids.append(i); _odds.append(_pick[i])
-	return _ids[_r.rand_weighted(_odds)] if _ids else -1
+## How many vehicles belong on each lane near the player now, and where some are missing.
+func _plan(at: Vector3) -> void:
+	_seen = at; var q := Vector2(at.x, at.z)
+	if q.distance_squared_to(_was_at) > 1600.0 or _ids.is_empty(): # which lanes are near: worked out again only every 40 m, there are 2,000
+		_was_at = q; _ids.clear()
+		for i in lanes.size(): if not info[i][9] and lanes[i].p[lanes[i].p.size() / 2].distance_squared_to(q) < REACH * REACH: _ids.append(i)
+	_want.resize(_ids.size()); _odds.resize(_ids.size()); real = 0.0
+	for k in _ids.size(): var w := flow.thick(_ids[k]) * lanes[_ids[k]].long; _want[k] = w; real += w
+	here = 0; for c in cars: here += int(Vector2(c.v.global_position.x, c.v.global_position.z).distance_squared_to(q) < REACH * REACH)
+	goal = mini(many, roundi(real)); var part := goal / maxf(real, 0.01)
+	for k in _ids.size(): _odds[k] = maxf(0.0, _want[k] * part - _on[_ids[k]].size()) + 1e-5 * _want[k]
+var _seen := Vector3.ZERO
+
+func _kind(rank: int) -> String: # as many of each kind as were counted on such streets
+	var mix: Dictionary = flow.d.kinds["main" if rank == 0 else "other"]; var ids := KINDS.keys(); var w := PackedFloat32Array(); var sum := {}
+	for id: String in ids: var g: String = GROUP.get(id, "car"); sum[g] = sum.get(g, 0.0) + KINDS[id][rank]
+	for id: String in ids: var g: String = GROUP.get(id, "car"); w.append(mix[g] * KINDS[id][rank] / sum[g] if sum[g] > 0 else 0.0)
+	return ids[_r.rand_weighted(w)]
 var _was_at := Vector2(1e9, 1e9)
 var _ids := PackedInt32Array()
 var _odds := PackedFloat32Array()
@@ -186,22 +210,29 @@ func _process(dt: float) -> void:
 		if c.state == LOOSE: _loose(c); continue
 		c.rest += dt
 		if c.rest > (0.12 if c.near else 0.17) and (thought < 5 or c.rest > 0.3): thought += 1; _think(c, c.rest); c.rest = 0.0
-		c.v.speed = move_toward(c.v.speed, c.want, (2.2 if c.want > c.v.speed else 7.5 if c.want < c.v.speed - 2 else 4.0) * dt)
+		c.v.speed = move_toward(c.v.speed, c.want, (c.faster if c.want > c.v.speed else 7.5 if c.want < c.v.speed - 2 else 4.0) * dt)
 		c.aside = move_toward(c.aside, c.side, dt * 1.5 * clampf(c.v.speed / 3.0, 0.0, 1.0))
 		c.s += c.v.speed * dt
 		if c.s >= c.path.long: _on_to(c)
 		if c.near or c.tick % 3 == 0: _pose(c, dt * (1 if c.near else 3))
 	for c in out: _drop(c)
-	if cars.size() < many: _spawn(false)
+	flow.run_to(now); _due -= dt
+	if _due < 0:
+		_due = 0.5; _plan(at)
+		if here > goal + 2: # it gets quieter: one goes where nobody looks
+			for c in cars: if c.v.global_position.distance_to(at) > 60 and (not cam or not cam.is_position_in_frustum(c.v.global_position + Vector3.UP)): _drop(c); break
+	if here < goal and cars.size() < many + 12: _spawn(false)
 	if sound and Engine.get_process_frames() % 30 == 0: _sounds(at)
 
 ## Not more vehicles than wanted: the farthest go first.
 func fit() -> void:
 	var at := who.where(); cars.sort_custom(func(a: Car, b: Car) -> bool: return a.v.global_position.distance_squared_to(at) < b.v.global_position.distance_squared_to(at))
-	while cars.size() > many: _drop(cars[-1])
+	_plan(at); while cars.size() > goal: _drop(cars[-1])
 	_gather()
 
-func fill() -> void: _gather(); for i in many * 3: if cars.size() < many: _spawn(true)
+func fill() -> void:
+	_gather(); flow.run_to(now); _plan(who.where() if not who.vehicle else who.vehicle.global_position)
+	for i in goal * 3: if cars.size() < goal: _spawn(true); if i % 10 == 9: _plan(_seen)
 
 func _sounds(at: Vector3) -> void: # only the five nearest are heard
 	var l := cars.filter(func(c: Car) -> bool: return c.state != LOOSE); l.sort_custom(func(a: Car, b: Car) -> bool: return a.v.global_position.distance_squared_to(at) < b.v.global_position.distance_squared_to(at))
@@ -256,7 +287,7 @@ func _stop(d: float, v := 0.0) -> float: return sqrt(v * v + 2.0 * 2.4 * maxf(0.
 
 func _think(c: Car, dt: float) -> void:
 	var on_lane := c.path.lane >= 0; var l: Array = info[c.path.lane if on_lane else c.next]; var v := c.v.speed; c.why = ""
-	var w: float = SPEED[int(l[2])] * c.pace * (0.8 if c.v.mass > 2500 else 1.0)
+	var w: float = SPEED[int(l[2])] * c.pace * flow.d.slow[flow._at(now)] * (0.8 if c.v.mass > 2500 else 1.0)
 	if not on_lane: w = minf(w, 7.5 if c.link.turn == 0 else 4.6)
 	var f := _along(c, 1); var ahead := _along(c, 5.0 + v * 0.9) # bends
 	var d0 := (f - _along(c, -1)).normalized(); var bend := absf(d0.angle_to((ahead - f).normalized())) if ahead.distance_to(f) > 0.5 else 0.0
@@ -280,7 +311,8 @@ func _think(c: Car, dt: float) -> void:
 		if o == c or o.path == c.path or o.state == LOOSE: continue
 		var rel := o.v.global_position - me.origin; var a := rel.dot(z)
 		if a > 0 and a < c.half + (c.long + o.long) / 2 + 4 and absf(rel.dot(me.basis.x)) < c.half + o.half and z.dot(-o.v.global_basis.z) > 0.5: var g := a - (c.long + o.long) / 2; if g < room: room = g; lead = o.v.speed
-	if room < INF: var q := _stop(room - 1.8, lead * 0.9); if q < w: w = q; c.why = "behind"
+	if room < INF: # not faster than one can stop, and so many seconds behind the one in front
+		var q := minf(_stop(room - c.stand, lead * 0.9), maxf(0.0, lead + (room - c.stand - lead * c.gap) / 1.2)); if q < w: w = q; c.why = "behind"
 	if on_lane: # the line before the junction
 		var d := left - c.long / 2 - 0.3
 		if not c.go and d < 6 + v * v / 4.0 and room > d and _free(c, d): c.go = true; _in.get_or_add(int(l[1]), []).append(c)
@@ -291,7 +323,7 @@ func _think(c: Car, dt: float) -> void:
 	if seen[0] < INF: var q := _stop(seen[0] - 1.4); if q < w: w = q; c.why = "obstacle"
 	if c.side != 0.0 or (seen[0] < 9 and seen[1] is Vehicle and seen[2] < 0.3 and v < 0.6): _swing(c, dt)
 	c.want = w if w > 0.35 else 0.0
-	c.stuck = c.stuck + dt if v < 0.3 else 0.0
+	c.stuck = 0.0 if on_lane and signals.red(c.path.lane) else c.stuck + dt if v < 0.3 else 0.0
 	if c.stuck > 4 and seen[1] != null and _t - c.honked > 7 and c.near and sound: c.honked = _t + _r.randf() * 5; c.v.honk()
 
 func _in_front(c: Car, side: float) -> Array: # [metres to it, what, how fast it is]
@@ -334,6 +366,7 @@ var _why := {} ## for the checks: why somebody waits at the line
 
 ## May it cross? Only if nobody crosses its way, nobody more important comes, and there is room behind the junction.
 func _free(c: Car, d: float) -> bool:
+	if signals.red(c.path.lane): c.since = 0.0; return _no(c, "red")
 	var j := int(info[c.path.lane][1]); var rank := int(info[c.path.lane][2]); var room := lanes[c.next].long; var busy := c.long + 1.5
 	for o: Car in _on[c.next]: room = minf(room, o.s - o.long / 2 + (3.0 if o.v.speed > 3 else 0.0))
 	for o: Car in _in.get(j, []):
@@ -344,7 +377,7 @@ func _free(c: Car, d: float) -> bool:
 	if lanes[c.next].long < c.long + 1 and c.since < 15: # a short piece between two junctions: only if one can leave it again
 		for o: Car in _in.get(int(info[c.next][1]), []): if o != c and o.path.lane != c.next: return _no(c, "next junction")
 	for o in cars: # who is on the way to the same junction and has the right to go first
-		if o == c or o.state != DRIVE or o.go or o.path.lane < 0 or int(info[o.path.lane][1]) != j or not _cross(o.link, c.link): continue
+		if o == c or o.state != DRIVE or o.go or o.path.lane < 0 or int(info[o.path.lane][1]) != j or signals.red(o.path.lane) or not _cross(o.link, c.link): continue
 		var od := o.path.long - o.s - o.long / 2; var r := int(info[o.path.lane][2])
 		if r < rank and od < 4 + o.v.speed * 2.2 and c.since < 9 and o.since < 1.0: return _no(c, "main street")
 		if o.since > 8 and o.since > c.since + 0.5 and not _why.get(o, "") in ["no room behind it", "next junction"]: return _no(c, "has waited longer")

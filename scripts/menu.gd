@@ -78,7 +78,7 @@ func _settings() -> void:
 	var box := _panel(Control.PRESET_CENTER, 860); box.add_theme_constant_override("separation", 7); _text(box, "Settings", 44, YELLOW); var n := Settings.now
 	var first := _choice(box, "Picture", "quality", ["low", "medium", "high"]); first.grab_focus.call_deferred()
 	_choice(box, "How far one sees", "far", ["near", "medium", "far"]); _choice(box, "Shadows", "shadows", ["off", "low", "medium", "high"])
-	_slide(box, "Vehicles on the road", "traffic", 0, 80, 2, ""); _slide(box, "People on the street", "people", 0, 60, 2, "")
+	_slide(box, "Vehicles on the road", "traffic", 0, 120, 4, ""); _slide(box, "People on the street", "people", 0, 60, 2, "")
 	_switch(box, "Stronger colours", "grading"); _switch(box, "Minimap", "minimap"); _switch(box, "Full screen", "full"); _switch(box, "V-Sync", "vsync")
 	_choice(box, "FPS limit", "limit", ["none", "30", "60", "90", "120", "144"], [0, 30, 60, 90, 120, 144])
 	_slide(box, "Sound", "sound", 0, 100, 5, " %"); _slide(box, "Mouse speed", "mouse", 20, 300, 10, " %"); _switch(box, "Mouse up looks down", "upside"); _slide(box, "Width of view", "view", 50, 90, 1, "°")

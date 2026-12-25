@@ -74,8 +74,9 @@ func _ready() -> void:
 	else: cam.who = player; cam.jump()
 	if city:
 		city.who = player; traffic.who = player; add_child(traffic)
-		var empty := city.bare and DisplayServer.get_name() != "headless" ## the checks still try the traffic
-		if empty: traffic.many = 0
+		var empty := city.bare and DisplayServer.get_name() != "headless" ## the checks still try the people
+		if "traffic" in city.hidden: traffic.many = 0
+		traffic.now = traffic.flow.day_of(str(args.get("date", Day.FIRST))) * 24 + float(args.get("hour", 9.5))
 		if args.has("cars"): traffic.many = int(args.cars)
 		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; add_child(crowd)
 		if empty: crowd.many = 0
@@ -107,19 +108,29 @@ func _park() -> void:
 	var l: Array = []
 	for i in traffic.lanes.size():
 		var q: Array = traffic.info[i]; var p := traffic.lanes[i]
-		if q[4] or q[3] < 13.5 or p.long < 60: continue
+		if q[2] > 2 or p.long < 50: continue
 		l.append([p.p[p.p.size() / 2].length(), i])
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for k: Array in l:
-		var i: int = k[1]; var p := traffic.lanes[i]; var out: float = traffic.info[i][3] / 2 - minf(traffic.info[i][3] / 4, 3.4) - 1.05; var s := 24.0 # nobody parks close behind a junction: a bus that has just turned could not pass
+		var i: int = k[1]; var p := traffic.lanes[i]; var s := 12.0
 		while s < p.long - 9 and _homes.size() < fleet.size():
 			var long: float = 12.5 if fleet[_homes.size()] == "bus" else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
-			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var at := q + Vector2(d.y, -d.x) * out
-			if s + long < p.long - 9 and _footpath_near(at): s += 2; continue
+			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var side := Vector2(d.y, -d.x); var out := 1.0
+			while out < 11.0 and city.edge(q.x + side.x * out, q.y + side.y * out) < 1.75: out += 0.25
+			var at := q + side * out
+			if s + long < p.long - 9 and not _free_at(at, d, long): s += 3; continue
 			if s + long < p.long - 9: _homes.append(Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(at.x, at.y) + Vector3(0, 0.06, 0)))
-			if _homes.size() == mini(2, fleet.size()): var w := q + Vector2(d.y, -d.x) * (out + 2.1); start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
+			if _homes.size() == mini(2, fleet.size()): var w := at + side * 1.6; start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
 			s += long
 		if _homes.size() >= fleet.size(): return
+
+func _free_at(at: Vector2, d: Vector2, long: float) -> bool: ## beside the street: off the road, off the footpath, away from houses, on even ground
+	if _homes.any(func(h: Transform3D) -> bool: return Vector2(h.origin.x, h.origin.z).distance_to(at) < long + 1.0): return false
+	var y := city.height(at.x, at.y)
+	for k: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+		var p := at + d * long * k; var h := city.height(p.x, p.y)
+		if city.edge(p.x, p.y) < 1.5 or city.edge(p.x, p.y, 1) < 1.85 or absf(h - y) > 0.12 * long * absf(k) + 0.1 or _footpath_near(p): return false
+	return true
 
 func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parked in their way
 	for l: Array in city.walks: for i in range(0, l.size() - 3, 2):
@@ -189,7 +200,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif builder.on: return
 	elif e.is_action_pressed("help"): _help = not _help; _help_for = INF
 	elif e.is_action_pressed("horn") and me: me.honk()
-	elif e.is_action_pressed("hour") and day: day.on_hour()
+	elif e.is_action_pressed("hour") and day: day.on_hour(24 if e is InputEventKey and e.shift_pressed else 1)
 	elif e.is_action_pressed("track"): change_place()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e.is_action_pressed("door"):
@@ -274,7 +285,7 @@ func _process(dt: float) -> void:
 	else: cam.h_offset = 0.0
 	var near := player.near()
 	var say := "%s   %d km/h   gear %d" % [me.spec.name, roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.spec.name if near else "")
-	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "")
+	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "") + ("\n" + day.date(traffic.flow) if day else "")
 	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say
 	if args.has("clean"): label.hide()
