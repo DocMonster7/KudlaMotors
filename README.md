@@ -50,7 +50,8 @@
 | N | an hour later |
 | T | test track, and back to the city |
 | F1 or H | hide the help |
-| Esc | frees the mouse; a click takes it again |
+| **M** | **big map**: drag, wheel to zoom, right click to mark a place |
+| Esc | pause: map, settings, credits, all keys |
 
 A gamepad should work too (triggers and left stick); nobody has tried it yet.
 

@@ -191,6 +191,12 @@ func _process(dt: float) -> void:
 	if cars.size() < many: _spawn(false)
 	if sound and Engine.get_process_frames() % 30 == 0: _sounds(at)
 
+## Not more vehicles than wanted: the farthest go first.
+func fit() -> void:
+	var at := who.where(); cars.sort_custom(func(a: Car, b: Car) -> bool: return a.v.global_position.distance_squared_to(at) < b.v.global_position.distance_squared_to(at))
+	while cars.size() > many: _drop(cars[-1])
+	_gather()
+
 func fill() -> void: _gather(); for i in many * 3: if cars.size() < many: _spawn(true)
 
 func _sounds(at: Vector3) -> void: # only the five nearest are heard

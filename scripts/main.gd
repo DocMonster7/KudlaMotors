@@ -14,6 +14,10 @@ var traffic: Traffic
 var crowd: Crowd
 var info: Info
 var picture: Look
+var map: CityMap
+var menu: Menu
+var running := true ## false while the start screen shows the city
+static var straight := false ## no start screen after a change of place
 var builder: Builder
 var day: Day
 var look := Theme.new()
@@ -27,7 +31,9 @@ var _frames: Array[float] = []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): var k := a.trim_prefix("--").split("=", true, 1); args[k[0]] = k[1] if k.size() > 1 else "1"
-	track = args.has("track") or track_next
+	track = args.has("track") or track_next; Settings.main = self
+	var plays := DisplayServer.get_name() != "headless" and not args.has("seconds") ## somebody sits there; otherwise it is a check or a picture
+	if plays: Settings.read()
 	_keys(); _light()
 	look.default_font = load("res://fonts/lilita-one.ttf")
 	if track: add_child(Track.new())
@@ -70,7 +76,26 @@ func _ready() -> void:
 		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; add_child(crowd)
 		if args.has("people"): crowd.many = int(args.people)
 		traffic.fill(); crowd.fill()
-	if not args.has("seconds"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
+	menu = Menu.new(self); add_child(menu)
+	if plays: Settings.apply(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if plays and not straight and args.is_empty(): run(false); menu.open("start")
+	straight = false
+	if args.has("menu"): _show.call_deferred(args.menu)
+
+func _show(page: String) -> void: # for pictures: --menu=start, pause, settings, credits or map
+	if page == "map":
+		map.open(); map._scale = float(args.get("zoom", 1.6)); get_tree().paused = false; return
+	if page == "start": run(false)
+	menu.open(page)
+
+func run(yes: bool) -> void:
+	running = yes; label.visible = yes; cam.set_process(yes)
+	if yes: cam.jump()
+	_help_for = 30.0
+func change_place() -> void: track_next = not track; straight = true; get_tree().reload_current_scene.call_deferred()
+func restart() -> void: straight = false; get_tree().reload_current_scene.call_deferred()
+var _help_for := 30.0 ## seconds until the text about the keys goes by itself
 
 ## Places for the parked vehicles: at the left edge of the widest two-way street near the middle of the map.
 func _park() -> void:
@@ -130,7 +155,7 @@ func _light() -> void:
 	add_child(w)
 
 func _keys() -> void:
-	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N],
+	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N],
 		"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN] }
 	for a in map:
 		InputMap.add_action(a, 0.12)
@@ -139,20 +164,23 @@ func _keys() -> void:
 		if not InputMap.has_action(j[0]): InputMap.add_action(j[0], 0.12)
 		var e := InputEventJoypadMotion.new()
 		e.axis = j[1]; e.axis_value = j[2]; InputMap.action_add_event(j[0], e)
-	for j in [["hand", JOY_BUTTON_A], ["run", JOY_BUTTON_B], ["door", JOY_BUTTON_Y], ["view", JOY_BUTTON_BACK], ["horn", JOY_BUTTON_LEFT_STICK]]:
+	for j in [["hand", JOY_BUTTON_A], ["run", JOY_BUTTON_B], ["door", JOY_BUTTON_Y], ["view", JOY_BUTTON_RIGHT_STICK], ["map", JOY_BUTTON_BACK], ["free", JOY_BUTTON_START], ["horn", JOY_BUTTON_LEFT_STICK]]:
 		var b := InputEventJoypadButton.new()
 		b.button_index = j[1]; InputMap.action_add_event(j[0], b)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("info"): info.visible = not info.visible
+	if not running: return
+	if e.is_action_pressed("free") and builder.on: builder.toggle()
+	elif e.is_action_pressed("free"): menu.pause()
+	elif e.is_action_pressed("map") and map and not builder.on: map.open()
+	elif e.is_action_pressed("info"): info.visible = not info.visible
 	elif e.is_action_pressed("build"): builder.toggle()
 	elif builder.on: return
-	elif e.is_action_pressed("help"): _help = not _help
+	elif e.is_action_pressed("help"): _help = not _help; _help_for = INF
 	elif e.is_action_pressed("horn") and me: me.honk()
 	elif e.is_action_pressed("hour") and day: day.on_hour()
-	elif e.is_action_pressed("track"): track_next = not track; get_tree().reload_current_scene.call_deferred()
+	elif e.is_action_pressed("track"): change_place()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif e.is_action_pressed("free"): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif e.is_action_pressed("door"):
 		if me: get_out()
 		elif player.near(): get_in(player.near())
@@ -170,6 +198,7 @@ func _to_start() -> void:
 
 func _physics_process(dt: float) -> void:
 	if city: _far_ones(dt)
+	if not running: player.go = Vector3.ZERO; return
 	if me: me.listen(dt)
 	if builder.on: player.go = Vector3.ZERO; if me: me.gas = 0.0; me.turn = 0.0; me.handbrake = true
 	if builder.on: return
@@ -227,11 +256,15 @@ var _road := ""
 var _ahead := Vector3.FORWARD ## where one looks at the start
 
 func _process(dt: float) -> void:
-	_t += dt
+	_t += dt; _help_for -= dt; if _help_for < 0: _help = false; _help_for = INF
+	if not running: # the start screen: round the place, seen from above
+		var c := start + Vector3(0, 7, 0); cam.fov = 55; cam.global_position = c + Vector3(sin(_t * 0.05) * 62, 24, cos(_t * 0.05) * 62); cam.look_at(c)
+		cam.h_offset = -14
+	else: cam.h_offset = 0.0
 	var near := player.near()
 	var say := "%s   %d km/h   gear %d" % [me.spec.name, roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.spec.name if near else "")
 	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "")
-	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n1 to 0 a vehicle   B build   N an hour later   T %s   F3 info   F1 hide this   Esc frees the mouse\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
+	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n1 to 0 a vehicle   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say
 	if args.has("clean"): label.hide()
 	if args.has("look"): # for pictures of people: godot -- --look=3 --seconds=2 --shot=...

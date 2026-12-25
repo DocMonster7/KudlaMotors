@@ -47,7 +47,7 @@ func _process(dt: float) -> void:
 		var loose: int = main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.state == Traffic.LOOSE).size(); var still: int = main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.v.speed < 0.3).size()
 		l.append("traffic %d   standing %d   knocked %d" % [main.traffic.cars.size(), still, loose]); l.append("people %d   falling %d" % [get_tree().get_nodes_in_group("people").size(), Person.falling])
 		l.append("squares %d far, %d near, %d to come" % [main.city.squares().x, main.city.squares().y, main.city.waiting()])
-		l.append("%.5f N  %.5f E   height %.1f m" % [main.city.info.zero[1] - p.z / 110620.0, main.city.info.zero[0] + p.x / 108530.0, p.y]) 
+		l.append("%.5f N  %.5f E   %.1f m above the sea" % [main.city.info.zero[1] - p.z / 110620.0, main.city.info.zero[0] + p.x / 108530.0, p.y + City.SEA]) 
 	l.append("x %.1f  y %.1f  z %.1f" % [p.x, p.y, p.z])
 	if v: l.append("%s  %.1f km/h  gear %d  gas %.1f  steer %.2f  wheels on road %d of %d" % [v.id, v.speed * 3.6, v.gear + 1, v.gas, v.steer, v.wheels.filter(func(w: Dictionary) -> bool: return w.on).size(), v.wheels.size()])
 	l.append("version %s   Godot %s" % [ProjectSettings.get_setting("application/config/version", "-"), Engine.get_version_info().string])

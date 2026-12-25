@@ -2,7 +2,8 @@ class_name City
 extends Node3D
 ## Mangaluru from the map data in data/city (made by tools/make_city.py), in squares of 128 m that come and go around whoever is watching.
 ## Near squares are solid and have everything; far ones have ground, houses and simple trees. The meshes are made on side threads.
-const SEE := 7 ## squares drawn each way
+const SEA := 21.8 ## so many metres above the sea lies height 0: Copernicus GLO-30 against our heights, median of 323 places, most within 2 m
+static var see := 7 ## squares drawn each way
 const NEAR := 2 ## squares with collisions, ledges, awnings, walls, wires
 const SHRUBS := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Grass_Common_Short", "Flower_3_Group"]
 const SHRUB_SIZE := [0.75, 0.7, 0.16, 0.8, 0.5, 0.5]
@@ -147,10 +148,10 @@ func solid_at(p: Vector3) -> bool: return _more.has(_square(p))
 func _choose(sq: Vector2i) -> void:
 	_at = sq
 	var far := func(q: Vector2i) -> int: return maxi(absi(q.x - sq.x), absi(q.y - sq.y))
-	for q: Vector2i in _base.keys(): if far.call(q) > SEE + 1: _base[q].queue_free(); _base.erase(q)
+	for q: Vector2i in _base.keys(): if far.call(q) > see + 1: _base[q].queue_free(); _base.erase(q)
 	for q: Vector2i in _more.keys(): if far.call(q) > NEAR + 1: _more[q].queue_free(); _more.erase(q)
 	_wanted.clear()
-	for r in SEE + 1:
+	for r in see + 1:
 		for x in range(-r, r + 1):
 			for y in range(-r, r + 1):
 				var q := sq + Vector2i(x, y)
