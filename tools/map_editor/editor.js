@@ -4,8 +4,8 @@ const $ = i => document.getElementById(i), LO = 74.8450592, LA = 12.87586, MX = 
 const ll = p => [+(LO + p[0] / MX).toFixed(8), +(LA + p[1] / MY).toFixed(8)], xy = c => [(c[0] - LO) * MX, (c[1] - LA) * MY]
 const cv = $('c'), g = cv.getContext('2d'), base = { streets: new Map, main: [], houses: [], trees: [], lamps: [], zebra: [], signals: [] }
 let cor = [], undo = [], redo = [], saved = '[]', view = { x: 0, y: 0, s: .8 }, tool = 'choose', sel = null, draw = null, drag = null, mouse = [0, 0], shade = null, H = null, pics = [], pairing = null, dirty = true
-const show = { satellite: true, openstreetmap: true, contours: true, ground: true, pictures: true, houses: true, streets: true, trees: true, lamps: true }
-const TOOLS = { choose: ['Choose, move', 'V', 'Click a thing. Drag its corners to move them, double-click a line for a new corner, Del takes it away.'], street: ['Street', 'S', 'Click along the middle of the street. It snaps to other streets. Enter ends it.'], building: ['House', 'H', 'Click the corners of the house. Enter closes it.'], tree: ['Tree', 'T', 'Click where the trunk stands.'], lamp: ['Street lamp', 'L', 'Click where the lamp stands.'], signal: ['Traffic signal', 'G', 'Click where the signal stands.'], crossing: ['Zebra crossing', 'Z', 'Click both ends, from kerb to kerb.'], height: ['Height', 'E', 'Click a place whose height above the sea you know.'] }
+const show = { satellite: true, 'esri live': false, openstreetmap: true, contours: true, ground: true, pictures: true, houses: true, streets: true, trees: true, lamps: true }
+const TOOLS = { width: ['Widths', 'W', 'Click the left and the right edge of the road. Space: right, next place. X: cannot see it. Arrow keys: skip, back. Right mouse button moves the map.'], choose: ['Choose, move', 'V', 'Click a thing. Drag its corners to move them, double-click a line for a new corner, Del takes it away.'], street: ['Street', 'S', 'Click along the middle of the street. It snaps to other streets. Enter ends it.'], building: ['House', 'H', 'Click the corners of the house. Enter closes it.'], tree: ['Tree', 'T', 'Click where the trunk stands.'], lamp: ['Street lamp', 'L', 'Click where the lamp stands.'], signal: ['Traffic signal', 'G', 'Click where the signal stands.'], crossing: ['Zebra crossing', 'Z', 'Click both ends, from kerb to kerb.'], height: ['Height', 'E', 'Click a place whose height above the sea you know.'] }
 const CLASS = ['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service'], WIDE = { primary: 13, secondary: 11, tertiary: 8.5, unclassified: 6.5, residential: 5.6, living_street: 5, service: 4.6 }
 const sc = p => [(p[0] - view.x) * view.s + cv.width / 2, cv.height / 2 - (p[1] - view.y) * view.s], wo = q => [(q[0] - cv.width / 2) / view.s + view.x, view.y - (q[1] - cv.height / 2) / view.s]
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o }
@@ -16,13 +16,15 @@ function inside(p, q) { let r = false; for (let i = 0, j = q.length - 1; i < q.l
 // ---- corrections: { id, kind, action, osm?, pts?, ...values, source, seen_on, basis }
 const key = p => p[0].toFixed(2) + ',' + p[1].toFixed(2), newId = () => 'c-' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)
 function source() { const k = $('skind').value, n = $('sname').value.trim(); if (!k || (k == 'free picture' && !n)) { say('First say on the right where you know it from.', true); $('skind').focus(); return null } return { source: n ? k + ': ' + n : k, seen_on: $('sdate').value || null, basis: $('sbasis').value } }
-function change(f) { const s = source(); if (!s) return false; const before = JSON.stringify(cor); f(s); if (JSON.stringify(cor) == before) return false; undo.push(before); redo = []; fresh(); return true }
+function change(f, s = source()) { if (!s) return false; const before = JSON.stringify(cor); f(s); if (JSON.stringify(cor) == before) return false; undo.push(before); redo = []; fresh(); return true }
 function step(a, b) { if (!a.length) return; b.push(JSON.stringify(cor)); cor = JSON.parse(a.pop()); sel = null; fresh() }
 let S = new Map, G = { building: [], tree: [], lamp: [] }, houseAt = new Map
 function fresh() { // streets as they are with your corrections
   S = new Map; for (const [i, s] of base.streets) S.set(i, s)
   for (const k in G) G[k] = cor.filter(c => c.kind == k && c.action == 'remove').map(c => c.pts[0])
   for (const c of cor) if (c.kind == 'street') { if (c.action == 'remove') S.delete(c.osm); else { const o = S.get(c.osm) || {}; S.set(c.osm, { ...o, id: c.osm, k: c.class ?? o.k, n: c.name ?? o.n ?? '', w: c.width_m ?? o.w, one: c.oneway ?? o.one, p: c.pts ?? o.p, cor: c }) } }
+  const read = new Map; for (const c of cor) if (c.kind == 'width' && c.action == 'add' && S.has(c.osm)) read.has(c.osm) ? read.get(c.osm).push(c) : read.set(c.osm, [c])
+  for (const [i, r] of read) { const o = S.get(i), k = r.map(c => { const a = proj(o.p, c.pts[0]), b = proj(o.p, c.pts[1]); return { s: (a.s + b.s) / 2, l: a.t, r: -b.t } }).sort((a, b) => a.s - b.s); S.set(i, { ...o, read: k, w: k.reduce((n, q) => n + q.l + q.r, 0) / k.length }) }
   const n = JSON.stringify(cor) != saved; $('count').textContent = `${cor.length} corrections${n ? ', not saved' : ''}`; $('save').classList.toggle('on', n); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; props(); dirty = true
 }
 function streetCor(id, s, v) { let c = cor.find(c => c.kind == 'street' && c.osm == id && c.action != 'remove'); if (!c) { c = { id: newId(), kind: 'street', action: 'change', osm: id }; cor.push(c) } Object.assign(c, v, s) }
@@ -30,7 +32,7 @@ function remove(o) {
   if (o.kind == 'street') o = { ...o, cor: S.get(o.id)?.cor }
   change(s => {
     if (o.cor && (o.kind != 'street' || o.cor.action == 'add')) { cor = cor.filter(c => c.id != o.cor.id); return }
-    if (o.kind == 'street') { cor = cor.filter(c => !(c.kind == 'street' && c.osm == o.id)); cor.push({ id: newId(), kind: 'street', action: 'remove', osm: o.id, ...s }) }
+    if (o.kind == 'street') { cor = cor.filter(c => !((c.kind == 'street' || c.kind == 'width') && c.osm == o.id)); cor.push({ id: newId(), kind: 'street', action: 'remove', osm: o.id, ...s }) }
     else cor.push({ id: newId(), kind: o.kind, action: 'remove', pts: [o.kind == 'building' ? core(o.p) : o.p[0]], ...s })
   }) && (sel = null, props())
 }
@@ -66,6 +68,7 @@ cv.onpointerdown = e => {
   cv.setPointerCapture(e.pointerId); const q = at(e), p = wo(q)
   if (e.button) { drag = { pan: q, x: view.x, y: view.y }; return }
   if (pairing) { pair(p); return }
+  if (tool == 'width') { const side = edge(p); if (side) drag = { edge: side }; return }
   if (tool == 'choose') {
     if (sel) { const c = corners(sel), i = c.findIndex(k => dist(sc(k), q) < 10); if (i >= 0) { drag = { corner: i, from: [...c[i]], to: [...c[i]] }; return } }
     sel = pick(p); drag = { pan: q, x: view.x, y: view.y }; props(); dirty = true; return
@@ -77,6 +80,7 @@ cv.onpointerdown = e => {
 cv.onpointermove = e => {
   const q = at(e); mouse = q; const p = wo(q); dirty = true
   if (drag?.pan) { view.x = drag.x - (q[0] - drag.pan[0]) / view.s; view.y = drag.y + (q[1] - drag.pan[1]) / view.s }
+  else if (drag?.edge) edge(p, drag.edge)
   else if (drag) drag.to = sel.kind == 'street' ? snap(p, sel.id) : p
   $('pos').textContent = `${(LA + p[1] / MY).toFixed(6)} N  ${(LO + p[0] / MX).toFixed(6)} E   x ${p[0].toFixed(1)}  z ${(-p[1]).toFixed(1)}   ${H ? (high(p) + SEA).toFixed(1) + ' m above the sea' : ''}`
 }
@@ -108,17 +112,19 @@ function finish() {
 onkeydown = e => {
   if (/INPUT|SELECT/.test(document.activeElement.tagName) && e.key != 'Escape') return; const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) { if (k == 'z') { e.preventDefault(); e.shiftKey ? step(redo, undo) : step(undo, redo) } else if (k == 'y') { e.preventDefault(); step(redo, undo) } else if (k == 's') { e.preventDefault(); save() } return }
+  if (tool == 'width' && WKEYS[k]) { e.preventDefault(); WKEYS[k](); return }
   if (k == 'enter') finish(); else if (k == 'escape') { draw = null; pairing = null; sel = null; document.activeElement.blur(); props(); dirty = true } else if (k == 'backspace' && draw) { draw.pop(); dirty = true } else if ((k == 'delete' || k == 'backspace') && sel) remove(sel)
   else for (const t in TOOLS) if (TOOLS[t][1].toLowerCase() == k) use(t)
 }
-function use(t) { tool = t; draw = null; pairing = null; $('hint').textContent = TOOLS[t][2]; for (const b of $('tools').children) b.classList.toggle('on', b.dataset.t == t); if (t != 'choose') sel = null; props(); dirty = true }
+function use(t) { tool = t; document.body.classList.toggle('w', t == 'width'); draw = null; pairing = null; $('hint').textContent = TOOLS[t][2]; for (const b of $('tools').children) b.classList.toggle('on', b.dataset.t == t); const from = sel; if (t != 'choose') sel = null; if (t == 'width') startWidths(from?.kind == 'street' ? from.id : null); props(); dirty = true }
 
 // ---- the panel for what is chosen
 function props() {
   const b = $('props'); b.textContent = ''; const add = (t, el) => { const l = document.createElement('label'); l.append(t, el); b.append(l) }, put_ = (t, v, kind, f, o) => { const i = document.createElement(o ? 'select' : 'input'); if (o) for (const x of o) i.add(new Option(x, x, false, x == v)); else if (kind == 'checkbox') { i.type = kind; i.checked = !!v } else { i.type = kind; i.step = 'any'; i.value = v ?? '' } i.onchange = () => { const n = kind == 'checkbox' ? i.checked : kind == 'number' ? +i.value : i.value; if (kind == 'number' && !Number.isFinite(n)) return; if (!f(n)) props() }; add(t, i) }
+  if (tool == 'width') return widthPanel(b)
   if (!sel || (sel.kind == 'street' && !S.has(sel.id))) { const s = document.createElement('small'); s.textContent = 'Nothing. Choose something with the arrow tool.'; b.append(s); return }
   const h = document.createElement('b'); h.textContent = { street: 'Street', building: 'House', tree: 'Tree', lamp: 'Street lamp', signal: 'Traffic signal', crossing: 'Zebra crossing', height: 'Height' }[sel.kind]; b.append(h)
-  if (sel.kind == 'street') { const s = S.get(sel.id), set = k => v => change(q => streetCor(sel.id, q, { [k]: v })); put_('Name', s.n, 'text', set('name')); put_('Kind', s.k, 'text', v => change(q => streetCor(sel.id, q, { class: v, ...(s.cor?.width_m || s.hand ? {} : { width_m: WIDE[v] }) })), CLASS.includes(s.k) ? CLASS : [s.k, ...CLASS]); put_('Width in metres', s.w, 'number', v => v >= 2 && v <= 60 && set('width_m')(v)); put_('One-way', s.one, 'checkbox', set('oneway')); if (s.one) { const r = document.createElement('button'); r.textContent = 'Turn the direction round'; r.onclick = () => change(q => streetCor(sel.id, q, { pts: [...s.p].reverse() })); b.append(r) } }
+  if (sel.kind == 'street') { const s = S.get(sel.id), set = k => v => change(q => streetCor(sel.id, q, { [k]: v })); put_('Name', s.n, 'text', set('name')); put_('Kind', s.k, 'text', v => change(q => streetCor(sel.id, q, { class: v, ...(s.cor?.width_m || s.hand ? {} : { width_m: WIDE[v] }) })), CLASS.includes(s.k) ? CLASS : [s.k, ...CLASS]); if (s.read) { const r = document.createElement('small'); r.textContent = `${s.w.toFixed(1)} m wide, read at ${s.read.length} place${s.read.length > 1 ? 's' : ''} with the tool Widths`; b.append(r) } else put_('Width in metres', s.w, 'number', v => v >= 2 && v <= 60 && set('width_m')(v)); put_('One-way', s.one, 'checkbox', set('oneway')); if (s.one) { const r = document.createElement('button'); r.textContent = 'Turn the direction round'; r.onclick = () => change(q => streetCor(sel.id, q, { pts: [...s.p].reverse() })); b.append(r) } }
   else {
     const c = sel.cor ? cor.find(c => c.id == sel.cor.id) : null, set = k => v => change(q => Object.assign(cor.find(c => c.id == sel.cor.id), { [k]: v }, q))
     if (sel.kind == 'building') put_('Height in metres', +(c ? c.height_m : sel.h).toFixed(1), 'number', v => v >= 2 && v <= 200 && (c ? set('height_m')(v) : change(q => { cor = cor.filter(c => c.id != sel.higher?.id); cor.push({ id: newId(), kind: 'building', action: 'change', pts: [core(sel.p)], height_m: v, ...q }); sel = { ...sel, h: v, higher: cor.at(-1) } })))
@@ -144,17 +150,84 @@ function fit(P, old) { // one pair: move. Two or three: move, turn, scale. Four 
   const A = [], b = []; for (const [[u, v], [x, y]] of P) { A.push([u / W, v / W, 1, 0], [-v / W, u / W, 0, 1]); b.push(x, y) } r = solve(A, b); return r ? [r[0] / W, r[1] / W, r[1] / W, -r[0] / W, r[2], r[3]] : old // the picture counts downwards, the map upwards
 }
 
+// ---- widths: from place to place along the streets, the two edges are clicked on the live map of Esri, which allows this (see README). Saved: { kind: 'width', osm, pts: [left edge, right edge], width_m }
+const EVERY = 120, BIG = ['trunk', 'primary', 'secondary', 'tertiary'], SMALL = ['unclassified', 'residential', 'living_street', 'service'], RULE = { big: 'Big streets', small: 'Small streets', test: 'Test: 15 places whose width is known' }
+let W = { which: 'big', stops: [], i: -1, bar: null, busy: false, days: new Map, zoomed: false }
+const long = p => p.reduce((n, q, i) => i ? n + dist(q, p[i - 1]) : 0, 0)
+function along(p, s) { // the place s metres from the start, and which way is left there
+  for (let i = 1; i < p.length; i++) { const d = dist(p[i], p[i - 1]); if ((s <= d && d) || i == p.length - 1) { const t = d ? s / d : 0, u = d ? [(p[i][0] - p[i - 1][0]) / d, (p[i][1] - p[i - 1][1]) / d] : [1, 0]; return { q: [p[i - 1][0] + t * (p[i][0] - p[i - 1][0]), p[i - 1][1] + t * (p[i][1] - p[i - 1][1])], n: [-u[1], u[0]] } } s -= d }
+}
+function proj(p, x) { // s: how far along, t: how far to the left (right: less than 0), d: distance
+  let b = { d: 1e9 }, n = 0; for (let i = 1; i < p.length; i++) { const l = dist(p[i], p[i - 1]); if (!l) continue; const [d, q] = onSeg(x, p[i - 1], p[i]); if (d < b.d) b = { d, s: n + dist(q, p[i - 1]), t: ((x[1] - q[1]) * (p[i][0] - p[i - 1][0]) - (x[0] - q[0]) * (p[i][1] - p[i - 1][1])) / l }; n += l } return b
+}
+const beside = (p, s, t) => { const { q, n } = along(p, s); return [q[0] + n[0] * t, q[1] + n[1] * t] }
+function half(t, s) { const r = t.read; if (!r) return [t.w / 2, t.w / 2]; let i = r.findIndex(k => k.s > s); if (i == 0) return [r[0].l, r[0].r]; if (i < 0) return [r.at(-1).l, r.at(-1).r]; const a = r[i - 1], b = r[i], f = (s - a.s) / (b.s - a.s || 1); return [a.l + f * (b.l - a.l), a.r + f * (b.r - a.r)] }
+const onMain = (p, more = 3) => base.main.some(m => { const [a, b] = m.box ??= [[Math.min(...m.p.map(q => q[0])) - 30, Math.min(...m.p.map(q => q[1])) - 30], [Math.max(...m.p.map(q => q[0])) + 30, Math.max(...m.p.map(q => q[1])) + 30]]; if (p[0] < a[0] || p[0] > b[0] || p[1] < a[1] || p[1] > b[1]) return false; return proj(m.p, p).d < (m.l + m.r) / 2 + more })
+function findStops(which) {
+  if (which == 'test') { const o = []; base.main.forEach((m, i) => { const L = long(m.p); if (!m.sure || L < 25) return; for (const f of [.5, .35, .65]) { const q = along(m.p, L * f).q; if (Math.abs(q[0]) < 1250 && !base.dividers.some(d => proj(d, q).d < Math.max(m.l, m.r) + 1)) { o.push({ id: 'main-' + i, s: L * f, q }); break } } }); const n = Math.min(15, o.length); return [...Array(n)].map((_, i) => o[Math.floor(i * o.length / n)]) }
+  const list = which == 'big' ? BIG : SMALL, met = new Map, o = []; for (const t of S.values()) for (const q of t.p) { const k = key(q); met.has(k) ? met.get(k).add(t.id) : met.set(k, new Set([t.id])) }
+  for (const t of S.values()) {
+    const k = list.indexOf(t.k.replace('_link', '')), L = long(t.p); if (k < 0 || L < 25) continue; let n = 0; const joints = []; t.p.forEach((q, i) => { if (i) n += dist(q, t.p[i - 1]); if (met.get(key(q)).size > 1) joints.push(n) })
+    const bins = Math.max(1, Math.round(L / EVERY)); for (let i = 0; i < bins; i++) { const a = L * i / bins, b = L * (i + 1) / bins; let best = [-1e9]; for (let s = Math.max(a, 5); s <= Math.min(b, L - 5); s += 5) { const v = Math.min(25, ...joints.map(j => Math.abs(j - s))) - Math.abs(s - (a + b) / 2) / 100; if (v <= best[0]) continue; const q = along(t.p, s).q; if (q[0] > -1396 && q[0] < 1268 && q[1] > -2228 && q[1] < 1972 && !onMain(q)) best = [v, s, q] } if (best[2]) o.push({ id: t.id, s: best[1], q: best[2], k, n: t.n }) } // away from junctions, where the edges are clear
+  }
+  const out = []; let at = [0, 0]; for (let k = 0; k < list.length; k++) { let rest = o.filter(c => c.k == k), name = null; while (rest.length) { let same = name ? rest.filter(c => c.n == name) : []; if (!same.length) same = rest; const c = same.reduce((a, b) => dist(a.q, at) <= dist(b.q, at) ? a : b); out.push(c); at = c.q; name = c.n; rest = rest.filter(x => x != c) } } return out // one street after the other, always the nearest place next
+}
+const street = id => String(id).startsWith('main-') ? base.main[+id.slice(5)] : S.get(id)
+const readAt = c => cor.find(r => r.kind == 'width' && r.osm == c.id && (W.which == 'test') == (r.action == 'test') && street(c.id) && Math.abs(proj(street(c.id).p, r.pts.length > 1 ? [(r.pts[0][0] + r.pts[1][0]) / 2, (r.pts[0][1] + r.pts[1][1]) / 2] : r.pts[0]).s - c.s) < 40)
+function startWidths(id) { W.stops = findStops(W.which); let i = id == null ? -1 : W.stops.findIndex(c => c.id === id); if (id != null && i < 0) say('This street is measured already, too short, or not in this list.', true); if (i < 0) i = W.stops.findIndex(c => !readAt(c)); if (!W.zoomed && cv.height) { view.s = cv.height / 90; W.zoomed = true } goTo(i < 0 ? 0 : i) }
+function goTo(i) {
+  W.i = i; const c = W.stops[i]; if (!c) { W.bar = null; props(); dirty = true; return } const t = street(c.id), r = readAt(c); let s = c.s, l, m
+  if (r?.pts.length > 1) { const a = proj(t.p, r.pts[0]), b = proj(t.p, r.pts[1]); s = (a.s + b.s) / 2; l = a.t; m = -b.t } else [l, m] = W.which == 'test' ? [4, 4] : half(t, s)
+  W.bar = { id: c.id, s, l, r: m }; const q = beside(t.p, s, (l - m) / 2); view.x = q[0]; view.y = q[1]; day(q); props(); dirty = true
+}
+function edge(p, side) { // the edge nearer to the click goes there
+  const b = W.bar; if (!b) return null; const x = proj(street(b.id).p, p); if (!side) { if (x.d > 35) { say('That is far from the marked street. Skip to it with the arrow keys, or find it by its name.', true); return null } if (Math.abs(x.s - b.s) > 8) b.s = x.s; side = x.t > (b.l - b.r) / 2 ? 'l' : 'r' }
+  const { q, n } = along(street(b.id).p, b.s), t = (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1]; if (side == 'l') b.l = Math.max(2 - b.r, Math.min(60 - b.r, t)); else b.r = Math.max(2 - b.l, Math.min(60 - b.l, -t)); say(''); props(); dirty = true; return side
+}
+function day(q) { // when Esri's picture of this place was taken
+  const k = Math.round(q[0] / 500) + ',' + Math.round(q[1] / 500); if (!W.days.has(k)) { const [o, a] = ll(q); W.days.set(k, fetch(`${LIVE}/identify?f=json&geometry=${o},${a}&geometryType=esriGeometryPoint&sr=4326&layers=all:0&tolerance=1&mapExtent=${o - .01},${a - .01},${o + .01},${a + .01}&imageDisplay=800,800,96&returnGeometry=false`, { referrerPolicy: 'no-referrer' }).then(r => r.json()).then(j => { const d = j.results[0].attributes['DATE (YYYYMMDD)']; return /^\d{8}$/.test(d) ? d.replace(/(....)(..)(..)/, '$1-$2-$3') : null }).catch(() => { W.days.delete(k); return null })) } return Promise.race([W.days.get(k), new Promise(r => setTimeout(r, 4000, null))])
+}
+async function accept(unseen) {
+  const b = W.bar, c = W.stops[W.i]; if (!b || W.busy) return; W.busy = true; document.activeElement.blur(); const t = street(b.id), mid = beside(t.p, b.s, (b.l - b.r) / 2), s = { source: 'satellite picture: Esri World Imagery, live map', seen_on: await day(mid), basis: 'estimated' }, test = W.which == 'test', w = +(b.l + b.r).toFixed(2)
+  change(s => { const old = r => r.kind == 'width' && r.osm === b.id && (r === readAt(c) || (r.action != 'test' && Math.abs(proj(t.p, r.pts[0]).s - b.s) < 15)); cor = cor.filter(r => !old(r)); cor.push({ id: newId(), kind: 'width', action: test ? 'test' : unseen ? 'unseen' : 'add', osm: b.id, ...(unseen ? { pts: [mid] } : { pts: [beside(t.p, b.s, b.l), beside(t.p, b.s, -b.r)], width_m: w }), ...(test ? { known_m: +(t.l + t.r).toFixed(2) } : {}), ...s }) }, s)
+  W.busy = false; if (await save()) say(test && !unseen ? `You read ${w.toFixed(1)} m, known is ${(t.l + t.r).toFixed(1)} m.` : 'Saved.'); skip(1, true)
+}
+function skip(d, open) { const n = W.stops.length; if (!n) return; if (open) { for (let j = 1; j <= n; j++) { const i = (W.i + j) % n; if (!readAt(W.stops[i])) return goTo(i) } say('All places of this list are done.'); goTo(W.i); return } goTo((W.i + d + n) % n) }
+const WKEYS = { ' ': () => accept(), enter: () => accept(), x: () => accept(true), arrowright: () => skip(1), arrowleft: () => skip(-1) }
+function widthPanel(b) {
+  const el = (n, t, o = {}) => { const x = Object.assign(document.createElement(n), { textContent: t, ...o }); b.append(x); return x }, pick = el('select', ''); for (const k in RULE) pick.add(new Option(RULE[k], k, false, k == W.which)); pick.style.width = '100%'; pick.onchange = () => { W.which = pick.value; pick.blur(); startWidths() }
+  const done = W.stops.filter(readAt).length, c = W.stops[W.i], t = c && street(c.id); el('b', `${done} of ${W.stops.length} places done`).style.cssText = 'display:block;margin-top:8px'; if (!t) return
+  el('div', W.which == 'test' ? 'Known street' : `${t.n || 'street without a name'} (${t.k.replace('_', ' ')}${t.one ? ', one-way' : ''})`); if (W.bar) el('div', `${(W.bar.l + W.bar.r).toFixed(1)} m`, { id: 'wide' }).style.cssText = 'font-size:26px;font-weight:700;color:var(--y)'
+  const go = (n, f, on) => { const x = el('button', n, { onclick: () => { x.blur(); f() } }); x.style.cssText = 'width:100%;margin-top:5px'; if (on) x.className = 'on' }; go('Right, next (Space)', () => accept(), true); go('Cannot see it: trees, shadow (X)', () => accept(true)); go('Skip (→)', () => skip(1)); go('Back (←)', () => skip(-1))
+  if (W.which == 'test') { const e = cor.filter(r => r.action == 'test' && r.width_m).map(r => r.width_m - r.known_m), m = a => a.sort((x, y) => x - y)[a.length >> 1]; if (e.length > 2) el('small', `Typical difference ${m(e.map(Math.abs)).toFixed(1)} m, on average ${(e.reduce((a, b) => a + b) / e.length).toFixed(1)} m too ${e.reduce((a, b) => a + b) > 0 ? 'wide' : 'narrow'}`).style.marginTop = '8px' }
+  el('small', 'The edge is where the asphalt ends: not the footpath, not the earth beside it. Where a divider runs in the middle and each side has its own line, measure one side: from the divider to the outer edge. Click anywhere else along the street to measure there. Source and date are written down by themselves; every place is saved at once.').style.marginTop = '8px'
+}
+function widthScene(see, k) {
+  const s = view.s, test = W.which == 'test', cur = W.bar && street(W.bar.id)
+  if (!test) for (const t of S.values()) { // the edges as the game has them now
+    if (!t.p.some(see)) continue; let n = 0; const L = [], R = [], at = t.p.map((q, i) => i ? n += dist(q, t.p[i - 1]) : 0).concat((t.read || []).map(r => r.s)).sort((a, b) => a - b); for (const x of at) { const [l, r] = half(t, x), a = along(t.p, Math.max(0, x - .05)).n, b = along(t.p, Math.min(n, x + .05)).n, q = along(t.p, x).q, m = [a[0] + b[0], a[1] + b[1]], d = Math.max(.6, (m[0] ** 2 + m[1] ** 2) / 2); L.push([q[0] + m[0] / d * l, q[1] + m[1] / d * l]); R.push([q[0] - m[0] / d * r, q[1] - m[1] / d * r]) }
+    if (t.hid === undefined) t.hid = onMain(along(t.p, n / 2).q, 0); if (t.hid) continue; g.lineWidth = (t == cur ? 2.5 : 1.3) * k; g.strokeStyle = t.read ? '#3ddc84' : t == cur ? '#ffd43b' : '#ffd43b99'; for (const e of [L, R]) { path(e); g.stroke() }
+  }
+  if (!test) for (const m of base.main) if (m.p.some(see)) { let n = 0; const at = m.p.map((q, i) => i ? n += dist(q, m.p[i - 1]) : 0); g.lineWidth = 1.3 * k; g.strokeStyle = '#74c0fc'; for (const e of [m.l, -m.r]) { path(at.map(x => beside(m.p, x, e))); g.stroke() } }
+  for (const c of W.stops) if (see(c.q) && s < 5) dot(c.q, 4 * k, readAt(c) ? '#3ddc84' : '#fff')
+  if (!cur) return; const b = W.bar, p = cur.p, { n } = along(p, b.s), u = [n[1], -n[0]], A = beside(p, b.s, b.l), B = beside(p, b.s, -b.r), far = Math.max(b.l, b.r) + 25
+  g.lineCap = 'butt'; path([beside(p, b.s, far), beside(p, b.s, -far)]); g.setLineDash([5 * k, 6 * k]); g.lineWidth = 1 * k; g.strokeStyle = '#ffffff88'; g.stroke(); g.setLineDash([]); path([A, B]); g.lineWidth = 2 * k; g.strokeStyle = '#fff'; g.stroke()
+  for (const q of [A, B]) { path([[q[0] - u[0] * 9, q[1] - u[1] * 9], [q[0] + u[0] * 9, q[1] + u[1] * 9]]); g.lineWidth = 2.5 * k; g.strokeStyle = '#ff5ca8'; g.stroke(); dot(q, 5.5 * k, '#fff', '#ff5ca8') }
+  const [x, y] = sc(beside(p, b.s, b.l + 6)); g.font = `700 ${17 * k}px system-ui`; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#000c'; g.strokeText((b.l + b.r).toFixed(1) + ' m', x, y); g.fillStyle = '#fff'; g.fillText((b.l + b.r).toFixed(1) + ' m', x, y)
+}
+
 // ---- what lies underneath: the tile package from this computer, areas from OpenStreetMap, contour lines
 const COLOUR = { learn: '#f2b441', hospital: '#ef6f6c', worship: '#a78bda', parking: '#5b9bd5', green: '#7fc97f', water: '#6bb7e8', trade: '#f0a3a0', public: '#8d99ae', bare: '#c9b79c', homes: '#e4ddd3' }, DARK = { learn: '#7a4b00', hospital: '#8f1d1b', worship: '#4c2f85', parking: '#1d4e89', green: '#1f5f2a', water: '#125a86' }
 const ROAD = { trunk: '#e5735c', primary: '#f5a35c', secondary: '#f8d568', tertiary: '#fff3a6' }
 let places = [], hills = null, deepest = 0; const got = new Map
 const lonx = (x, z) => x / 2 ** z * 360 - 180, laty = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, tx = (l, z) => (l + 180) / 360 * 2 ** z, ty = (l, z) => (1 - Math.asinh(Math.tan(l * Math.PI / 180)) / Math.PI) / 2 * 2 ** z
 const OFF = [-.48, 1.77] // the satellite picture lies this far beside the map (29 roofs compared, 25 December 2026)
-function tiles(a, b) { // a: lower left corner of the view in metres, b: upper right
-  const z = Math.max(1, Math.min(deepest, Math.ceil(Math.log2(152600 * view.s)))), A = ll([a[0] - OFF[0], a[1] - OFF[1]]), B = ll([b[0] - OFF[0], b[1] - OFF[1]]); let n = 0; g.imageSmoothingEnabled = true
+const LIVE = 'https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer', FINEST = 19 // Esri has nothing sharper here
+function tiles(a, b, live) { // a: lower left corner of the view in metres, b: upper right
+  const z = Math.max(1, Math.min(live ? FINEST : deepest, Math.ceil(Math.log2(152600 * view.s)))), A = ll([a[0] - OFF[0], a[1] - OFF[1]]), B = ll([b[0] - OFF[0], b[1] - OFF[1]]); let n = 0; g.imageSmoothingEnabled = true
   for (let x = Math.floor(tx(A[0], z)); x <= tx(B[0], z); x++) for (let y = Math.floor(ty(B[1], z)); y <= ty(A[1], z); y++) {
-    const key = z + '/' + y + '/' + x; let i = got.get(key)
-    if (i === undefined) { if (got.size > 900) for (const q of [...got.keys()].slice(0, 300)) got.delete(q); got.set(key, i = null); fetch('picture/' + key).then(r => r.status == 200 ? r.blob() : null).then(b => b && createImageBitmap(b)).then(b => { got.set(key, b || false); dirty = true }).catch(() => got.delete(key)) }
+    const at = z + '/' + y + '/' + x, key = (live ? 'live/' : '') + at; let i = got.get(key)
+    if (i === undefined) { if (got.size > 900) for (const q of [...got.keys()].slice(0, 300)) got.delete(q); got.set(key, i = null); fetch(live ? `${LIVE}/tile/${at}` : 'picture/' + at, live ? { referrerPolicy: 'no-referrer' } : {}).then(r => r.status == 200 ? r.blob() : null).then(b => b && createImageBitmap(b)).then(b => { got.set(key, b || false); dirty = true }).catch(() => { got.delete(key); if (live) say('The live map of Esri does not answer. Is the internet on?', true) }) }
     if (!i) continue; n++; const p = xy([lonx(x, z), laty(y, z)]), q = xy([lonx(x + 1, z), laty(y + 1, z)]), u = sc([p[0] + OFF[0], p[1] + OFF[1]]), v = sc([q[0] + OFF[0], q[1] + OFF[1]]); g.drawImage(i, u[0], u[1], v[0] - u[0] + .6, v[1] - u[1] + .6)
   } return n > 0
 }
@@ -169,11 +242,14 @@ function contours(w, h) { // every 2 m a thin line, every 10 m a thick one, in m
 // ---- drawing
 function path(p, shut) { g.beginPath(); p.forEach((q, i) => { const [x, y] = sc(q); i ? g.lineTo(x, y) : g.moveTo(x, y) }); if (shut) g.closePath() }
 function dot(p, r, c, o = '#22252b') { const [x, y] = sc(p); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 1.5; g.strokeStyle = o; g.stroke() }
-function paint() {
-  requestAnimationFrame(paint); const k = devicePixelRatio, w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k); if (cv.width != w || cv.height != h) { cv.width = w; cv.height = h; dirty = true } if (!dirty) return; dirty = false
+const ONLY = {} // while widths are read, only the picture and the edges show
+function paint() { requestAnimationFrame(paint); scene(tool == 'width' ? ONLY : show) }
+function scene(show) {
+  const k = devicePixelRatio, w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k); if (cv.width != w || cv.height != h) { cv.width = w; cv.height = h; dirty = true } if (!dirty) return; dirty = false
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#a9bd8c'; g.fillRect(0, 0, w, h); const a = wo([0, h]), b = wo([w, 0]), see = p => p[0] > a[0] - 40 && p[0] < b[0] + 40 && p[1] > a[1] - 40 && p[1] < b[1] + 40, s = view.s
   if (show.ground && shade) { const [x, y] = sc([-1410, 1986]); g.imageSmoothingEnabled = true; g.drawImage(shade, x, y, shade.width * 4 * s, shade.height * 4 * s) }
-  const sat = show.satellite && deepest && tiles(a, b)
+  const live = tool == 'width' || show['esri live'], sat = live ? tiles(a, b, true) : show.satellite && deepest && tiles(a, b); $('thanks').hidden = !live
+  if (tool == 'width') { widthScene(see, k); return }
   if (show.openstreetmap) for (const o of places) if (o.p.length > 2 && o.p.some(see)) { path(o.p, true); g.fillStyle = COLOUR[o.k] + (sat ? '40' : o.k == 'homes' ? '55' : 'cc'); g.fill(); if (o.k != 'homes') { g.lineWidth = sat ? 2 : 1; g.strokeStyle = COLOUR[o.k]; g.stroke() } }
   if (show.pictures) for (const p of pics) if (p.fit) { const f = p.fit; g.save(); g.globalAlpha = p.dim; g.setTransform(f[0] * s, -f[1] * s, f[2] * s, -f[3] * s, ...sc([f[4], f[5]])); g.drawImage(p.img, 0, 0); g.restore() }
   g.lineJoin = g.lineCap = 'round'; const over = sat || (show.pictures && pics.length)
@@ -207,19 +283,19 @@ async function save() { const now = JSON.stringify(cor), r = await post('correct
 onbeforeunload = e => { if (JSON.stringify(cor) != saved) e.preventDefault() }
 async function watch() { const j = await (await fetch('build')).json(); $('build').hidden = !j.can; $('build').disabled = j.runs; if (j.text) { $('log').hidden = false; $('log').textContent = j.text; $('log').scrollTop = 1e6 } if (j.runs) setTimeout(watch, 1000) }
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo); $('save').onclick = save; $('build').onclick = async () => { if (await save()) { await post('build', {}); watch() } }
-$('find').onchange = e => { const t = [...S.values()].find(t => t.n.toLowerCase() == e.target.value.toLowerCase()); if (t) { const m = t.p[t.p.length >> 1]; view = { x: m[0], y: m[1], s: 2 }; sel = { kind: 'street', id: t.id }; props(); dirty = true } }
+$('find').onchange = e => { const t = [...S.values()].find(t => t.n.toLowerCase() == e.target.value.toLowerCase()); if (t) { const m = t.p[t.p.length >> 1]; if (tool == 'width') return startWidths(t.id); view = { x: m[0], y: m[1], s: 2 }; sel = { kind: 'street', id: t.id }; props(); dirty = true } }
 for (const i of ['skind', 'sname', 'sdate', 'sbasis']) { $(i).value = localStorage[i] ?? $(i).value; $(i).addEventListener('change', () => localStorage[i] = $(i).value) }
 for (const t in TOOLS) { const b = document.createElement('button'); b.dataset.t = t; b.append(TOOLS[t][0], Object.assign(document.createElement('kbd'), { textContent: TOOLS[t][1] })); b.onclick = () => use(t); $('tools').append(b) }
-for (const s in show) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.checked = true; i.onchange = () => { show[s] = i.checked; dirty = true }; l.append(s, i); $('show').append(l) }
+for (const s in show) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.checked = show[s]; i.onchange = () => { show[s] = i.checked; dirty = true }; l.append(s, i); $('show').append(l) }
 (async () => {
   use('choose'); const j = n => fetch('city/' + n).then(r => { if (!r.ok) throw Error(n + ' is missing: run tools/make_city.py once'); return r.json() }), [st, bu, th, ci, he, co, pl, pk] = await Promise.all([j('streets.json'), j('buildings.json'), j('things.json'), j('city.json'), fetch('city/heights.bin').then(r => r.arrayBuffer()), fetch('corrections').then(r => r.json()), j('places.json').catch(() => ({ places: [] })), fetch('picture').then(r => r.json())])
   deepest = pk.top; if (!deepest) { show.satellite = false; $('show').querySelector('label').hidden = true }
   places = pl.places.map(o => { const p = pairs(o[2]); return { k: o[0], n: o[1], p, c: p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]) } })
-  for (const s of st.streets) base.streets.set(s[0], { id: s[0], k: s[1], n: s[2], w: s[3], one: !!s[4], p: pairs(s[5]), hand: s[6] }); base.main = st.main.map(m => ({ p: pairs(m[0]), l: m[1], r: m[2] }))
+  for (const s of st.streets) base.streets.set(s[0], { id: s[0], k: s[1], n: s[2], w: s[3], one: !!s[4], p: pairs(s[5]), hand: s[6] }); base.main = st.main.map(m => ({ p: pairs(m[0]), l: m[1], r: m[2], sure: m[3] }))
   for (const q in bu) { const [i, k] = q.split(',').map(Number), ox = ci.x0 + i * ci.chunk_m, oy = ci.y0 + k * ci.chunk_m; for (const b of bu[q]) base.houses.push({ p: pairs(b.slice(5)).map(c => [ox + c[0] / 10, oy + c[1] / 10]), h: b[2] / 10 }) }
   for (const q of th.kit) { const d = st.kit[q[0]] || [8, 6, 8], a = -q[3] * Math.PI / 180, x = d[0] * q[4] / 2, y = d[2] * q[5] / 2; base.houses.push({ h: d[1] * q[6], p: [[-x, -y], [x, -y], [x, y], [-x, y]].map(c => [q[1] + c[0] * Math.cos(-a) - c[1] * Math.sin(-a), q[2] + c[0] * Math.sin(-a) + c[1] * Math.cos(-a)]) }) }
   for (const h of base.houses) { const k = Math.floor(h.p[0][0] / CELL) + ',' + Math.floor(h.p[0][1] / CELL); houseAt.has(k) ? houseAt.get(k).push(h) : houseAt.set(k, [h]) }
-  base.trees = th.trees.map(t => ({ p: [t[1], t[2]], s: t[3] })); base.lamps = th.lamps.map(l => [l[0], l[1]]); base.zebra = th.zebra.map(z => ({ p: [[z[0], z[1]], [z[2], z[3]]], w: z[4] })); base.signals = (th.signals || []).map(s => [s[0], s[1]])
+  base.trees = th.trees.map(t => ({ p: [t[1], t[2]], s: t[3] })); base.lamps = th.lamps.map(l => [l[0], l[1]]); base.zebra = th.zebra.map(z => ({ p: [[z[0], z[1]], [z[2], z[3]]], w: z[4] })); base.dividers = th.dividers.map(d => pairs(d[3])); base.signals = (th.signals || []).map(s => [s[0], s[1]])
   H = new Int16Array(he); const w = ci.grid[0], h = ci.grid[1]; hills = contours(w, h); shade = new OffscreenCanvas(w, h); const im = new ImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, z = H[i] / 100 + SEA, sl = (H[Math.min(i + 1, H.length - 1)] - H[i] - (H[Math.min(i + w, H.length - 1)] - H[i])) / 400, l = Math.max(.55, Math.min(1.25, .95 + sl * 1.8)), t = Math.min(1, z / 70), o = ((h - 1 - y) * w + x) * 4; im.data[o] = (150 + 60 * t) * l; im.data[o + 1] = (182 + 8 * t) * l; im.data[o + 2] = (120 + 25 * t) * l; im.data[o + 3] = 255 } shade.getContext('2d').putImageData(im, 0, 0)
   cor = co.features.map(f => { const c = f.geometry?.coordinates, t = f.geometry?.type; return { ...f.properties, ...(c ? { pts: (t == 'Point' ? [c] : t == 'Polygon' ? c[0].slice(0, -1) : c).map(xy) } : {}) } }); saved = JSON.stringify(cor)
   $('names').append(...[...new Set([...base.streets.values()].map(s => s.n).filter(Boolean))].sort().map(n => new Option(n))); for (const p of await store(s => s.getAll()).catch(() => [])) await load(p).catch(() => {}); fresh(); watch(); paint()
