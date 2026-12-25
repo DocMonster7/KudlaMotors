@@ -15,7 +15,7 @@
 
 ## What is in it
 
-- **The middle of Mangaluru, about 2.7 by 4.2 km,** made from open map data: 190 km of streets and lanes with their real names (98 km of them have traffic), hills, 20,343 buildings, 22,000 trees, street lamps, poles, walls.
+- **The middle of Mangaluru, about 2.7 by 4.2 km,** made from open map data: 190 km of streets and lanes with names close to the real ones (98 km of them have traffic), hills, 20,343 buildings, 22,000 trees, street lamps, poles, walls.
 - **Traffic** that keeps left, gives way at junctions, stops for people, goes round obstacles and honks. Hit a car and it is knocked away with real physics, then drives on.
 - **People** who walk on the footpaths and cross the street. They fall, get up and walk on. No gore.
 - **18 kinds of vehicles,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.

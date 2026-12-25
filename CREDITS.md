@@ -6,7 +6,7 @@ The map of Mangaluru for this game comes from **[Mangaluru in 3D by Mangalore OS
 
 **In the game:** the main road from State Bank to Lalbagh with its buildings, lamps, poles, walls, trees and crossings; the weight, power, gears and steering of the auto, small car, bus and mini lorry (`data/vehicles/`); and the way pull and drag are worked out (`scripts/vehicle.gd`).
 
-The rest of the city comes from **© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors**, Google Open Buildings, Copernicus GLO-30 and tree heights by Meta and the World Resources Institute. **`data/city/` is under the Open Database Licence, not MIT:** [who, what and how changed](data/city/README.md).
+The rest of the city comes from **© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors**, Google Open Buildings, the terrain GEM-15 (made by Google, CC BY 4.0) and tree heights by Meta and the World Resources Institute. **`data/city/` is under the Open Database Licence, not MIT:** [who, what and how changed](data/city/README.md).
 
 - **Open question.** Mangalore OSS says that many sizes were read from Google Street View and that it has not confirmed that Google's terms allow this. See its [THIRD-PARTY.md](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io/blob/main/THIRD-PARTY.md).
 - Names and signs of real shops, schools and companies stay out of the game.

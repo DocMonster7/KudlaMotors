@@ -62,7 +62,7 @@ func _process(dt: float) -> void:
 	_middle += go * _scale * 700 * dt; _zoom(1.0 + dt * 1.5 * (Input.get_action_strength("hand") - Input.get_action_strength("run")), _large.size / 2)
 	var a: Vector4 = _mat[1].get_shader_parameter("area"); _middle = _middle.clamp(Vector2(a.x, a.y), Vector2(a.x + a.z, a.y + a.w))
 	_mat[1].set_shader_parameter("middle", _middle); _mat[1].set_shader_parameter("size", _large.size); _mat[1].set_shader_parameter("scale", _scale); _over.queue_redraw()
-	var w := _world(_large.get_local_mouse_position()); _say.text = "Mangaluru     %.0f m above the sea\ndrag or WASD: move    wheel: zoom    right click: mark a place    M or Esc: back" % (main.city.height(w.x, w.y) + City.SEA)
+	var w := _world(_large.get_local_mouse_position()); _say.text = "Mangalooru     %.0f m above the sea\ndrag or WASD: move    wheel: zoom    right click: mark a place    M or Esc: back" % (main.city.height(w.x, w.y) + City.SEA)
 var _is := 0.8
 func _near(fast: float, dt: float) -> float: _is = lerpf(_is, 0.8 + clampf(fast / 25.0, 0.0, 1.0) * 0.75, 1.0 - exp(-dt * 1.5)); return _is
 

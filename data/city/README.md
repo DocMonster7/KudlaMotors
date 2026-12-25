@@ -5,9 +5,9 @@ Made by `tools/make_city.py` from open data. **Licence: [Open Database Licence (
 | Source | What for | Licence |
 | --- | --- | --- |
 | [Mangaluru in 3D, Mangalore OSS](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io) | the main road: buildings, lamps, poles, walls, trees, crossings, widths, heights of the road | MIT, Copyright (c) 2026 Mangalore OSS contributors |
-| © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | streets, names, water, buildings | ODbL 1.0 |
+| © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | streets, water, buildings. The names in the game are made up after the real ones: `data/names.json` | ODbL 1.0 |
 | [Google Open Buildings](https://sites.research.google/gr/open-buildings/) | most outlines of buildings | CC BY 4.0 or ODbL 1.0; used under ODbL |
-| Copernicus GLO-30 | heights of the ground | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| [GEM-15 v1.1](https://developers.google.com/earth-engine/datasets/catalog/projects_climate-and-sustainability_assets_gem-15_v1_1), made by Google | heights of the bare ground, 15 m, joined with the measured heights of the main road | CC BY 4.0 |
 | [Tree heights by Meta and the World Resources Institute](https://registry.opendata.aws/dataforgood-fb-forests/) | where trees stand and how high | CC BY 4.0 |
 
 **Changed:** outlines made simpler, sources moved onto each other, gaps filled. **Invented or estimated:** many heights of buildings, colours, styles, which houses have shops, plants under the trees, trees in the south where nobody measured any.

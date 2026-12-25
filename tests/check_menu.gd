@@ -32,6 +32,7 @@ func _run() -> void:
 	await key(KEY_ESCAPE); await press(m, "Map"); ok(m.map.big, "map from the pause menu"); await key(KEY_ESCAPE); ok(not m.map.big and not paused and m.menu.at == "", "Esc closes the map")
 	await key(KEY_B); ok(m.builder.on, "B: build"); await key(KEY_ESCAPE); ok(not m.builder.on and m.menu.at == "", "Esc ends building")
 	var w := Vector2(100, -50); ok(m.map._world(m.map._screen(w)).distance_to(w) < 0.01, "places on the map and back"); ok(m.map._names.size() > 60, "%d street names" % m.map._names.size())
+	var real: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/names.json")).streets; ok(not m.map._names.any(func(n: Array) -> bool: return real.has(n[0])), "no real street name in the game")
 	for q: Array in [["people", 10], ["people", 50], ["people", 34]]: Settings.now[q[0]] = q[1]; Settings.apply(q[0]); await process_frame; ok(m.crowd.all.size() == q[1], "%d people" % q[1])
 	Settings.now.traffic = 10; Settings.apply("traffic"); for i in 30: await process_frame
 	ok(m.traffic.cars.size() <= 12, "%d vehicles, 10 wanted" % m.traffic.cars.size())
