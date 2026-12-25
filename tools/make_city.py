@@ -1,0 +1,381 @@
+# /// script
+# dependencies = ["rasterio", "numpy", "shapely>=2.1", "scipy", "pillow", "mapbox-earcut"]
+# ///
+"""Map data -> the city of the game.   uv run tools/make_city.py <Mangalore-OSS repo> <map work folder>   writes data/city/
+In:  Mangalore OSS layers (measured main road, MIT and ODbL) | OpenStreetMap streets and places (ODbL) | Google Open Buildings outlines and heights (used under ODbL)
+     Copernicus GLO-30 heights of the ground | canopy heights by Meta and WRI (CC BY 4.0)
+Metres: x east, y north of the zero point of Mangaluru in 3D (74.8450592, 12.87586), height 0 is the road there. In Godot: (x, height, -y)."""
+import csv, gzip, json, math, os, sys, warnings
+from collections import Counter, defaultdict
+import numpy as np, rasterio, shapely, mapbox_earcut as earcut
+from scipy import ndimage as ni
+from scipy.spatial import cKDTree
+from shapely import STRtree, wkt
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
+from shapely.ops import unary_union, linemerge
+from PIL import Image
+csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
+LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
+X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
+X1, Y1 = X0 + NX * CH, Y0 + NY * CH; AREA = box(X0, Y0, X1, Y1); rng = np.random.default_rng(7)
+SH = {'osm': (1.5, 3.0), 'google': (-4.0, -0.5), 'gps': (2.33, 1.94), 'project': (0, 0), 'trees': (-4.7, -3.9)} # each source is moved onto the frame of Mangalore OSS (measured in the map work)
+def P(c, s='project'): return ((c[0] - LO) * MX + SH[s][0], (c[1] - LA) * MY + SH[s][1])
+def layer(n): return [f for f in json.load(open(L + n + '.geojson'))['features'] if f['properties'].get('status') != 'removed' and f['geometry']]
+def line(f): return LineString([P(c) for c in f['geometry']['coordinates']])
+def polys(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and p.area > .5]
+def lines(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'LineString' and p.length > .5]
+import time; T0 = time.time(); say = lambda *a: print('%5.1fs' % (time.time() - T0), *a, flush=True)
+def tiles(g, m=48): # a large shape cut into squares, so that only the near part of it is looked at
+    out = []
+    for p in polys(g):
+        x, y, X, Y = p.bounds
+        if X - x <= m and Y - y <= m: out.append(p); continue
+        shapely.prepare(p); B_ = shapely.box(*[v.ravel() for v in np.meshgrid(np.arange(x, X, m), np.arange(y, Y, m))], *[v.ravel() + m for v in np.meshgrid(np.arange(x, X, m), np.arange(y, Y, m))]); B_ = B_[shapely.intersects(p, B_)]; q = shapely.contains(p, B_); out += list(B_[q]); out += [k for c in shapely.intersection(shapely.clip_by_rect(p, -1e6, -1e6, 1e6, 1e6), B_[~q]) for k in polys(c)]
+    return out
+def sides(g): c = shapely.get_parts(shapely.boundary(g)); return [LineString(a) for l in c for k in [np.asarray(l.coords)] for a in zip(k[:-1], k[1:])]
+
+# ================= streets
+WIDE = {'trunk': 14, 'primary': 13, 'secondary': 11, 'tertiary': 8.5, 'unclassified': 6.5, 'residential': 5.6, 'living_street': 5, 'service': 4.6, 'trunk_link': 7, 'primary_link': 7, 'secondary_link': 7, 'tertiary_link': 6.5}
+MAIN = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
+W = {}
+for f in ('n', 's'):
+    for e in json.load(open(f'{WORK}/osm/city-roads-{f}.json'))['elements']:
+        if e['tags'].get('highway') in WIDE and e['tags'].get('covered') != 'yes' and len(e['geometry']) > 1: W[e['id']] = e
+up = []; measured = []
+for f in layer('roads'):
+    p = f['properties']; l = line(f)
+    if p['kind'] == 'apron' or l.length < 2: continue
+    wl, wr = p.get('width_left_m') or p.get('width_m', 6) / 2, p.get('width_right_m') or p.get('width_m', 6) / 2
+    up.append((l, wl, wr, p)); h = p.get('line_heights_m')
+    if h and len(h) == len(l.coords): measured.append((l, h))
+UP = unary_union([l.buffer(a, single_sided=True, join_style='mitre', mitre_limit=2).union(l.buffer(-b, single_sided=True, join_style='mitre', mitre_limit=2)).buffer(.05) for l, a, b, p in up]).buffer(0)
+upT = STRtree([u[0] for u in up])
+def onto_measured(xy, d): # a two-way street of OpenStreetMap that lies on a measured one is moved onto its middle
+    p = Point(xy); best = None
+    for i in upT.query(p.buffer(8)):
+        l, a, b, _ = up[i]; r = p.distance(l)
+        if r < 7: s = l.project(p); q, q2 = l.interpolate(max(0, s - 1)), l.interpolate(min(l.length, s + 1)); v = np.array([q2.x - q.x, q2.y - q.y]); v = v / (np.hypot(*v) + 1e-9); 
+        else: continue
+        if abs(v @ d) > .85 and (best is None or r < best[0]): m = l.interpolate(s); k = (a - b) / 2; sgn = 1; best = (r, (m.x - v[1] * k, m.y + v[0] * k), a + b)
+    return best
+nodes = {}; ways = []
+def node(c): return nodes.setdefault((round(c['lat'], 7), round(c['lon'], 7)), len(nodes))
+for e in W.values():
+    t = e['tags']; g = [P((c['lon'], c['lat']), 'osm') for c in e['geometry']]; ids = [node(c) for c in e['geometry']]
+    if t.get('oneway') == '-1': g.reverse(); ids.reverse()
+    ways.append({'k': t['highway'], 'one': t.get('oneway') in ('yes', '1', '-1') or t.get('junction') == 'roundabout', 'w': WIDE[t['highway']] * (.62 if t.get('oneway') == 'yes' and t['highway'] in MAIN and 'link' not in t['highway'] else 1), 'n': t.get('name', ''), 'ids': ids, 'g': g})
+place = {}; wide_at = {}
+for w in ways:
+    for i, (n, c) in enumerate(zip(w['ids'], w['g'])):
+        a, b = w['g'][max(0, i - 1)], w['g'][min(len(w['g']) - 1, i + 1)]; d = np.array([b[0] - a[0], b[1] - a[1]]); d = d / (np.hypot(*d) + 1e-9); m = None if w['one'] else onto_measured(c, d)
+        if m: place.setdefault(n, []).append(m[1]); wide_at[(id(w), i)] = m[2]
+        elif w['one']: place.setdefault(n, []).append(c)
+        else: place.setdefault(n, place.get(n, []))
+for w in ways: w['g'] = [tuple(np.mean(place[n], 0)) if place.get(n) else c for n, c in zip(w['ids'], w['g'])]; q = [wide_at[(id(w), i)] for i in range(len(w['g'])) if (id(w), i) in wide_at]; w['w2'] = float(np.median(q)) if len(q) > len(w['g']) / 2 else w['w']
+UP25 = UP.buffer(2.5); shapely.prepare(UP25)
+def surface(ws): return unary_union([p for w in ws for l in lines(LineString(w['g']).difference(UP25) if len(w['g']) > 1 else LineString()) for p in [l.buffer(w['w'] / 2, quad_segs=4)]])
+close = lambda g, r: g.buffer(r, quad_segs=5).buffer(-r, quad_segs=5)
+osm_main, osm_all = surface([w for w in ways if w['k'] in MAIN]), surface(ways)
+ROAD = close(unary_union([osm_all, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); ROADMAIN = close(unary_union([osm_main, UP]), 3).intersection(AREA.buffer(60)).simplify(.08); shapely.prepare(ROAD)
+say('streets', len(ways), 'km', round(sum(LineString(w['g']).length for w in ways) / 1000, 1), 'measured km', round(sum(u[0].length for u in up) / 1000, 1), 'surface ha', round(ROAD.area / 1e4, 1))
+
+# ================= the ground: heights on a grid of 4 m
+gx, gy = np.arange(X0, X1 + 1, GR), np.arange(Y0, Y1 + 1, GR); GX, GY = np.meshgrid(gx, gy)
+with rasterio.open(f'{WORK}/terrain/copernicus30.tif') as d: C = d.read(1); tr = d.transform
+C = ni.percentile_filter(C, 30, size=3) # the satellite saw roofs and tree tops: the lower part of each neighbourhood is nearer to the ground
+def sample(a, x, y): lon, lat = x / MX + LO, y / MY + LA; return ni.map_coordinates(a, [(lat - tr.f) / tr.e - .5, (lon - tr.c) / tr.a - .5], order=1, mode='nearest')
+base = ni.gaussian_filter(sample(ni.gaussian_filter(C, .8), GX, GY), 6)
+mp = np.array([(q.x, q.y, np.interp(s, S, h)) for l, h in measured for S in [[l.project(Point(c)) for c in l.coords]] for s in np.arange(0, l.length, 4) for q in [l.interpolate(s)]]); mp = mp[(mp[:, 0] > X0) & (mp[:, 0] < X1) & (mp[:, 1] > Y0) & (mp[:, 1] < Y1)]
+at = lambda F, x, y: ni.map_coordinates(F, [(np.asarray(y) - Y0) / GR, (np.asarray(x) - X0) / GR], order=1, mode='nearest')
+off = np.median(at(base, mp[:, 0], mp[:, 1]) - mp[:, 2]); base -= off; res = mp[:, 2] - at(base, mp[:, 0], mp[:, 1]); T = cKDTree(mp[:, :2]); G = np.c_[GX.ravel(), GY.ravel()]
+dd, ii = T.query(G, k=24); w_ = 1 / (dd ** 2 + 60); R = (w_ * res[ii]).sum(1) / w_.sum(1); H = base + (R * np.exp(-(np.maximum(0, dd[:, 0] - 10) / 130) ** 2)).reshape(GX.shape)
+cl = [LineString(w['g']) for w in ways]; cp = np.array([(q.x, q.y, w['w2'] / 2) for w, l in zip(ways, cl) for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); up_ = np.array([(q.x, q.y, (a + b) / 2) for l, a, b, _ in up for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); cp = np.r_[cp, up_]
+for _ in range(2): # streets lie level from side to side
+    hc = at(H, cp[:, 0], cp[:, 1]); dd, ii = cKDTree(cp[:, :2]).query(G, k=6); w_ = 1 / (dd ** 2 + 4); hr = (w_ * hc[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - cp[ii[:, 0], 2] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); H = (H.ravel() * (1 - k) + hr * k).reshape(H.shape); H = ni.gaussian_filter(H, .7)
+err = at(H, mp[:, 0], mp[:, 1]) - mp[:, 2]; say('ground', H.shape, 'from', round(H.min(), 1), 'to', round(H.max(), 1), 'm; against the measured road: median', round(float(np.median(abs(err))), 2), 'p95', round(float(np.percentile(abs(err), 95)), 2))
+sl = [abs(np.diff(at(H, *np.array([l.interpolate(s).coords[0] for s in np.arange(0, l.length, 8)]).T))) / 8 for l in cl if l.length > 16]; sl = np.concatenate(sl); say('slope along streets: median %.1f%%, p99 %.1f%%, most %.1f%%' % tuple(100 * np.percentile(sl, [50, 99, 100])))
+np.round(H * 100).astype('<i2').tofile(OUT + '/heights.bin')
+
+# ================= buildings
+RP = tiles(ROAD); RT = STRtree(RP); B = []; near_road = lambda p, r: unary_union([RP[i] for i in RT.query(p.buffer(r + 1), predicate='intersects')]).buffer(r)
+for f in layer('buildings'):
+    p = Polygon([P(c) for c in f['geometry']['coordinates'][0]]).buffer(0); q = f['properties']
+    for g in polys(p.difference(near_road(p, .2))):
+        if g.area > 5: B.append([g.simplify(.15), max(2.6, q.get('height_m') or 4), 1])
+UB = [b[0].buffer(.4) for b in B]; UBT = STRtree(UB); raw = []
+for f in json.load(open(f'{WORK}/3d/buildings.geojson'))['features']:
+    q = f['properties']
+    if q['confidence'] > .62: raw.append((Polygon([P(c, 'gps') for c in f['geometry']['coordinates'][0]]).buffer(0), q['height_m'] if q['basis_height'] == 'ml' else 0))
+for r in csv.DictReader(gzip.open(f'{WORK}/google/3ba3_buildings.csv.gz', 'rt'), fieldnames=['latitude', 'longitude', 'area', 'confidence', 'geometry', 'plus']): # the strip in the south that the map work did not cover: no heights there
+    la, lo = float(r['latitude']), float(r['longitude'])
+    if 12.8545 < la < 12.8599 and 74.8315 < lo < 74.8575 and float(r['confidence']) > .65: g = wkt.loads(r['geometry']); raw += [(Polygon([P(c, 'google') for c in p.exterior.coords]).buffer(0), 0) for p in polys_] if (polys_ := (list(g.geoms) if hasattr(g, 'geoms') else [g])) else []
+lost = 0
+for p, h in raw:
+    if p.is_empty or not AREA.contains(p): continue
+    a0 = p.area; r = p.minimum_rotated_rectangle
+    if p.area / max(r.area, 1) > .8: p = r
+    else: p = p.simplify(.7)
+    if len(RT.query(p, predicate='dwithin', distance=.5)): p = p.difference(near_road(p, .5))
+    o = UBT.query(p, predicate='intersects')
+    if len(o): p = p.difference(unary_union([UB[i] for i in o]))
+    g = max(polys(p), key=lambda g: g.area, default=None)
+    if g is None or g.area < 14 or g.area < .45 * a0: lost += 1; continue
+    g = g.simplify(.3); g = Polygon(g.exterior)
+    if not h: h = float(np.clip(rng.gamma(4, 1.0) + 2.8 + min(g.area, 600) / 90, 3, 22))
+    B.append([g, float(h), 0])
+say('buildings', len(B), 'of them measured by Mangalore OSS', sum(b[2] for b in B), 'left out', lost)
+MS, RS = sides(ROADMAIN), sides(ROAD); mainT, anyT = STRtree(MS), STRtree(RS); kinds = Counter(); rows = defaultdict(list)
+KIT = {'bungalow-orange': (9.5, 3.99, 6.02), 'bungalow-yellow': (8.79, 2.97, 5.72), 'house-teal': (7.32, 5.03, 9.78), 'tower-lilac': (6.89, 3.73, 10.91), 'house-blue': (7.76, 5.46, 8.15), 'flats-yellow': (7.67, 4.9, 11.08), 'flats-red': (11.31, 5.17, 11.31), 'flats-blue': (7.2, 4.6, 10.41), 'flats-orange': (8.89, 5.68, 12.85), 'hotel-white': (13.57, 14.6, 18.04), 'bakery': (6.69, 4.69, 4.78), 'hospital': (16.83, 13.68, 14.31), 'hotel-sand': (10.44, 10.43, 15.71), 'bank': (16.11, 16.77, 16.11), 'hotel-yellow': (7.97, 7.95, 11.98), 'restaurant': (8.02, 6.02, 6.42), 'supermarket': (30.56, 9.15, 11.33), 'gym': (15.29, 8.62, 10.92), 'police-station': (10.87, 5.5, 9.14), 'tower-red': (7.89, 4.27, 12.48), 'hotel-red': (7.26, 7.25, 10.93), 'tower-green': (7.51, 4.06, 11.88), 'tower-purple': (8.83, 4.78, 13.97), 'house-dark': (6.16, 4.23, 8.23), 'house-pale': (7.54, 5.17, 10.07), 'house-green': (7.37, 5.06, 9.85), 'house-yellow': (8.99, 6.17, 12.01),
+    'k-small-a': (8, 8, 7.6), 'k-small-b': (8, 8, 13), 'k-small-c': (8, 8, 14), 'k-small-d': (8, 8, 8), 'k-garage': (8, 8, 4.4)} # k-: Starter Kit City Builder, one tile is 8 m
+used = Counter(); kit = []; fronts = []
+def front(g): # the wall that looks at the nearest street: its number, how far, and whether it is a main street
+    c = list(g.exterior.coords)[:-1]; best = (1e9, 0, 0)
+    for T_, PP, m in ((mainT, MS, 1), (anyT, RS, 0)):
+        i = T_.query(g, predicate='dwithin', distance=14)
+        if len(i):
+            e = shapely.multilinestrings([PP[q] for q in i]); s = [LineString([c[k], c[(k + 1) % len(c)]]) for k in range(len(c))]; d = shapely.distance(shapely.line_interpolate_point(s, .5, normalized=True), e)
+            for k in range(len(c)):
+                q = d[k] - .02 * min(s[k].length, 20) + (0 if s[k].length > 2.5 else 6)
+                if q < best[0] - .01: best = (q, k, m)
+        if best[0] < 12: break
+    return best
+PALE = len(['cream', 'peach', 'mint', 'sky', 'lemon', 'rose', 'lilac', 'white', 'sand', 'aqua', 'coral', 'teal'])
+small = lambda g: g.minimum_rotated_rectangle
+for g, h, m in B:
+    g = shapely.geometry.polygon.orient(g, 1); d, k, main = front(g); c = list(g.exterior.coords)[:-1]; rect = len(c) == 4 and g.area / max(small(g).area, 1) > .93; near = d < 12
+    a, b = np.array(c[k]), np.array(c[(k + 1) % len(c)]); wide = float(np.hypot(*(b - a))); deep = g.area / max(wide, .1); hit = None
+    if rect and not m and near and main and d < 9: # a ready-made house where one fits
+        fit = [(used[n] * .25 + abs(math.log(wide / w)) + abs(math.log(deep / q)) + .6 * abs(math.log(h / z)), n) for n, (w, q, z) in KIT.items() if abs(math.log(wide / w)) < .34 and abs(math.log(deep / q)) < .42 and abs(math.log(h / z)) < .5]
+        if fit and min(fit)[0] < 3.2: hit = min(fit)[1]
+    if hit:
+        used[hit] += 1; w, q, z = KIT[hit]; mid = g.centroid; out = np.array([b[1] - a[1], a[0] - b[0]]) / wide; kit.append([hit, round(mid.x, 2), round(mid.y, 2), round(math.degrees(math.atan2(out[0], -out[1])), 1), round(wide / w, 3), round(deep / q, 3), round(float(np.clip(h / z, .8, 1.35)), 3)]); continue
+    A = g.area
+    if rect and A < 230 and h < 8.2: s = 'tile' if rng.random() < .72 else 'home'
+    elif A > 420 and h < 8.5: s = 'shed'
+    elif h > 13 and main and near: s = 'office' if rng.random() < .55 else 'flats'
+    elif h > 10.5: s = 'flats'
+    else: s = 'home'
+    shop = int(near and d < 8 and (main or rng.random() < .16) and s != 'tile' and h > 3); kinds[s + ('+shop' if shop else '')] += 1
+    mid = g.representative_point(); ch = (int((mid.x - X0) // CH), int((mid.y - Y0) // CH))
+    if 0 <= ch[0] < NX and 0 <= ch[1] < NY: rows[ch].append([['tile', 'home', 'flats', 'office', 'shed'].index(s), int(rng.integers(PALE)), round(h * 10), k if near else -1, shop, *[int(round(v * 10)) for q in c for v in (q[0] - X0 - ch[0] * CH, q[1] - Y0 - ch[1] * CH)]])
+say('kinds', dict(kinds), '| ready-made houses', len(kit), dict(used.most_common(6)))
+ALLB = STRtree([b[0] for b in B]); BP = [b[0] for b in B]
+
+# ================= footpaths, zebra crossings, lines on the road
+mt = tiles(ROADMAIN); hold = unary_union([BP[i].buffer(.25) for i in set(ALLB.query(mt, predicate='dwithin', distance=4)[1])])
+FP = ROADMAIN.buffer(2.1, join_style='mitre', mitre_limit=1.5).difference(ROAD).difference(hold).buffer(-.35).buffer(.35, join_style='mitre').intersection(AREA); foot = defaultdict(lambda: [[], []]); nt = 0
+for p in polys(FP):
+    if p.area < 4: continue
+    x, y, X, Y = p.bounds; shapely.prepare(p); E_ = sides(p); ET = STRtree(E_)
+    for i in range(int((x - X0) // 8), int((X - X0) // 8) + 1):
+        for j in range(int((y - Y0) // 8), int((Y - Y0) // 8) + 1):
+            cell = box(X0 + i * 8, Y0 + j * 8, X0 + i * 8 + 8, Y0 + j * 8 + 8)
+            if not p.intersects(cell): continue
+            for q in polys(cell if p.contains(cell) else p.intersection(cell)):
+                q = shapely.geometry.polygon.orient(q.simplify(.03).segmentize(4.01), 1); rings = [list(q.exterior.coords)[:-1]] + [list(r.coords)[:-1] for r in q.interiors]; v = np.array([c for r in rings for c in r]); t = earcut.triangulate_float64(v, np.cumsum([len(r) for r in rings]).astype('uint32')); ch = foot[(min(i // 16, NX - 1), min(j // 16, NY - 1))]; o = len(ch[0]) // 2 // 1; ox, oy = X0 + min(i // 16, NX - 1) * CH, Y0 + min(j // 16, NY - 1) * CH
+                wall = [] # which sides are kerbs: those on the edge of the path, not those where it was cut into tiles
+                n0 = 0
+                for r in rings:
+                    for a in range(len(r)): b = (a + 1) % len(r); m = Point((r[a][0] + r[b][0]) / 2, (r[a][1] + r[b][1]) / 2); (wall.append((n0 + a, n0 + b)) if len(ET.query(m, predicate='dwithin', distance=.06)) else None)
+                    n0 += len(r)
+                ch[0] += [int(round(k_ * 100)) for c in v for k_ in (c[0] - ox, c[1] - oy)]; ch[1].append([o, [int(k_) for k_ in t], [k_ for s in wall for k_ in s]]); nt += len(t) // 3
+walk = [l for l in lines(linemerge([l for l in lines(ROADMAIN.buffer(1.05).boundary.intersection(FP.buffer(-.55)))])) if l.length > 12]; say('footpath ha', round(FP.area / 1e4, 2), 'triangles', nt, 'walking lines', len(walk), 'km', round(sum(l.length for l in walk) / 1000, 1))
+zebra = [[round(v, 2) for c in (l.coords[0], l.coords[-1]) for v in c] + [f['properties'].get('width_m') or 3] for f in layer('crossings-and-dividers') if f['properties']['kind'] in ('zebra-crossing', 'raised-crossing') for l in [line(f)] if 4 < l.length < 30]
+
+# ================= the net the traffic drives on
+deg = Counter(); 
+for w in ways:
+    for i, n in enumerate(w['ids']): deg[n] += 1 if i in (0, len(w['ids']) - 1) else 2
+edges = []; at_node = {}
+for w in ways:
+    a = 0
+    for i in range(1, len(w['ids'])):
+        if deg[w['ids'][i]] > 2 or i == len(w['ids']) - 1:
+            g = w['g'][a:i + 1]; ids = (w['ids'][a], w['ids'][i])
+            if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': w['w2'], 'one': w['one'], 'k': w['k'], 'n': w['n']}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
+            a = i
+edges = [e for e in edges if e['k'] != 'service']
+while True: # what one cannot get out of again is left out
+    out, inn = Counter(), Counter(); nb = defaultdict(set)
+    for e in edges: out[e['a']] += 1; inn[e['b']] += 1; nb[e['a']].add(id(e)); nb[e['b']].add(id(e)); (None if e['one'] else (out.update([e['b']]), inn.update([e['a']])))
+    keep = [e for e in edges if len(nb[e['a']]) > 1 and len(nb[e['b']]) > 1 and inn[e['a']] and out[e['b']] and e['a'] != e['b']]
+    if len(keep) == len(edges): break
+    edges = keep
+def reach(back): 
+    N = defaultdict(list)
+    for e in edges:
+        for a, b in ([(e['a'], e['b'])] + ([] if e['one'] else [(e['b'], e['a'])])): N[b if back else a].append(a if back else b)
+    best = set(); seen_all = set()
+    for s in sorted(N, key=lambda k: -len(N[k]))[:1]:
+        q = [s]; seen = {s}
+        while q: x = q.pop(); new = [y for y in N[x] if y not in seen]; seen.update(new); q += new
+        best = seen
+    return best
+ok = reach(False) & reach(True); edges = [e for e in edges if e['a'] in ok and e['b'] in ok]; ids = {n: i for i, n in enumerate(sorted({e['a'] for e in edges} | {e['b'] for e in edges}))}
+RANK = {'trunk': 0, 'primary': 0, 'secondary': 1, 'tertiary': 2}
+# junctions: corners less than 24 m apart are one
+up_c = {n: n for n in ids}
+def root(n):
+    while up_c[n] != n: n = up_c[n]
+    return n
+mem = {n: [n] for n in ids}
+for e in sorted(edges, key=lambda e: LineString(e['g']).length):
+    a, b = root(e['a']), root(e['b'])
+    if a == b or LineString(e['g']).length > 24: continue
+    q = np.array([at_node[n] for n in mem[a] + mem[b]])
+    if np.hypot(*(q.max(0) - q.min(0))) < 46: up_c[b] = a; mem[a] += mem.pop(b)
+span = [e for e in edges if root(e['a']) != root(e['b']) or LineString(e['g']).length > 60]; J = {n: i for i, n in enumerate(sorted({root(e['a']) for e in span} | {root(e['b']) for e in span}))}; arms = defaultdict(list)
+for i, e in enumerate(span): arms[root(e['a'])].append(i); arms[root(e['b'])].append(i)
+def beside_line(g, off): # a line moved to the right by off
+    c = np.array([p for i, p in enumerate(g) if i == 0 or math.dist(p, g[i - 1]) > .3]); d = np.diff(c, axis=0); d /= np.hypot(*d.T)[:, None]; n = np.c_[d[:, 1], -d[:, 0]]; m = np.vstack([n[:1], n[:-1] + n[1:], n[-1:]]); m /= np.maximum(np.hypot(*m.T), .3)[:, None]; k = np.r_[1, np.clip((m[1:-1] * n[1:]).sum(1), .5, 1), 1]; return LineString(c + m * (off / k)[:, None])
+lane, dropped = [], 0
+from rasterio.features import rasterize; from rasterio.transform import from_origin
+def edge_of(g, k=4): # metres to the edge, minus is inside; worked out at 0.5 m, 1 value each metre, row 0 in the north
+    m = rasterize([(p, 1) for p in polys(g)], ((Y1 - Y0) * k // 2, (X1 - X0) * k // 2), transform=from_origin(X0, Y1, 2 / k, 2 / k), dtype='uint8'); d = ni.distance_transform_edt(1 - m).astype('float32') - ni.distance_transform_edt(m).astype('float32'); return d.reshape(d.shape[0] // (k // 2), k // 2, d.shape[1] // (k // 2), k // 2).mean((1, 3)) * 2 / k
+ED = edge_of(ROAD); ed = lambda x, y: ni.map_coordinates(ED, [Y1 - np.asarray(y) - .5, np.asarray(x) - X0 - .5], order=1, mode='nearest')
+def on_street(l, room=1.55): # a lane is pushed back until there is street on both sides of it
+    if l.length < 4: return l
+    c = np.array([l.interpolate(s).coords[0] for s in np.linspace(0, l.length, max(3, int(l.length / 3)))])
+    for _ in range(6):
+        d = ed(*c.T); q = np.c_[ed(c[:, 0] + 1, c[:, 1]) - ed(c[:, 0] - 1, c[:, 1]), ed(c[:, 0], c[:, 1] + 1) - ed(c[:, 0], c[:, 1] - 1)]; c -= q / np.maximum(np.hypot(*q.T), .3)[:, None] * np.clip(d + room, 0, .6)[:, None]; c[1:-1] = c[1:-1] * .7 + (c[:-2] + c[2:]) * .15
+    return LineString(c).simplify(.05)
+for i, e in enumerate(span):
+    g0 = LineString(e['g']); cut = []
+    for n in (e['a'], e['b']): o = [span[j]['w'] / 2 for j in arms[root(n)] if j != i]; cut.append(min((max(o) + 1.2) if len(o) > 1 else 1.0, g0.length * .36))
+    for back in ([0] if e['one'] else [0, 1]):
+        g = list(LineString(e['g']).simplify(.06).coords); (g.reverse() if back else None); c0, c1 = (cut[1], cut[0]) if back else (cut[0], cut[1]); o = [-e['w'] / 4, e['w'] / 4] if e['one'] and e['w'] >= 7 else [0] if e['one'] else [-min(max(e['w'] / 4, 1.35), 3.4)]
+        if len(o) == 2: # too narrow in places for two lanes side by side: one
+            two = [on_street(beside_line(g, off)) for off in o]
+            if min(two[0].interpolate(t, True).distance(two[1]) for t in np.linspace(.1, .9, 25)) < 2.85: o = [0]
+        for q, off in enumerate(o):
+            lane.append({'g': on_street(beside_line(g, off)), 'c': (c0, c1), 'e': i, 'back': back, 'q': q, 'n': len(o), 'a': J[root(e['b' if back else 'a'])], 'b': J[root(e['a' if back else 'b'])], 'r': RANK.get(e['k'].replace('_link', ''), 3), 'w': e['w'], 'one': int(e['one']), 'name': e['n']})
+arm = defaultdict(list) # where two lanes of different streets come together, both end before they touch
+for i, l in enumerate(lane): arm[l['a']].append(i); arm[l['b']].append(i)
+for i, l in enumerate(lane):
+    g = l['g']; ends = []
+    for j, c, back in ((l['a'], l['c'][0], 0), (l['b'], l['c'][1], 1)):
+        o = shapely.union_all([lane[k]['g'] for k in arm[j] if lane[k]['e'] != l['e']]); c = min(c, g.length * .4)
+        while c < min(g.length * .42, 26) and not o.is_empty and g.interpolate(g.length - c if back else c).distance(o) < 2.9: c += 1
+        ends.append(c)
+    l['cut'] = shapely.ops.substring(g, ends[0], g.length - ends[1])
+for l in lane: l['g'] = l['cut']
+far = [] # two streets drawn so close together that their lanes lie on each other: the smaller one has no traffic
+LT = STRtree([l['g'] for l in lane])
+for i, l in enumerate(lane):
+    for j in LT.query(l['g'].buffer(2), predicate='intersects'):
+        if lane[j]['e'] == l['e'] or j <= i: continue
+        n = [l['g'].interpolate(s).distance(lane[j]['g']) < 2.3 for s in np.arange(0, l['g'].length, 2)]
+        if sum(n) > 3: far.append((sum(n) * 2, i, int(j)))
+say('lanes on top of each other', len(far), [(m, i, j, lane[i]['name'], lane[j]['name'], [round(v) for v in lane[i]['g'].interpolate(.5, True).coords[0]]) for m, i, j in sorted(far, reverse=True)[:12]])
+def way(l, end): c = np.array(l['g'].coords); d = c[-1] - c[-2] if end else c[1] - c[0]; return math.atan2(d[1], d[0])
+leave = defaultdict(list)
+for j, l in enumerate(lane): leave[l['a']].append(j)
+for i, l in enumerate(lane):
+    opt = []; byedge = defaultdict(list)
+    for j in leave[l['b']]: byedge[(lane[j]['e'], lane[j]['back'])].append(j)
+    for (e, bk), js in byedge.items():
+        t = (way(lane[js[0]], 0) - way(l, 1) + math.pi) % (2 * math.pi) - math.pi; u = e == l['e'] or abs(t) > 2.7; k = 0 if abs(t) < .6 else 1 if t > 0 else 2
+        if l['n'] == 2 and not u and ((k == 1 and l['q'] == 1) or (k == 2 and l['q'] == 0)): u = None # the left lane does not turn right, nor the right lane left
+        opt.append((3 if u else 2 if u is None else 0, js[l['q']] if len(js) == 2 and l['n'] == 2 else js[-1 if k == 2 else 0], k))
+    b = min((o[0] for o in opt), default=0); l['to'] = [[j, k] for q, j, k in opt if q == b]
+shut = {max((lane[k]['r'], -lane[k]['g'].length, k) for k in (i, j))[2] for m, i, j in far}
+for l in lane: l['to'] = [t for t in l['to'] if t[0] not in shut] or l['to']
+bad = [i for i, l in enumerate(lane) if not l['to']]; NAMES = sorted({l['name'] for l in lane})
+net = {'names': NAMES, 'lanes': [[l['a'], l['b'], l['r'], round(l['w'], 1), l['one'], NAMES.index(l['name']), l['e'], l['to'], [round(v, 2) for c in l['g'].coords for v in c], int(i in shut)] for i, l in enumerate(lane)]}
+say('traffic: lanes', len(lane), 'km', round(sum(l['g'].length for l in lane) / 1000, 1), 'junctions', len(J), 'turns', sum(len(l['to']) for l in lane), 'dead ends', len(bad), 'shortest lane', round(min(l['g'].length for l in lane), 1))
+dash = []; nodeT = cKDTree(np.array([at_node[n] for n in ids]))
+for e in edges:
+    l = LineString(e['g'])
+    if e['one'] or e['w'] < 8 : continue
+    for s in np.arange(2, l.length - 4, 7):
+        p, q = l.interpolate(s), l.interpolate(s + 2.6)
+        if nodeT.query((p.x, p.y))[0] > e['w'] * .9 and nodeT.query((q.x, q.y))[0] > e['w'] * .9: dash.append([round(v, 2) for v in (p.x, p.y, q.x, q.y)])
+
+# ================= trees, lamps, poles, walls
+lanes = unary_union([LineString(e['g']).parallel_offset(o).buffer(1.3) for e in edges for o in (([0] if e['one'] else [e['w'] / 4, -e['w'] / 4])) if e['k'] in MAIN]) ; shapely.prepare(lanes)
+free = lambda x, y, r: not len(ALLB.query(Point(x, y).buffer(r), predicate='intersects'))
+trees = []; KT = {'palm': 0, 'broad': 1, 'fine': 2, 'rain': 3, 'banyan': 3, 'mast': 2, 'mango': 1, 'flower': 4, 'banana': 5}
+for f in layer('trees'):
+    x, y = P(f['geometry']['coordinates']); s = f['properties'].get('drawn_size') or 1
+    if AREA.contains(Point(x, y)) and not ROAD.contains(Point(x, y)): trees.append([KT.get(f['properties']['kind'], 1), x, y, float(np.clip(s, .5, 1.8))])
+n_up = len(trees); 
+with rasterio.open(f'{WORK}/trees/canopy.tif') as d:
+    can = d.read(1); cx, cy = np.meshgrid(np.arange(can.shape[1]), np.arange(can.shape[0])); peak = (can == ni.maximum_filter(can, 7)) & (can >= 4); r_, c_ = np.nonzero(peak); mx, my = d.transform.c + (c_ + .5) * d.transform.a, d.transform.f + (r_ + .5) * d.transform.e
+lon = np.degrees(mx / 6378137); lat = np.degrees(2 * np.arctan(np.exp(my / 6378137)) - np.pi / 2); T = cKDTree(np.array([t[1:3] for t in trees])); last = []; cell = set()
+for lo, la, h in sorted(zip(lon, lat, can[r_, c_]), key=lambda k: -k[2]):
+    x, y = P((lo, la), 'trees'); x += rng.normal() * .4; y += rng.normal() * .4; key = (int(x // 5), int(y // 5))
+    if key in cell or not AREA.contains(Point(x, y)) or T.query((x, y))[0] < 12 or ROAD.contains(Point(x, y)): continue
+    if not free(x, y, 1.2): continue
+    cell.add(key); u = rng.random(); trees.append([0 if u < .42 else 1 if u < .72 else 2 if u < .84 else 3 if h > 14 else 1, x, y, float(np.clip(h / 11, .55, 1.6))])
+for i in range(2600): # gardens in the southern strip, where nobody measured trees
+    x, y = rng.uniform(X0, X1), rng.uniform(Y0, -1755)
+    if free(x, y, 1.5) and not ROAD.contains(Point(x, y)) and T.query((x, y))[0] > 6 and len(RT.query(Point(x, y), predicate='dwithin', distance=60)): trees.append([0 if rng.random() < .5 else 1, x, y, float(rng.uniform(.6, 1.2))])
+say('trees', len(trees), 'of them from Mangalore OSS', n_up)
+lamps = []
+for f in layer('street-lights'):
+    p = f['properties']; x, y = P(f['geometry']['coordinates'])
+    if p['kind'] in ('street-light', 'ball-lamp') and AREA.contains(Point(x, y)) and not lanes.contains(Point(x, y)): lamps.append([x, y, p.get('arm_deg') or 0, 2 if p['kind'] == 'ball-lamp' else 1 if p.get('heads', 1) > 1 else 0])
+T = cKDTree(np.array([l[:2] for l in lamps]))
+def beside(kinds_, step, out, both):
+    for w in ways:
+        if w['k'] not in kinds_: continue
+        l = LineString(w['g']); s = step / 2; side = 1
+        while s < l.length: 
+            p, q = l.interpolate(s), l.interpolate(s + .5); d = np.array([q.x - p.x, q.y - p.y]); d /= np.hypot(*d) + 1e-9; nrm = np.array([-d[1], d[0]]) * side; r = w['w2'] / 2 + out; yield p.x + nrm[0] * r, p.y + nrm[1] * r, math.degrees(math.atan2(-nrm[0], -nrm[1])), id(w), side; s += step; side = -side if both else side
+for x, y, a, _, _ in beside(MAIN, 27, .55, True):
+    q = Point(x, y)
+    if AREA.contains(q) and not ROAD.contains(q) and T.query((x, y))[0] > 24 and free(x, y, .3): lamps.append([x, y, a % 360, 0])
+poles = []; wires = []; prev = None
+for f in layer('poles'):
+    if f['properties']['kind'] in ('line-pole', 'transformer'): x, y = P(f['geometry']['coordinates']); poles.append([x, y, int(f['properties']['kind'] == 'transformer')])
+n_pole = len(poles); T = cKDTree(np.array([p[:2] for p in poles])); D, I = T.query(T.data, k=3)
+for i in range(n_pole):
+    for d, j in zip(D[i][1:], I[i][1:]):
+        if i < j and 8 < d < 42: wires.append([i, int(j)])
+for x, y, a, w, side in beside({'residential', 'unclassified', 'living_street', 'tertiary'}, 32, .35, False):
+    q = Point(x, y); good = AREA.contains(q) and not ROAD.contains(q) and T.query((x, y))[0] > 25 and free(x, y, .15)
+    if good: poles.append([x, y, 0]); (wires.append([len(poles) - 2, len(poles) - 1]) if prev == w else None)
+    prev = w if good else None
+walls = [[round((p := f['properties']).get('height_m') or 1.5, 2), max(.18, p.get('thickness_m') or .25), ['wall', 'rail', 'gate', 'fence'].index(p['kind']), [round(v, 2) for c in l.coords for v in c]] for f in layer('walls') for l in [line(f)] if AREA.contains(l) and l.length > 1]
+divider = []
+for f in layer('crossings-and-dividers'):
+    p = f['properties']
+    if p['kind'].startswith('divider'):
+        for l in lines(line(f).difference(lanes)): (divider.append([p.get('width_m') or .5, p.get('height_m') or .4, int(p['kind'] == 'divider-planted'), [round(v, 2) for c in l.simplify(.05).coords for v in c]]) if l.length > 3 and AREA.contains(l) else None)
+stops = []; taken = [] # bus shelters: beside the street, their open side to it
+for x, y in [P((e['lon'], e['lat']), 'osm') for e in json.load(open(f'{WORK}/osm/things.json'))['elements'] if e['type'] == 'node' and e.get('tags', {}).get('highway') == 'bus_stop'] + [P(f['geometry']['coordinates']) for f in layer('stops-and-stands') if f['properties']['kind'] == 'bus-shelter']:
+    q = Point(x, y); i = mainT.nearest(q); l = MS[i]; m = l.interpolate(l.project(q)); d = np.diff(np.array(l.coords), axis=0)[0]; d /= np.hypot(*d); n = np.array([-d[1], d[0]])
+    if ROAD.contains(Point(m.x + n[0], m.y + n[1])): n = -n
+    if q.distance(m) > 25 or any(math.dist((m.x, m.y), t) < 40 for t in taken): continue
+    for s in range(0, 30, 3): # where there is room
+        for z in (s, -s):
+            c = np.array([m.x, m.y]) + d * z + n * 3.4; b_ = Polygon([c + d * a * 3.1 + n * b * 1.3 for a, b in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+            if not ROAD.intersects(b_) and not len(ALLB.query(b_, predicate='intersects')) and AREA.contains(b_): break
+        else: continue
+        stops.append([round(c[0], 2), round(c[1], 2), round(math.degrees(math.atan2(-n[0], n[1])), 1)]); taken.append((m.x, m.y)); break
+near_stop = lambda x, y, r: any(math.dist((x, y), t[:2]) < r for t in stops); trees = [t for t in trees if not near_stop(t[1], t[2], 4)]; lamps = [t for t in lamps if not near_stop(t[0], t[1], 3.6)]
+say('lamps', len(lamps), 'poles', len(poles), 'wires', len(wires), 'walls', len(walls), 'dividers', len(divider), 'crossings', len(zebra), 'bus stops', len(stops))
+
+# ================= the painted ground: how far from the street edge, how far from a house, water (1 pixel = 1 m, row 0 in the north)
+def sdf(d, r): return np.clip(128 + d * 127 / r, 0, 255).astype('uint8')
+earth, water = [], []
+for e in json.load(open(f'{WORK}/osm/things-city.json'))['elements']:
+    t = e.get('tags', {}); g = e.get('geometry')
+    if e['type'] != 'way' or not g or len(g) < 4: continue
+    q = Polygon([P((c['lon'], c['lat']), 'osm') for c in g]).buffer(0)
+    if t.get('natural') == 'water': water.append(q)
+    elif t.get('leisure') in ('pitch', 'playground', 'stadium', 'track') or t.get('amenity') in ('parking', 'bus_station', 'marketplace'): earth.append(q)
+earth += [Polygon([P(c) for c in f['geometry']['coordinates'][0]]).buffer(0) for f in layer('open-ground')]
+img = np.stack([sdf(ED, 5), sdf(edge_of(unary_union([p.buffer(0) for p in BP] + earth + [FP]), 2), 5), sdf(edge_of(unary_union(water) if water else Point(1e6, 1e6).buffer(1), 2), 5)], -1); Image.fromarray(img).save(OUT + '/ground.bin', 'WEBP', lossless=True, quality=20, method=2)
+
+r1 = lambda v: round(float(v), 1); r2 = lambda v: round(float(v), 2); D = lambda n, o: json.dump(o, open(f'{OUT}/{n}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+D('buildings', {f'{i},{j}': v for (i, j), v in sorted(rows.items())}); D('footpaths', {f'{i},{j}': v for (i, j), v in sorted(foot.items())}); D('net', net)
+plants = [] # invented: bushes, ferns and grass round the trees, not on streets, footpaths or in houses. [kind, x, y, size]
+for k, x, y, _ in trees:
+    for _ in range(3):
+        w, d = rng.random() * 6.283, rng.uniform(.7, 3.2); q = Point(x + math.cos(w) * d, y + math.sin(w) * d)
+        if ed([q.x], [q.y])[0] > 2.6 and not len(ALLB.query(q, predicate='dwithin', distance=.7)): plants.append([int(rng.choice(6, p=[.16, .08, .16, .24, .3, .06])), r1(q.x), r1(q.y), r2(rng.uniform(.7, 1.25))])
+say('plants', len(plants))
+D('things', {'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops})
+D('city', {'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: Copernicus GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA); tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
+for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')

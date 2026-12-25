@@ -1,13 +1,17 @@
 class_name Person
 extends Node3D
 ## A person: walks along a line, is knocked over by a vehicle, tumbles as eleven loose parts held by joints, gets up and walks on. Nobody gets hurt.
-## Now made of simple shapes. A model with bones can take their place later: it only has to follow the same eleven transforms.
+## Body, clothes and movements come from models/people/people.json (made by tools/make_people.py). One skin over eleven parts, whether they walk or tumble.
 enum { WALK, FALL, RISE }
 const P := ["pelvis", "torso", "head", "arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
 const KG := [11.0, 24.0, 5.0, 2.2, 1.6, 2.2, 1.6, 7.0, 4.0, 7.0, 4.0]
-const SIZE := [Vector2(0.13, 0.28), Vector2(0.15, 0.5), Vector2(0.13, 0.3), Vector2(0.055, 0.3), Vector2(0.05, 0.3), Vector2(0.055, 0.3), Vector2(0.05, 0.3), Vector2(0.08, 0.44), Vector2(0.065, 0.46), Vector2(0.08, 0.44), Vector2(0.065, 0.46)] ## radius, length
+static var DATA: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/people/people.json"))
+static var SIZE: Array = DATA.size.map(func(s: Array) -> Vector2: return Vector2(s[0], s[1])) ## radius, length
+static var REST: Array[Transform3D] = _transforms(DATA.rest)
+static var MOVES := { "walk": _move("walk"), "stand": _move("stand"), "run": _move("run"), "drive": _move("drive") }
 ## who holds on to whom: part, its holder, limits. swing for ball joints, [least, most] for hinges (Godot counts a hinge the other way round than a turn about the same axis)
 const JOINTS := [[1, 0, 0.35], [2, 1, 0.55], [3, 1, 1.4], [5, 1, 1.4], [7, 0, 0.9], [9, 0, 0.9], [4, 3, [-2.3, 0.0]], [6, 5, [-2.3, 0.0]], [8, 7, [0.0, 2.3]], [10, 9, [0.0, 2.3]]]
+static var player: Person ## the one somebody plays; the others do not walk through them
 static var falling := 0 ## how many tumble at the moment: each costs eleven bodies
 
 var state := WALK
@@ -15,84 +19,132 @@ var line: Array[Vector3] = [Vector3.ZERO, Vector3(0, 0, -5)]
 var pace := 1.25
 var falls := 0
 var _goal := 1
-var _phase := 0.0
-var _parts: Array[MeshInstance3D] = []
+var _phase := 0.0 ## rounds of the movement, one is two steps
+var _now: Array[Transform3D] = []
+var _skeleton: Skeleton3D
 var _bodies: Array[RigidBody3D] = []
 var _joints: Array[Joint3D] = []
 var _from: Array[Transform3D] = []
 var _clock := 0.0
 var _still := 0.0
 var _base := Transform3D.IDENTITY
+var ask := Callable() ## who says where to go next; without it they walk round their line
+var on_road := false ## crosses a street: the traffic waits
+var waits := false ## told to stand still
+var _near: Array[Vehicle] = [] ## vehicles close enough to matter, looked up a few times a second
+var _in_way := false
+var _tick := randi() % 30 ## not all of them work in the same step
+var _held := 0.0 ## how long something has been in the way
+var back := Callable() ## who says what to do if it does not go away
+var _floor := NAN
 
-static func make(points: Array[Vector3], clothes: Dictionary) -> Person:
-	var p := Person.new()
+static func _transforms(a: Array) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for i in a.size() / 7: out.append(Transform3D(Basis(Quaternion(a[i * 7 + 3], a[i * 7 + 4], a[i * 7 + 5], a[i * 7 + 6]).normalized()), Vector3(a[i * 7], a[i * 7 + 1], a[i * 7 + 2])))
+	return out
+
+static func _move(id: String) -> Dictionary:
+	var m: Dictionary = DATA.moves[id]
+	return { "way": m.way, "seconds": m.seconds, "frames": m.frames.map(func(f: Array) -> Array[Transform3D]: return _transforms(f)) }
+
+const SKIN := ["f0c9a4", "d9a07a", "b57a55", "9a6544", "7d4f33", "5c3a26"]
+const HAIR := ["15100d", "2b1b12", "5a3420", "8a5a2b", "8b8680", "b5472f"]
+const CLOTH := ["e4572e", "2a9d8f", "f4f1e8", "e9c46a", "6d597a", "3f7fbf", "d1495b", "8ab17d", "2b2d42", "f2a65a"]
+const LEGS := ["3d5a80", "2b2d42", "8d7b68", "264653", "4a4e69", "1f1f24", "a9b4c2"]
+
+## The same number gives the same person every time.
+static func make(points: Array[Vector3], number: int, p: Person = null) -> Person:
+	if not p: p = Person.new()
 	p.line = points
-	p.pace = clothes.get("pace", 1.25)
-	var skin: String = clothes.get("skin", "9a6544")
-	var top: String = clothes.top
-	var legs: String = clothes.legs
-	var colours := [legs, top, skin, top, skin, top, skin, legs, legs if clothes.get("long", true) else skin, legs, legs if clothes.get("long", true) else skin]
-	for i in P.size():
-		var m := Style.add(p, _shape(i), colours[i])
-		m.top_level = true
-		p._parts.append(m)
-	var hair := SphereMesh.new()
-	hair.radius = 0.142; hair.height = 0.2; hair.radial_segments = 10; hair.rings = 4
-	Style.add(p._parts[2], hair, clothes.get("hair", "1d1713"), Vector3(0, 0.09, 0.02))
-	for s in [-1, 1]:
-		var eye := SphereMesh.new()
-		eye.radius = 0.026; eye.height = 0.052; eye.radial_segments = 6; eye.rings = 3
-		Style.add(p._parts[2], eye, "ffffff", Vector3(0.05 * s, 0.03, -0.118))
-		Style.add(p._parts[2], Style.block(Vector3(0.018, 0.022, 0.012)), "111111", Vector3(0.05 * s, 0.03, -0.144))
-		Style.add(p._parts[8 if s < 0 else 10], Style.block(Vector3(0.1, 0.07, 0.24)), "3a2a20", Vector3(0, -0.21, -0.05))
-	if clothes.has("skirt"): # the lower half of a saree or a churidar, hung on the pelvis
-		var c := CylinderMesh.new()
-		c.top_radius = 0.16; c.bottom_radius = 0.25; c.height = clothes.skirt; c.radial_segments = 10; c.rings = 1
-		Style.add(p._parts[0], c, clothes.get("skirt_colour", top), Vector3(0, 0.06 - clothes.skirt / 2.0, 0))
+	var r := RandomNumberGenerator.new()
+	r.seed = number * 7919 + 13
+	var pick := func(a: Array) -> Variant: return a[r.randi() % a.size()]
+	p.pace = r.randf_range(0.9, 1.45)
+	var skin: String = pick.call(SKIN)
+	var hair: String = pick.call(HAIR)
+	var top: String = pick.call(["T Shirt", "T Shirt", "Dress Shirt", "Long Sleeve", "Sweater", "Tank Top"])
+	var legs: String = pick.call(["Long", "Long", "Long", "Shorts", "Short Skirt", "Long Skirt"])
+	var skirt := legs.contains("Skirt")
+	var wear := { "Shirt_" + top: pick.call(CLOTH), "Pants_" + legs: pick.call(LEGS), "Shoes_" + pick.call(["Boots", "Loafers", "Loafers"]): pick.call(["3a2a20", "1f1f24", "e8e4da", "7a3b2e"]),
+		"Base_Head": skin, "Base_Ears": skin, "Base_Nose": skin, "body_rest": skin, "eye_white": "ffffff", "eye_dark": "1a1412", "brow": hair, "mouth": "7a3030",
+		"Hair_" + pick.call(["Bob", "Bun", "Ponytail", "Wavy", "Layered", "Locs"] if skirt else ["Bob", "Crew", "Crew", "Curly", "Fringe", "Shag", "Spiked", "Wavy", "Locs", "Ponytail"]): hair }
+	# skin that no cloth covers
+	if top == "Tank Top": wear["body_torso"] = skin
+	if top in ["Tank Top", "T Shirt"]: wear["body_uarm"] = skin; wear["body_farm"] = skin
+	if legs != "Long": wear["body_leg"] = skin
+	if skirt: wear["body_hip"] = skin
+	if not skirt and r.randf() < 0.3: wear["Facial Hair_" + pick.call(["Beard", "Goatee", "Chevron Mustache"])] = hair
+	if r.randf() < 0.25: wear["Accessories_" + pick.call(["Round Glasses", "Square Glasses"])] = "1f1f24"
+	p._dress(wear)
 	return p
 
-static var _meshes := {}
-static func _shape(i: int) -> Mesh:
-	if not _meshes.has(SIZE[i]):
-		var c := CapsuleMesh.new()
-		c.radius = SIZE[i].x; c.height = SIZE[i].y; c.radial_segments = 10; c.rings = 2
-		_meshes[SIZE[i]] = c
-	return _meshes[SIZE[i]]
+## All pieces in one mesh with the colours in its points: one person is one draw.
+func _dress(wear: Dictionary) -> void:
+	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var b := PackedInt32Array(); var w := PackedFloat32Array(); var t := PackedInt32Array()
+	for id in wear:
+		var q: Dictionary = DATA.pieces[id]
+		var o := v.size()
+		var k := Color(wear[id])
+		for i in q.v.size() / 3:
+			v.append(Vector3(q.v[i * 3], q.v[i * 3 + 1], q.v[i * 3 + 2])); n.append(Vector3(q.n[i * 3], q.n[i * 3 + 1], q.n[i * 3 + 2])); c.append(k)
+			b.append_array([int(q.b[i * 2]), int(q.b[i * 2 + 1]), 0, 0]); w.append_array([q.w[i * 2], q.w[i * 2 + 1], 0.0, 0.0])
+		for i in q.t: t.append(int(i) + o)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_BONES] = b; a[Mesh.ARRAY_WEIGHTS] = w; a[Mesh.ARRAY_INDEX] = t
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_skeleton = Skeleton3D.new()
+	_skeleton.top_level = true
+	var skin := Skin.new()
+	for i in REST.size(): # the eleven parts and the two feet
+		_skeleton.add_bone(P[i] if i < P.size() else "foot_%d" % i); _skeleton.set_bone_rest(i, REST[i]); skin.add_bind(i, REST[i].affine_inverse())
+	add_child(_skeleton)
+	var m := MeshInstance3D.new()
+	m.mesh = mesh; m.skin = skin; m.material_override = _cloth()
+	_skeleton.add_child(m)
+	m.skeleton = m.get_path_to(_skeleton)
+
+static var _mat: StandardMaterial3D
+static func _cloth() -> StandardMaterial3D:
+	if not _mat:
+		_mat = StandardMaterial3D.new()
+		_mat.vertex_color_use_as_albedo = true; _mat.vertex_color_is_srgb = true
+		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; _mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED # skirts and sleeves are open below
+	return _mat
 
 func _ready() -> void:
 	add_to_group("people")
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_base = Transform3D(Basis(), line[0])
-	_turn_to(line[1])
-	_show(pose(_base, 0.0, 0.0))
+	_turn_to(line[1]); _tick = randi() % 60
+	_show(pose(_base, "stand", _clock / MOVES.stand.seconds))
 
 func _turn_to(p: Vector3) -> void:
 	var d := p - _base.origin
 	d.y = 0
 	if d.length() > 0.05: _base.basis = Basis.looking_at(d.normalized())
 
-## Where the eleven parts are while walking. base: on the ground, looking along -z.
-static func pose(base: Transform3D, phase: float, swing: float) -> Array[Transform3D]:
+## Where the eleven parts are, round: how far through the movement. base: on the ground, looking along -z.
+static func pose(base: Transform3D, move: String, round_: float) -> Array[Transform3D]:
+	var f: Array = MOVES[move].frames
+	var x := fposmod(round_, 1.0) * f.size()
+	var i := int(x) % f.size()
+	var a: Array[Transform3D] = f[i]
+	var b: Array[Transform3D] = f[(i + 1) % f.size()]
 	var out: Array[Transform3D] = []
-	out.resize(11)
-	var bob := absf(sin(phase)) * 0.025 * swing
-	var hip := base * Transform3D(Basis(), Vector3(0, 0.93 + bob, 0))
-	out[0] = hip
-	out[1] = hip * Transform3D(Basis(Vector3.RIGHT, -0.04 * swing), Vector3(0, 0.33, 0))
-	out[2] = out[1] * Transform3D(Basis(), Vector3(0, 0.4, 0))
-	for s in [-1, 1]:
-		var a: float = sin(phase) * s * 0.55 * swing
-		var arm: Transform3D = out[1] * Transform3D(Basis(Vector3.BACK, s * 0.12) * Basis(Vector3.RIGHT, a), Vector3(0.21 * s, 0.19, 0))
-		var i := 3 if s < 0 else 5
-		out[i] = arm * Transform3D(Basis(), Vector3(0, -0.13, 0))
-		out[i + 1] = arm * Transform3D(Basis(), Vector3(0, -0.26, 0)) * Transform3D(Basis(Vector3.RIGHT, 0.25 + 0.2 * swing), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -0.13, 0))
-		var leg := hip * Transform3D(Basis(Vector3.RIGHT, -a * 0.95), Vector3(0.095 * s, -0.05, 0))
-		var j := 7 if s < 0 else 9
-		out[j] = leg * Transform3D(Basis(), Vector3(0, -0.21, 0))
-		out[j + 1] = leg * Transform3D(Basis(), Vector3(0, -0.42, 0)) * Transform3D(Basis(Vector3.RIGHT, -maxf(0.0, cos(phase) * s) * 0.8 * swing), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -0.21, 0))
+	for k in a.size(): out.append(base * a[k].interpolate_with(b[k], x - floorf(x)))
 	return out
 
 func _show(t: Array[Transform3D]) -> void:
-	for i in 11: _parts[i].global_transform = t[i]
+	if t.size() == 11: for i in 2: t.append(t[8 + i * 2] * REST[8 + i * 2].affine_inverse() * REST[11 + i]) # while tumbling the feet stay straight
+	_now = t
+	var o := t[0].origin
+	_skeleton.global_transform = Transform3D(Basis(), o)
+	for i in t.size():
+		_skeleton.set_bone_pose_position(i, t[i].origin - o)
+		_skeleton.set_bone_pose_rotation(i, t[i].basis.get_rotation_quaternion())
 
 func _physics_process(dt: float) -> void:
 	_clock += dt
@@ -101,22 +153,60 @@ func _physics_process(dt: float) -> void:
 		FALL: _tumble(dt)
 		RISE:
 			var k := smoothstep(0.0, 1.0, _clock / 1.1)
-			var to := pose(_base, 0.0, 0.0)
-			for i in 11: to[i] = _from[i].interpolate_with(to[i], k)
+			var to := pose(_base, "stand", 0.0)
+			for i in to.size(): to[i] = _from[i].interpolate_with(to[i], k)
 			_show(to)
 			if _clock > 1.1: state = WALK; _turn_to(line[_goal])
 
+## Looks round eight times a second: what is near, is something in the way, how high is the ground.
+func _look_round(dir: Vector3) -> void:
+	_near.clear(); _in_way = waits
+	var at := _base.origin
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"): if v.visible and v.global_position.distance_squared_to(at) < 196.0: _near.append(v)
+	for v in _near: if v.about_to_hit(at + dir * 0.5 + Vector3(0, 0.6, 0), 0.0): _in_way = true
+	if is_instance_valid(player) and player.visible and player.state == WALK and player.where().distance_to(where() + dir * 0.5) < 0.55: _in_way = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.9, 0), at + Vector3(0, -3, 0), Vehicle.LAYER_WORLD))
+	_floor = hit.position.y if not hit.is_empty() else NAN
+
 func _walk(dt: float) -> void:
-	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"):
-		if absf(v.speed) > 1.2 and v.about_to_hit(_base.origin + Vector3(0, 0.6, 0)): fall(); return
+	_tick += 1
 	var to := line[_goal] - _base.origin
 	to.y = 0
-	if to.length() < 0.15: _goal = (_goal + 1) % line.size(); _turn_to(line[_goal]); return
-	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"): # waits for something that stands in the way
-		if v.about_to_hit(_base.origin + to.normalized() * 0.5 + Vector3(0, 0.6, 0), 0.0): _show(pose(_base, 0.0, 0.0)); return
-	_base.origin += to.normalized() * pace * dt
-	_phase += pace * dt * 4.4
-	_show(pose(_base, _phase, 1.0))
+	if _tick % 15 == 0: _look_round(to.normalized())
+	for v in _near: if is_instance_valid(v) and absf(v.speed) > 1.2 and (on_road or not v.towed) and v.about_to_hit(_base.origin + Vector3(0, 0.6, 0)): fall(); return
+	if to.length() < 0.15:
+		if ask.is_valid(): ask.call(self)
+		else: _goal = (_goal + 1) % line.size()
+		return
+	_held = _held + dt if _in_way and not waits else 0.0
+	if _held > 4.0 and back.is_valid(): _held = 0.0; back.call(self)
+	if not _in_way:
+		var dir := to.normalized()
+		_base.origin += dir * pace * dt
+		_phase += pace * dt / MOVES.walk.way
+		_base.basis = Basis(_base.basis.get_rotation_quaternion().slerp(Basis.looking_at(dir).get_rotation_quaternion(), 1.0 - exp(-dt * 7.0)))
+	if not is_nan(_floor): _base.origin.y = lerpf(_base.origin.y, _floor, 1.0 - exp(-dt * 12.0))
+	if _tick % (2 if not _far() else 6) == 0: _show(pose(_base, "stand", _clock / MOVES.stand.seconds) if _in_way else pose(_base, "walk", _phase))
+
+func _far() -> bool: return is_instance_valid(player) and player._base.origin.distance_squared_to(_base.origin) > 1600.0
+
+## Somewhere else, at once, on their feet.
+func move_to(at: Vector3) -> void: _base.origin = at; _near.clear(); _in_way = false; waits = false; on_road = false; _floor = NAN; _show(pose(_base, "walk", _phase))
+
+static var _sitters := {}
+## Somebody who only sits: in an auto or on a bike of the traffic. Eight looks, no thinking.
+static func sitting(number: int) -> Node3D:
+	number %= 8
+	if not _sitters.has(number):
+		var l: Array[Vector3] = [Vector3.ZERO, Vector3.FORWARD]
+		var p := make(l, 900 + number); var m: MeshInstance3D = p._skeleton.get_child(0)
+		_sitters[number] = [m.mesh, m.skin]; p.free()
+	var k := Skeleton3D.new(); var t := pose(Transform3D.IDENTITY, "drive", 0.0)
+	for i in REST.size(): k.add_bone(P[i] if i < P.size() else "foot_%d" % i); k.set_bone_rest(i, REST[i]); k.set_bone_pose_position(i, t[i].origin); k.set_bone_pose_rotation(i, t[i].basis.get_rotation_quaternion())
+	var m := MeshInstance3D.new()
+	m.mesh = _sitters[number][0]; m.skin = _sitters[number][1]; m.material_override = _cloth()
+	k.add_child(m); m.skeleton = NodePath("..")
+	return k
 
 func fall() -> void:
 	state = FALL; _clock = 0.0; _still = 0.0; falls += 1; falling += 1
@@ -137,7 +227,7 @@ func fall() -> void:
 		c.shape = s
 		b.add_child(c)
 		add_child(b)
-		b.global_transform = _parts[i].global_transform.orthonormalized()
+		b.global_transform = _now[i].orthonormalized()
 		b.linear_velocity = speed
 		_bodies.append(b)
 	for j in JOINTS:
@@ -149,7 +239,9 @@ func fall() -> void:
 		if j[2] is Array:
 			q = HingeJoint3D.new() # turns round its z: here the line from left to right through the knee
 			q.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-			q.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, j[2][0]); q.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, j[2][1])
+			var d: Vector3 = h.global_basis.inverse() * a.global_basis.y
+			var bent := atan2(d.z, d.y) # a joint counts from the pose it is made in, and a walking knee is already bent
+			q.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, j[2][0] + bent); q.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, j[2][1] + bent)
 			frame = h.global_basis * Basis(Vector3.DOWN, Vector3.FORWARD, Vector3.RIGHT)
 		else:
 			q = ConeTwistJoint3D.new() # its x runs along the limb
@@ -161,14 +253,16 @@ func fall() -> void:
 		_joints.append(q)
 
 func _tumble(dt: float) -> void:
-	for i in 11: _parts[i].global_transform = _bodies[i].global_transform
+	var t: Array[Transform3D] = []
+	for b in _bodies: t.append(b.global_transform)
+	_show(t)
 	_still = _still + dt if _bodies[0].linear_velocity.length() < 0.35 and _bodies[1].linear_velocity.length() < 0.35 else 0.0
 	if (_still < 1.0 and _clock < 9.0) or _clock < 1.5: return
 	var at := _bodies[0].global_position
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.DOWN * 60, Vehicle.LAYER_WORLD))
 	var ahead := -_bodies[1].global_basis.y
 	_from.clear()
-	for p in _parts: _from.append(p.global_transform.orthonormalized())
+	for t2 in _now: _from.append(t2.orthonormalized())
 	for q in _joints: q.queue_free()
 	for b in _bodies: b.queue_free()
 	_joints.clear(); _bodies.clear(); falling -= 1
@@ -178,4 +272,4 @@ func _tumble(dt: float) -> void:
 
 ## for the checks
 func parts() -> Array[RigidBody3D]: return _bodies
-func where() -> Vector3: return _parts[0].global_position
+func where() -> Vector3: return _now[0].origin

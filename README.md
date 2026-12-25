@@ -1,39 +1,86 @@
-# Kudla Motors
+<p align="center"><img src="art/logo.png" alt="KM, Kudla Motors" width="640"></p>
 
-An open-source driving game set in Mangaluru. Free to download, play, change and share.
+<p align="center">An open-source driving game set in Mangaluru. Free to download, play, change and share.</p>
 
-**State, 25 December 2026: a prototype of the driving.** There is a test track with an auto-rickshaw, a small car and a city bus, people on foot who fall over and get up again, houses and coconut palms. The track is invented. The city is not in it yet, and there are no jobs, money or missions.
+![An auto-rickshaw in the traffic](docs/pictures/auto.jpg)
 
-## Play it
+**State: pre-alpha 0.1.0, 25 December 2026.** The first version with the city in it. Things are missing, look wrong or break. There are no jobs, money or missions yet.
 
-1. Get [Godot 4.8](https://godotengine.org/download).
-2. Open this folder in it and press F5, or run `godot --path .`
+## Download
+
+**[Get the newest version](https://github.com/DocMonster7/KudlaMotors/releases)** for Windows or Linux (64 bit): unpack the zip and start `KudlaMotors`. Nothing to install. It needs a graphics chip with Vulkan.
+
+- **Windows** may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*. So far it was only tried on Linux with Wine, not on a real Windows PC. Tell us in an [issue](https://github.com/DocMonster7/KudlaMotors/issues) how it runs.
+- **Linux:** if it does not start, make it executable: `chmod +x KudlaMotors.x86_64`.
+
+## What is in it
+
+- **The middle of Mangaluru, about 2.7 by 4.2 km,** made from open map data: 190 km of streets and lanes with their real names (98 km of them have traffic), hills, 20,343 buildings, 22,000 trees, street lamps, poles, walls.
+- **Traffic** that keeps left, gives way at junctions, stops for people, goes round obstacles and honks. Hit a car and it is knocked away with real physics, then drives on.
+- **People** who walk on the footpaths and cross the street. They fall, get up and walk on. No gore.
+- **18 kinds of vehicles,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
+- **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and headlights come on.
+- **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
+- A **test track** to try the vehicles.
+
+| | |
+| --- | --- |
+| ![A street in the afternoon](docs/pictures/street.jpg) | ![The city from above](docs/pictures/above.jpg) |
+| ![Evening traffic](docs/pictures/evening.jpg) | ![Shops at night](docs/pictures/night.jpg) |
+| ![Build mode](docs/pictures/build.jpg) | ![On a scooter, with the info display](docs/pictures/info.jpg) |
+
+**What is real and what is invented:** where streets, buildings and most trees stand is real map data. The look of the houses, their colours, all shop names, the traffic and the people are invented. Many heights of buildings are estimates.
+
+## Keys
 
 | Key | What it does |
 | --- | --- |
-| W A S D or arrows | drive, brake, reverse, steer |
+| W A S D | walk, or drive, brake, reverse and steer |
+| Shift | run |
+| E or F | get in, get out (the vehicle has to stand) |
+| Mouse or arrow keys | look round |
+| Mouse wheel | camera nearer or farther |
 | Space | handbrake |
-| 1 2 3 | auto, car, bus |
-| C | view from above |
-| R | upright again; with Space held, back to the start |
+| G | horn |
+| R | upright again; with Space held, or on foot, back to the start |
+| C | from above |
+| 1 to 9, 0 | straight into the auto, car, bus, mini lorry, taxi, coupe, hatchback, sedan, police car, ambulance. Van, tanker, motorbike and scooter are parked at the start |
+| **F3** | **info display: pictures a second (FPS), average, 1 % low, 0.1 % low, memory, traffic, position** |
+| B | build mode: left click builds, right click takes away, Q and E change the piece, R turns it |
+| N | an hour later |
+| T | test track, and back to the city |
+| F1 or H | hide the help |
+| Esc | frees the mouse; a click takes it again |
 
 A gamepad should work too (triggers and left stick); nobody has tried it yet.
 
-## How it is built
+## Known problems
+
+- No view from inside the vehicles yet.
+- Short stutters now and then. Measured at 1600 x 900 while driving: about 170 pictures a second on a GeForce GTX 1650 Max-Q and about 90 on the graphics inside a Ryzen 7 5800HS; the slowest hundredth is near 55 and 40.
+- Traffic has no lights at night, and there are no traffic signals. At busy junctions there can be a queue.
+- People walk through lamp posts, and dogs and crows only stand there.
+- Edges of footpaths are rough in places.
+
+## Work on it
+
+1. Get [Godot 4.8](https://godotengine.org/download).
+2. Open this folder in it and press F5, or run `godot --path .`
 
 | Part | Where |
 | --- | --- |
 | A vehicle: weight, power, gears, wheels, shape | `data/vehicles/<name>.json`, no code |
 | How vehicles drive, with any number of wheels from three | `scripts/vehicle.gd` |
-| People: walking, falling, getting up | `scripts/person.gd` |
-| The test track, houses, palms | `scripts/track.gd` |
-| Colours and shapes of the cartoon look | `scripts/style.gd` |
-| Checks | `GODOT=/path/to/godot tests/run.sh` |
+| The city, loaded in squares round the player | `scripts/city.gd`, data in `data/city/` |
+| Fronts of houses and the ground, drawn by the graphics chip | `scripts/facade.gdshader`, `scripts/ground.gdshader` |
+| Traffic, people on foot | `scripts/traffic.gd`, `scripts/crowd.gd`, `scripts/person.gd` |
+| Build mode, info display, day and night | `scripts/builder.gd`, `scripts/info.gd`, `scripts/day.gd` |
+| The test track | `scripts/track.gd` |
+| Map data into game data | `tools/make_city.py`. **When the map grows, run it again (one minute) and the game grows with it** |
+| Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
 
-The aim for the city: streets, buildings and trees are built from the open map data each time, so the game grows with the map.
-
-Vehicles dent, people bounce and get up. No gore.
+Plans: [ROADMAP.md](ROADMAP.md).
 
 ## Licence and credits
 
-The code is under the [MIT licence](LICENSE). **Map data provider: [Mangalore OSS](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io)**, from their project Mangaluru in 3D. All credits: [CREDITS.md](CREDITS.md).
+The code is under the [MIT licence](LICENSE). **Map data provider: [Mangalore OSS](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io)**, from their project Mangaluru in 3D. Streets and other map data: **© OpenStreetMap contributors**. The city data in `data/city/` is under the [Open Database Licence](data/city/README.md), and some models are under CC BY 4.0 or CC0. All credits: [CREDITS.md](CREDITS.md).

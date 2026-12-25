@@ -1,0 +1,31 @@
+{
+ "name": "Sports coupe",
+ "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "mass_kg": 1050,
+ "power_w": 150000,
+ "gear_top_speeds_mps": [13, 23, 35, 50],
+ "gear_change_s": 0.14,
+ "steering_lock_rad": 0.52,
+ "side_pull_mps2": 7.6,
+ "steering_turns_per_s": 3.2,
+ "braking_mps2": 9.2,
+ "front_area_m2": 0.62,
+ "tyre_grip": 1.12,
+ "roll_help": 0.4,
+ "centre_of_mass": [0, 0.42, -0.1],
+ "spring_hz": 2.1,
+ "damping": 0.5,
+ "wheels": [
+  { "at": [-0.794, -1.313], "radius": 0.275, "width": 0.411, "part": "wheel-front-left", "steers": true },
+  { "at": [0.794, -1.313], "radius": 0.275, "width": 0.411, "part": "wheel-front-right", "steers": true },
+  { "at": [-0.794, 1.019], "radius": 0.275, "width": 0.411, "part": "wheel-back-left", "handbrake": true, "drives": true },
+  { "at": [0.794, 1.019], "radius": 0.275, "width": 0.411, "part": "wheel-back-right", "handbrake": true, "drives": true }
+ ],
+ "solid": [
+  [2.05, 1.09, 3.82, 0, 0.84, 0],
+  [1.82, 1.03, 1.75, 0, 1.93, 0.47]
+ ],
+ "model": { "file": "res://models/vehicles/coupe.glb"  },
+ "sound": { "file": "res://sounds/engine.ogg", "pitch": 1.25  },
+ "camera": [6.3, 3.2]
+}

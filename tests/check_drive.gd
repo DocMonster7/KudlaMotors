@@ -59,7 +59,7 @@ func _run() -> void:
 		await physics_frame
 		v.gas = 0.4 if v.speed < 2.4 else 0.0
 		lo = lo.min(v.global_position); hi = hi.max(v.global_position)
-	ok(hi.x - lo.x < (24.0 if id == "bus" else 12.0) and hi.x - lo.x > 3, "turning circle %.1f m" % (hi.x - lo.x))
+	ok(hi.x - lo.x < (12.0 if absf(v.wheels[0].at.z - v.wheels[-1].at.z) < 3.2 else 24.0) and hi.x - lo.x > 3, "turning circle %.1f m" % (hi.x - lo.x))
 	# full lock at town speed and a quick left-right
 	await reset(Vector3(-60, 0.05, 150)); v.gas = 1; await until(func(): return v.speed > 36 / 3.6, 30)
 	v.turn = 1; await wait(1.4); v.turn = -1; await wait(1.6); v.turn = 0; v.gas = 0; await wait(1.5)

@@ -25,9 +25,11 @@ func _ready() -> void:
 	for i in 7: cone(Vector3(24 + i * 6.0, 0, 40 + (1.2 if i % 2 else -1.2)))
 	for y in 4:
 		for x in 4 - y: crate(Vector3(12 + x * 0.72 + y * 0.36, 0.33 + y * 0.66, -8))
-	for i in 6: house(Vector3(13.2 * (1 if i % 2 else -1), 0, -22 - (i / 2) * 20), PI / 2 * (-1 if i % 2 else 1), i)
+	street()
+	things()
 	palms()
-	tufts()
+	trees()
+	green()
 
 func slab(size: Vector3, at: Vector3, colour: String, turn := Vector3.ZERO) -> void:
 	var c := CollisionShape3D.new()
@@ -86,57 +88,93 @@ func loose(mass: float, shape: Shape3D, at: Vector3) -> RigidBody3D:
 
 func cone(at: Vector3) -> void:
 	var s := CylinderShape3D.new()
-	s.radius = 0.16; s.height = 0.7
-	var b := loose(3, s, at + Vector3(0, 0.36, 0))
-	var m := CylinderMesh.new()
-	m.top_radius = 0.03; m.bottom_radius = 0.17; m.height = 0.7; m.radial_segments = 10; m.rings = 1
-	Style.add(b, m, "f26a21")
-	Style.add(b, Style.block(Vector3(0.42, 0.04, 0.42)), "f26a21", Vector3(0, -0.33, 0))
+	s.radius = 0.16; s.height = 0.76
+	loose(3, s, at + Vector3(0, 0.39, 0)).add_child(model("props/cone", Vector3(0, -0.38, 0)))
 
 func crate(at: Vector3) -> void:
 	var s := BoxShape3D.new()
-	s.size = Vector3.ONE * 0.64
-	var b := loose(9, s, at)
-	Style.add(b, Style.block(s.size), "c98f4e")
-	Style.add(b, Style.block(Vector3(0.66, 0.1, 0.66)), "a8713a", Vector3(0, 0.2, 0))
-	Style.add(b, Style.block(Vector3(0.66, 0.1, 0.66)), "a8713a", Vector3(0, -0.2, 0))
+	s.size = Vector3.ONE * 0.65
+	loose(9, s, at).add_child(model("props/crate", Vector3(0, -0.33, 0)))
 
-## A town house from numbers: floors, shutters below, windows with a sunshade above, a tank on the roof. The city's buildings will come from data the same way.
-func house(at: Vector3, turn: float, seed_: int) -> void:
-	var walls := ["f3d9a4", "e9a58c", "a9cfd0", "f1efe4", "d6c1e0", "bcd69a"]
-	var shutters := ["3f7fbf", "c94f4f", "4f9e6a"]
-	var floors := 2 + seed_ % 3
-	var w := 11.0; var d := 8.0; var h := 3.2 * floors
-	var n := Node3D.new()
+func drum(at: Vector3, id: String) -> void:
+	var s := CylinderShape3D.new()
+	s.radius = 0.31; s.height = 0.92
+	loose(18, s, at + Vector3(0, 0.47, 0)).add_child(model("props/" + id, Vector3(0, -0.465, 0)))
+
+## A model from the folder models, standing on the ground, its front along +z.
+static func model(id: String, at: Vector3, turn := 0.0) -> Node3D:
+	var n: Node3D = load("res://models/%s.gltf" % id if ResourceLoader.exists("res://models/%s.gltf" % id) else "res://models/%s.glb" % id).instantiate()
+	Style.toon(n)
 	n.position = at; n.rotation.y = turn
-	add_child(n)
-	var c := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = Vector3(w, h, d)
-	c.shape = b
-	c.transform = n.transform * Transform3D(Basis(), Vector3(0, h / 2, 0))
-	_solid.add_child(c)
-	Style.add(n, Style.block(Vector3(w, h, d)), walls[seed_ % 6], Vector3(0, h / 2, 0))
-	Style.add(n, Style.block(Vector3(w + 0.3, 0.35, d + 0.3)), "f7f3ea", Vector3(0, h + 0.15, 0))
-	for i in 3:
-		var x := (i - 1) * 3.5
-		Style.add(n, Style.block(Vector3(2.8, 2.4, 0.1)), shutters[(seed_ + i) % 3], Vector3(x, 1.25, d / 2 + 0.03))
-		Style.add(n, Style.block(Vector3(3.1, 0.55, 0.16)), ["f2b705", "f7f3ea", "e4572e"][(seed_ * 2 + i) % 3], Vector3(x, 2.8, d / 2 + 0.06))
-		for f in range(1, floors):
-			Style.add(n, Style.block(Vector3(1.5, 1.4, 0.1)), "5b7f95", Vector3(x, f * 3.2 + 1.6, d / 2 + 0.03))
-			Style.add(n, Style.block(Vector3(1.9, 0.1, 0.6)), "f7f3ea", Vector3(x, f * 3.2 + 2.45, d / 2 + 0.3))
-	var t := CylinderMesh.new()
-	t.top_radius = 0.7; t.bottom_radius = 0.75; t.height = 1.3; t.radial_segments = 12; t.rings = 1
-	Style.add(n, t, "26262a", Vector3(3, h + 0.95, -1.5))
+	return n
 
-func wind(colour: String, sway: float) -> ShaderMaterial:
-	var s := Shader.new()
-	s.code = "shader_type spatial; render_mode cull_disabled, diffuse_toon, specular_disabled; uniform vec3 c : source_color; uniform float sway; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; float t=TIME*1.3+w.x*.3+w.z*.2; VERTEX.x+=sin(t+length(VERTEX.xz)*.5)*sway*length(VERTEX.xz); VERTEX.y+=sin(t*1.7+VERTEX.x)*sway*.6*length(VERTEX.xz); } void fragment(){ ALBEDO=c*(FRONT_FACING?1.:.82); }"
-	var m := ShaderMaterial.new()
-	m.shader = s
-	var k := Color(colour)
-	m.set_shader_parameter("c", Vector3(k.r, k.g, k.b)); m.set_shader_parameter("sway", sway)
+static func first_mesh(id: String) -> Mesh:
+	var n := model(id, Vector3.ZERO)
+	var m: Mesh = (n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	if id.begins_with("nature"): for i in m.get_surface_count(): (m.surface_get_material(i) as BaseMaterial3D).normal_enabled = false
+	n.free()
 	return m
+
+## Houses, shops and offices in a row on both sides, wall to wall with a small gap.
+const LEFT := ["restaurant", "flats-yellow", "house-teal", "bus-stop", "hotel-red", "bank", "tower-lilac", "bungalow-yellow", "gym", "house-pale", "tower-green"]
+const RIGHT := ["bakery", "tower-red", "flats-orange", "police-station", "house-yellow", "petrol-station", "hotel-yellow", "flats-red", "hospital", "house-green", "tower-purple"]
+const OPEN := ["bus-stop", "petrol-station"] ## one can stand under their roof
+func street() -> void:
+	for side in [-1, 1]:
+		var z := -13.0
+		for id: String in (LEFT if side < 0 else RIGHT):
+			var n := model("city/" + id, Vector3.ZERO, -PI / 2 * side)
+			var b := (n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).get_aabb()
+			n.position = Vector3(side * (8.4 + b.size.z / 2), 0, z - b.size.x / 2)
+			z -= b.size.x + 1.4
+			add_child(n)
+			if id in OPEN: exact(n)
+			else: solid_of(n)
+	for k in [["supermarket", Vector3(40, 0, 78), PI], ["train-station", Vector3(66, 0, 77), PI], ["hotel-white", Vector3(82, 0, 40), -PI / 2]]: # round the open square
+		var n := model("city/" + k[0], k[1], k[2])
+		add_child(n); solid_of(n)
+
+func things() -> void:
+	for i in 12: # street lamps, the arm over the road
+		var side := 1 if i % 2 else -1
+		var n := model("props/lamp-arm", Vector3(side * 5.0, 0.15, -4 - i * 11.5), -PI / 2 * side)
+		add_child(n); post(n.position, 0.1)
+	for i in 4: var n := model("props/lamp-double", Vector3([14, 66, 14, 66][i], 0, [14, 14, 66, 66][i])); add_child(n); post(n.position, 0.1)
+	for i in 4: var n := model("props/container-" + ["blue", "red", "yellow", "green"][i], Vector3(72.5, 0 if i < 3 else 2.37, [20, 22.6, 25.2, 21.4][i]), PI / 2); add_child(n); solid_of(n)
+	for i in 6: drum(Vector3(64 + i % 3 * 0.8, 0, 29 + i / 3 * 0.9), ["drum-green", "drum-yellow", "drum-blue"][i % 3])
+	for i in 4: var n := model("props/barrier-block" + ("-stop" if i % 3 == 0 else ""), Vector3(-4.2 + i * 2.8, 0, -137)); add_child(n); solid_of(n)
+	for k in [["props/barrier-stand", Vector3(16, 0, 3)], ["props/warning-panel", Vector3(14, 0, 3)], ["props/barrier-boards", Vector3(-10.5, 0, 0)], ["props/bin", Vector3(-7.2, 0.15, -9)], ["props/dog", Vector3(-6.6, 0.15, -3.5)], ["props/crow", Vector3(-5.4, 0.15, -2)], ["props/crow", Vector3(5.2, 0.15, -1.2)], ["props/crow", Vector3(6.1, 0.15, -0.8)]]:
+		var n := model(k[0], k[1], k[1].x * 2.0 + k[1].z)
+		add_child(n)
+		if not k[0].contains("crow"): solid_of(n)
+
+func post(at: Vector3, r: float) -> void:
+	var c := CollisionShape3D.new()
+	var s := CylinderShape3D.new()
+	s.radius = r; s.height = 4
+	c.shape = s; c.position = at + Vector3(0, 2, 0)
+	_solid.add_child(c)
+
+## A box round a model, as big as the model.
+func solid_of(n: Node3D) -> void:
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var t := global_transform.affine_inverse() * m.global_transform
+		var b := m.get_aabb()
+		var c := CollisionShape3D.new()
+		var s := BoxShape3D.new()
+		s.size = b.size * t.basis.get_scale()
+		c.shape = s
+		c.transform = Transform3D(t.basis.orthonormalized(), t * b.get_center())
+		_solid.add_child(c)
+
+## The shape itself, for things one can walk or drive into.
+func exact(n: Node3D) -> void:
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var c := CollisionShape3D.new()
+		var s := m.mesh.create_trimesh_shape()
+		s.backface_collision = true
+		c.shape = s; c.transform = global_transform.affine_inverse() * m.global_transform
+		_solid.add_child(c)
 
 func many(mesh: Mesh, material: Material, places: Array[Transform3D]) -> void:
 	var mm := MultiMesh.new()
@@ -149,65 +187,66 @@ func many(mesh: Mesh, material: Material, places: Array[Transform3D]) -> void:
 	n.material_override = material
 	add_child(n)
 
-## Coconut palms: one shape for all trunks and one for all crowns, so a hundred cost two draws.
+## Coconut palms in eleven shapes (Jesiel Ternero, CC BY): each shape is drawn once for all its trees, and all sway a little.
+const PALMS := ["adult-03", "adult-04", "adult-05", "adult-06", "adult-07", "adult-08", "adult-09", "adult-10", "young-02", "young-05", "young-09"]
 func palms() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 7
-	var trunks: Array[Transform3D] = []
-	var crowns: Array[Transform3D] = []
+	var places := {}
 	for i in 90:
 		var side := 1 if i % 2 else -1
-		var at := Vector3(side * r.randf_range(21, 60), 0, r.randf_range(-140, 5))
-		var h := r.randf_range(7, 11.5)
-		var lean := Basis(Vector3(r.randf_range(-1, 1), 0, r.randf_range(-1, 1)).normalized(), r.randf_range(0.02, 0.13))
-		trunks.append(Transform3D(lean * Basis().scaled(Vector3(1, h, 1)), at))
-		crowns.append(Transform3D(lean * Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.85, 1.15)), at + lean * Vector3(0, h, 0)))
+		var at := Vector3(side * r.randf_range(27, 64), 0, r.randf_range(-140, 5))
+		if not places.has(PALMS[i % 11]): places[PALMS[i % 11]] = [] as Array[Transform3D]
+		places[PALMS[i % 11]].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.85, 1.15)), at))
+		post(at, 0.2)
+	var s := Shader.new()
+	s.code = "shader_type spatial; render_mode cull_disabled, diffuse_toon, specular_disabled; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; float t=TIME*1.3+w.x*.3+w.z*.2; float k=VERTEX.y*VERTEX.y*.0012; VERTEX.x+=sin(t)*k; VERTEX.z+=sin(t*.8+1.)*k*.6; VERTEX.y+=sin(t*1.9+VERTEX.x*1.5)*.02*length(VERTEX.xz)*step(2.,VERTEX.y); } void fragment(){ ALBEDO=COLOR.rgb; }"
+	var m := ShaderMaterial.new()
+	m.shader = s
+	for id in places:
+		var n := model("palms/" + id, Vector3.ZERO)
+		many((n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh, m, places[id])
+		n.free()
+
+## The first mesh of a model, with its size on the street in it.
+func mesh_of(id: String) -> Mesh:
+	var n: Node3D = load("res://models/nature/%s.gltf" % id).instantiate()
+	var m: MeshInstance3D = n.find_children("*", "MeshInstance3D", true, false)[0]
+	var out := m.mesh
+	for i in out.get_surface_count(): # flat cartoon light, like everything else
+		var k: BaseMaterial3D = out.surface_get_material(i)
+		k.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		k.normal_enabled = false
+	n.free()
+	return out
+
+## Street trees and a few behind the houses (Quaternius, CC0). Single nodes, so that far ones use their lighter version.
+func trees() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var kinds: Array[Mesh] = []
+	for i in 5: kinds.append(mesh_of("CommonTree_%d" % (i + 1)))
+	for i in 46:
+		var side := 1 if i % 2 else -1
+		var at := Vector3(side * 7.3, 0.15, -11 - (i / 2) * 13.5) if i < 14 else Vector3(side * r.randf_range(29, 60), 0, r.randf_range(-140, 0))
+		var m := MeshInstance3D.new()
+		m.mesh = kinds[i % 5]
+		m.position = at
+		m.rotation.y = r.randf() * TAU
+		m.scale = Vector3.ONE * r.randf_range(0.75, 1.1)
+		add_child(m)
 		var c := CollisionShape3D.new()
 		var s := CylinderShape3D.new()
-		s.radius = 0.2; s.height = 4
+		s.radius = 0.3; s.height = 4
 		c.shape = s; c.position = at + Vector3(0, 2, 0)
 		_solid.add_child(c)
-	var t := CylinderMesh.new()
-	t.top_radius = 0.12; t.bottom_radius = 0.22; t.height = 1.0; t.radial_segments = 7; t.rings = 1
-	var st := SurfaceTool.new()
-	st.create_from(t, 0)
-	var moved := SurfaceTool.new()
-	moved.begin(Mesh.PRIMITIVE_TRIANGLES)
-	moved.append_from(t, 0, Transform3D(Basis(), Vector3(0, 0.5, 0)))
-	many(moved.commit(), Style.mat("9b7a58"), trunks)
-	var leaf := SurfaceTool.new()
-	leaf.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 11:
-		var turn := Basis(Vector3.UP, TAU * k / 11.0)
-		var up := 0.75 if k % 2 else 0.35
-		var p := []
-		for q in 6:
-			var x := q / 5.0
-			var w: float = [0.08, 0.42, 0.5, 0.42, 0.26, 0.02][q]
-			var mid := Vector3(x * 3.3, up * sin(x * 2.0) * 1.1 - x * x * 1.7, 0)
-			p.append([turn * (mid + Vector3(0, -w * 0.45, w)), turn * mid, turn * (mid + Vector3(0, -w * 0.45, -w))])
-		for q in 5:
-			for e in 2:
-				var a: Vector3 = p[q][e]; var b: Vector3 = p[q + 1][e]; var c: Vector3 = p[q + 1][e + 1]; var d: Vector3 = p[q][e + 1]
-				var nn := (b - a).cross(d - a).normalized()
-				if nn.y < 0: nn = -nn
-				leaf.set_normal(nn)
-				for z in [a, b, c, a, c, d]: leaf.add_vertex(z)
-	many(leaf.commit(), wind("4f9e3f", 0.025), crowns)
 
-func tufts() -> void:
+func green() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 11
-	var places: Array[Transform3D] = []
-	for i in 900:
-		var side := 1 if i % 2 else -1
-		places.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.6, 1.4)), Vector3(side * r.randf_range(19, 62), 0, r.randf_range(-145, 8))))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
-	for k in 5:
-		var a := TAU * k / 5.0
-		var o := Vector3(cos(a), 0, sin(a))
-		var s := Vector3(-o.z, 0, o.x) * 0.06
-		for z in [o * 0.05 - s, o * 0.05 + s, o * 0.3 + Vector3(0, 0.42, 0)]: st.add_vertex(z)
-	many(st.commit(), wind("6fae45", 0.1), places)
+	for k in [["Grass_Common_Short", 700, 0.5], ["Grass_Wispy_Short", 350, 0.5], ["Bush_Common", 60, 0.8], ["Bush_Common_Flowers", 40, 0.8], ["Fern_1", 50, 0.5], ["Flower_3_Group", 60, 0.7]]:
+		var places: Array[Transform3D] = []
+		for i in k[1]:
+			var side := 1 if i % 2 else -1
+			places.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * k[2] * r.randf_range(0.7, 1.3)), Vector3(side * r.randf_range(26, 62), 0, r.randf_range(-145, 8))))
+		many(mesh_of(k[0]), null, places)

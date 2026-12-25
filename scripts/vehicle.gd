@@ -22,7 +22,17 @@ var steer := 0.0
 var _turn := 0.0
 var _gas := 0.0
 var _shift := 0.0
+var _quiet := 0.0 ## how long it has stood still
 var _half := Vector3.ONE
+var _parts := {} ## wheels of a ready-made model, by name
+var _look := Node3D.new() ## everything one sees; on two wheels it leans
+var _rider: Node3D ## somebody of the traffic who sits in it
+var towed := false ## the traffic moves it along its lane, no physics of its own
+var hum := 0.0 ## engine of a vehicle in the traffic, 0 to 1
+static var _models := {} ## one mesh for each model, for all vehicles of its kind
+var driven := false ## somebody sits in it: the engine is heard
+var _engine: AudioStreamPlayer3D
+var _skid: AudioStreamPlayer3D
 
 static func make(vehicle_id: String) -> Vehicle:
 	var v := Vehicle.new()
@@ -56,9 +66,56 @@ func _build() -> void:
 		add_child(c)
 		box = box.merge(AABB(c.position - b.size / 2, b.size))
 	_half = Vector3(box.size.x / 2, box.end.y, box.size.z / 2)
-	for l in spec.look:
-		Style.add(self, Style.block(Vector3(l[0], l[1], l[2]), l[6], l[7], l[8]), l[9], Vector3(l[3], l[4], l[5]))
+	add_child(_look)
+	if spec.has("model"): _build_model()
+	for l in spec.get("look", []):
+		Style.add(_look, Style.block(Vector3(l[0], l[1], l[2]), l[6], l[7], l[8]), l[9], Vector3(l[3], l[4], l[5]))
 	_build_wheels()
+	_engine = _sound(spec.sound.file)
+	_skid = _sound("res://sounds/skid.ogg")
+
+## A model from a kit: it looks along +z, so it is turned round. Its wheels are taken off and go on ours, which spring, steer and roll.
+func _build_model() -> void:
+	if not _models.has(id):
+		var n: Node3D = load(spec.model.file).instantiate()
+		var parts := {}
+		for w in spec.wheels:
+			if not w.has("part"): continue
+			var q: MeshInstance3D = n.find_child(w.part, true, false)
+			parts[w.part] = Style.in_one([[q.mesh, Transform3D()]]); q.get_parent().remove_child(q); q.free()
+		var all := []
+		for q: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			var t := q.transform; var up := q.get_parent()
+			while up is Node3D and up != n: t = up.transform * t; up = up.get_parent()
+			all.append([q.mesh, t])
+		_models[id] = { "body": Style.in_one(all), "parts": parts }
+		n.free()
+	_parts = _models[id].parts
+	var m := MeshInstance3D.new()
+	m.mesh = _models[id].body
+	m.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * spec.model.get("scale", 1.0)), Vector3.ZERO)
+	_look.add_child(m)
+
+func _sound(file: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	var s: AudioStreamOggVorbis = load(file)
+	s.loop = true
+	p.stream = s
+	p.unit_size = 6.0; p.max_distance = 80.0; p.volume_db = -60.0
+	add_child(p)
+	return p
+
+func _process(dt: float) -> void:
+	if spec.has("leans") and not towed: _look.rotation.z = lerpf(_look.rotation.z, clampf(atan(speed * angular_velocity.y / G), -0.75, 0.75), 1.0 - exp(-dt * 9.0))
+	var on := driven or hum > 0.0
+	if on and not _engine.playing: _engine.play(); _skid.play()
+	if not on and _engine.playing and _engine.volume_db < -50.0: _engine.stop(); _skid.stop()
+	var revs := clampf(absf(speed) / spec.gear_top_speeds_mps[gear], 0.0, 1.05)
+	_engine.pitch_scale = lerpf(_engine.pitch_scale, spec.sound.pitch * (0.55 + 0.75 * revs + 0.15 * _gas), 1.0 - exp(-dt * 10.0))
+	_engine.volume_db = move_toward(_engine.volume_db, (-14.0 + 8.0 * _gas) if driven else -24.0 + 6.0 * hum if on else -60.0, 90.0 * dt)
+	var slide := 0.0
+	for w in wheels: if w.on and w.load > 0.0: slide = maxf(slide, w.slide)
+	_skid.volume_db = move_toward(_skid.volume_db, linear_to_db(clampf((slide - 1.2) / 4.0, 0.001, 0.4)) if driven and not towed else -60.0, 120.0 * dt)
 
 ## How the weight rests on the wheels: load = a + b x + c z, so that forces and moments round the centre of mass cancel out. Works for three wheels and for ten.
 func _build_wheels() -> void:
@@ -77,17 +134,25 @@ func _build_wheels() -> void:
 		var load: float = k.x + k.y * (w.at[0] - center_of_mass.x) + k.z * (w.at[1] - center_of_mass.z)
 		assert(load > 0, "%s: a wheel carries no weight, move the centre of mass" % id)
 		var hub := Node3D.new()
-		add_child(hub)
+		_look.add_child(hub)
 		var roll := Node3D.new()
 		hub.add_child(roll)
-		var tyre := CylinderMesh.new()
-		tyre.top_radius = w.radius; tyre.bottom_radius = w.radius; tyre.height = w.width; tyre.radial_segments = 14; tyre.rings = 1
-		Style.add(roll, tyre, "26262a", Vector3.ZERO, Vector3(0, 0, PI / 2))
-		var cap := CylinderMesh.new()
-		cap.top_radius = w.radius * 0.55; cap.bottom_radius = cap.top_radius; cap.height = w.width + 0.02; cap.radial_segments = 5; cap.rings = 1
-		Style.add(roll, cap, "c9c9c9", Vector3.ZERO, Vector3(0, 0, PI / 2))
+		if w.has("part"):
+			var own := MeshInstance3D.new()
+			own.mesh = _parts[w.part]
+			own.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * spec.model.get("scale", 1.0)), Vector3(-w.at[0] if w.has("middle") else 0.0, 0, 0))
+			roll.add_child(own)
+		elif not w.has("hidden"): _plain_wheel(roll, w)
 		wheels.append({ "at": Vector3(w.at[0], w.radius, w.at[1]), "r": float(w.radius), "steers": w.get("steers", false), "pull": (1.0 / driven if w.get("drives", false) else 0.0), "hand": w.get("handbrake", false),
-			"rest": load, "k": load / sag, "c": 2.0 * spec.damping * omega * load / G, "sag": sag, "up": minf(sag * 1.1, 0.24), "hub": hub, "roll": roll, "load": 0.0, "on": false, "slip": 0.0, "hold": 0.0 })
+			"rest": load, "k": load / sag, "c": 2.0 * spec.damping * omega * load / G, "sag": sag, "up": minf(sag * 1.1, 0.24), "hub": hub, "roll": roll, "load": 0.0, "on": false, "slip": 0.0, "slide": 0.0, "hold": 0.0 })
+
+func _plain_wheel(roll: Node3D, w: Dictionary) -> void:
+	var tyre := CylinderMesh.new()
+	tyre.top_radius = w.radius; tyre.bottom_radius = w.radius; tyre.height = w.width; tyre.radial_segments = 14; tyre.rings = 1
+	Style.add(roll, tyre, "26262a", Vector3.ZERO, Vector3(0, 0, PI / 2))
+	var cap := CylinderMesh.new()
+	cap.top_radius = w.radius * 0.55; cap.bottom_radius = cap.top_radius; cap.height = w.width + 0.02; cap.radial_segments = 5; cap.rings = 1
+	Style.add(roll, cap, "c9c9c9", Vector3.ZERO, Vector3(0, 0, PI / 2))
 
 ## Newtons at the wheels at full gas.
 func pull(g: int, v: float) -> float:
@@ -103,6 +168,7 @@ func _gears(v: float, dt: float) -> void:
 	elif gear > 0 and v < tops[gear - 1] * (0.8 if _gas > 0.5 else 0.6): gear -= 1; _shift = spec.gear_change_s * 0.6
 
 func _physics_process(dt: float) -> void:
+	if _rests(dt): return
 	var up := global_basis.y
 	var ahead := -global_basis.z
 	speed = linear_velocity.dot(ahead)
@@ -123,6 +189,9 @@ func _physics_process(dt: float) -> void:
 		elif speed > -4.0: push = gas * pull(0, absf(speed)) * 0.7
 	elif absf(speed) < 0.35: brake = 1.0 # a foot on the brake: it does not roll away by itself
 	else: push = -signf(speed) * mass * (0.35 + 0.02 * absf(speed))
+	if spec.has("leans") and up.y > 0.35: # the rider keeps it upright, unless it is knocked over
+		var tilt := up.cross(Vector3.UP).dot(ahead)
+		apply_torque(ahead * (tilt * 90.0 - angular_velocity.dot(ahead) * 9.0) * mass * 0.1)
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.6 * spec.front_area_m2)
 	var space := get_world_3d().direct_space_state
 	var com := to_global(center_of_mass)
@@ -147,7 +216,7 @@ func _wheel(w: Dictionary, dt: float, up: Vector3, com: Vector3, space: PhysicsD
 	var squeeze := clampf(reach - best, 0.0, w.up + w.sag) if w.on else 0.0
 	w.hub.position = w.at + Vector3(0, squeeze - w.sag, 0)
 	w.hub.rotation.y = -steer if w.steers else 0.0
-	w.load = 0.0
+	w.load = 0.0; w.slide = 0.0
 	if not w.on: return
 	var at: Vector3 = top - up * best
 	var arm := at - com
@@ -180,10 +249,22 @@ func _wheel(w: Dictionary, dt: float, up: Vector3, com: Vector3, space: PhysicsD
 	var ask := Vector2(fx, fy).length()
 	if ask > grip and ask > 0: fx *= grip / ask; fy *= grip / ask
 	w.slip = ask / maxf(grip, 1.0)
+	w.slide = absf(vs) if not locked else Vector2(vs, vf).length() ## how fast the rubber rubs over the road, m/s
 	apply_force(fwd * fx, at - global_position)
 	# roll_help lifts the point where the side force acts a little towards the centre of mass: fewer tips than in life
 	apply_force(side * fy, at + up * (center_of_mass.y * spec.roll_help) - global_position)
 	if not locked: w.roll.rotate_x(-vf / w.r * dt)
+
+## How far a point on the ground is from the outside of the vehicle.
+func gap(p: Vector3) -> float:
+	var q := to_local(p)
+	return Vector2(maxf(0.0, absf(q.x) - _half.x), maxf(0.0, absf(q.z) - _half.z)).length()
+
+## Places beside it to step out to, the driver's side (right) first.
+func beside() -> Array[Vector3]:
+	var x := _half.x + 0.55
+	var z: float = wheels[0].at.z * 0.6
+	return [to_global(Vector3(x, 0, z)), to_global(Vector3(-x, 0, z)), to_global(Vector3(x, 0, 0)), to_global(Vector3(-x, 0, 0)), to_global(Vector3(0, 0, _half.z + 0.7)), to_global(Vector3(0, 0, -_half.z - 0.7))]
 
 ## Is a point so near that it is about to be hit? For people: they fall before the metal is inside them.
 func about_to_hit(p: Vector3, soon := 0.05) -> bool:
@@ -191,7 +272,70 @@ func about_to_hit(p: Vector3, soon := 0.05) -> bool:
 	var m := 0.28 + absf(speed) * soon
 	return absf(q.x) < _half.x + 0.28 and absf(q.z) < _half.z + m and q.y < _half.y and q.y > -1.5
 
+## A vehicle that stands, with nobody in it and the handbrake on, sleeps and costs nothing until something touches it.
+func _rests(dt: float) -> bool:
+	if driven or not handbrake or gas != 0 or turn != 0: _quiet = 0.0; can_sleep = false; sleeping = false; return false
+	if sleeping: return true
+	_quiet = _quiet + dt if linear_velocity.length() < 0.03 and angular_velocity.length() < 0.03 and wheels.all(func(w: Dictionary) -> bool: return w.on) else 0.0
+	if _quiet > 1.0: can_sleep = true; sleeping = true; _quiet = 0.0; speed = 0.0
+	return sleeping
+
+## In the traffic: no physics, somebody else says where it is.
+func tow() -> void:
+	towed = true; freeze_mode = FREEZE_MODE_KINEMATIC; freeze = true; handbrake = false; driven = false; gas = 0; turn = 0
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	set_physics_process(false); set_process(false)
+
+## Back to real physics, with the speed it has.
+func let_go() -> void:
+	if not towed: return
+	towed = false; hum = 0.0; freeze = false; can_sleep = false; sleeping = false
+	set_physics_process(true); set_process(true)
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT; reset_physics_interpolation()
+	linear_velocity = -global_basis.z * speed; angular_velocity = Vector3.ZERO; handbrake = false
+
+## Is another vehicle nearer than this? Two boxes seen from above.
+func touches(o: Vehicle, margin: float) -> bool:
+	var d := o.global_position - global_position
+	if absf(d.y) > 3.0: return false
+	for q: Basis in [global_basis, o.global_basis]:
+		for n: Vector3 in [q.x, q.z]:
+			if absf(d.dot(n)) > _half.x * absf(global_basis.x.dot(n)) + _half.z * absf(global_basis.z.dot(n)) + o._half.x * absf(o.global_basis.x.dot(n)) + o._half.z * absf(o.global_basis.z.dot(n)) + margin: return false
+	return true
+
+func half() -> Vector3: return _half
+
+## Where the one on the seat is, in this picture.
+func seat() -> Transform3D:
+	var s: Array = spec.seat
+	return (global_transform if towed else get_global_transform_interpolated()) * _look.transform * Transform3D(Basis(), Vector3(s[0], s[1], s[2]))
+
+func ridden_by(number: int) -> void: # -1: nobody
+	if _rider: _rider.queue_free(); _rider = null
+	if number < 0 or not spec.has("seat"): return
+	_rider = Person.sitting(number)
+	_look.add_child(_rider); _rider.position = Vector3(spec.seat[0], spec.seat[1], spec.seat[2])
+
+func honk() -> void:
+	if not has_node("horn"): var p := AudioStreamPlayer3D.new(); p.name = "horn"; p.unit_size = 7.0; p.max_distance = 90.0; p.volume_db = -9.0; add_child(p)
+	var h: AudioStreamPlayer3D = $horn
+	if h.playing: return
+	h.stream = load("res://sounds/honk_%d.wav" % (3 if mass < 700 else 1 if mass < 2500 else 2)); h.pitch_scale = 1.25 if mass < 300 else 1.0; h.play()
+
+## A bang when the speed changes at once; called by the one who watches it.
+var _was := Vector3.ZERO
+var _bang := 0.0
+var crashes := 0
+func listen(dt: float) -> void:
+	_bang -= dt; var j := (linear_velocity - _was).length(); _was = linear_velocity
+	if j < 1.3 or _bang > 0: return
+	_bang = 0.35; crashes += 1
+	if not has_node("crash"): var p := AudioStreamPlayer3D.new(); p.name = "crash"; p.unit_size = 9.0; p.max_distance = 90.0; add_child(p)
+	$crash.stream = load("res://sounds/impact_%d.wav" % (1 + randi() % 3)); $crash.volume_db = clampf(-16.0 + j * 2.0, -14.0, 0.0); $crash.pitch_scale = randf_range(0.85, 1.15); $crash.play()
+
 func put(where: Transform3D) -> void:
+	_was = Vector3.ZERO
+	can_sleep = false; sleeping = false; _quiet = 0.0
 	global_transform = where
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO

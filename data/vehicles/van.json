@@ -1,0 +1,31 @@
+{
+ "name": "Delivery van",
+ "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "mass_kg": 1900,
+ "power_w": 54000,
+ "gear_top_speeds_mps": [6.5, 12, 19, 27],
+ "gear_change_s": 0.36,
+ "steering_lock_rad": 0.6,
+ "side_pull_mps2": 4.1,
+ "steering_turns_per_s": 2.2,
+ "braking_mps2": 6.2,
+ "front_area_m2": 3.0,
+ "tyre_grip": 0.88,
+ "roll_help": 0.5,
+ "centre_of_mass": [0, 0.8, -0.23],
+ "spring_hz": 1.55,
+ "damping": 0.36,
+ "wheels": [
+  { "at": [-0.981, -1.291], "radius": 0.352, "width": 0.526, "part": "wheel-front-left", "steers": true, "drives": true },
+  { "at": [0.981, -1.291], "radius": 0.352, "width": 0.526, "part": "wheel-front-right", "steers": true, "drives": true },
+  { "at": [-0.981, 1.075], "radius": 0.352, "width": 0.526, "part": "wheel-back-left", "handbrake": true },
+  { "at": [0.981, 1.075], "radius": 0.352, "width": 0.526, "part": "wheel-back-right", "handbrake": true }
+ ],
+ "solid": [
+  [2.24, 1.27, 4.02, 0, 0.94, 0],
+  [1.99, 1.86, 3.89, 0, 2.53, 0.0]
+ ],
+ "model": { "file": "res://models/vehicles/van.glb"  },
+ "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.78  },
+ "camera": [6.5, 3.9]
+}

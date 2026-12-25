@@ -1,0 +1,15 @@
+# The city data
+
+Made by `tools/make_city.py` from open data. **Licence: [Open Database Licence (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/)**, not MIT. Whoever passes on a changed version of this data does so under the same licence and names these sources:
+
+| Source | What for | Licence |
+| --- | --- | --- |
+| [Mangaluru in 3D, Mangalore OSS](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io) | the main road: buildings, lamps, poles, walls, trees, crossings, widths, heights of the road | MIT, Copyright (c) 2026 Mangalore OSS contributors |
+| © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | streets, names, water, buildings | ODbL 1.0 |
+| [Google Open Buildings](https://sites.research.google/gr/open-buildings/) | most outlines of buildings | CC BY 4.0 or ODbL 1.0; used under ODbL |
+| Copernicus GLO-30 | heights of the ground | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| [Tree heights by Meta and the World Resources Institute](https://registry.opendata.aws/dataforgood-fb-forests/) | where trees stand and how high | CC BY 4.0 |
+
+**Changed:** outlines made simpler, sources moved onto each other, gaps filled. **Invented or estimated:** many heights of buildings, colours, styles, which houses have shops, plants under the trees, trees in the south where nobody measured any.
+
+`buildings.json`, `footpaths.json`, `net.json` (lanes and junctions), `things.json`, `heights.bin` (ground, 4 m grid), `ground.bin` (a picture with the distance to the next street, house and water), `city.json`. Metres; x east, y north; zero is 12.87586 N, 74.8450592 E.

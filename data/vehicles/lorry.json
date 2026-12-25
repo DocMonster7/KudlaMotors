@@ -1,0 +1,32 @@
+{
+ "name": "Mini lorry",
+ "source": "mass, power, gears, steering of the mini lorry \"ace\": Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
+ "mass_kg": 1400,
+ "power_w": 19000,
+ "gear_top_speeds_mps": [5, 8.8, 13.4, 18, 22],
+ "gear_change_s": 0.36,
+ "steering_lock_rad": 0.55,
+ "side_pull_mps2": 4.4,
+ "steering_turns_per_s": 2.3,
+ "braking_mps2": 6,
+ "front_area_m2": 1.5,
+ "tyre_grip": 0.88,
+ "roll_help": 0.3,
+ "centre_of_mass": [0, 0.6, -0.12],
+ "spring_hz": 2.0,
+ "damping": 0.32,
+ "wheels": [
+  { "at": [-0.65, -1.22], "radius": 0.27, "width": 0.17, "part": "wheel-front-left", "steers": true },
+  { "at": [0.65, -1.22], "radius": 0.27, "width": 0.17, "part": "wheel-front-right", "steers": true },
+  { "at": [-0.65, 0.88], "radius": 0.27, "width": 0.19, "part": "wheel-back-left", "handbrake": true, "drives": true },
+  { "at": [0.65, 0.88], "radius": 0.27, "width": 0.19, "part": "wheel-back-right", "handbrake": true, "drives": true }
+ ],
+ "solid": [
+  [1.48, 0.75, 3.8, 0, 0.72, 0],
+  [1.4, 0.75, 1.25, 0, 1.4, -1.2],
+  [1.4, 0.5, 2.3, 0, 1.3, 0.7]
+ ],
+ "camera": [6.2, 2.6],
+ "model": { "file": "res://models/vehicles/lorry.glb"  },
+ "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.8  }
+}

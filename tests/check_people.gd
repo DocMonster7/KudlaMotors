@@ -15,7 +15,7 @@ func _run() -> void:
 	v.add_to_group("vehicles"); root.add_child(v)
 	v.put(Transform3D(Basis(), Vector3(-2.2, 0.05, 30)))
 	var line: Array[Vector3] = [Vector3(-2.3, 0, 8), Vector3(-2.0, 0, 8)]
-	var p := Person.make(line, { "top": "c2185b", "legs": "c2185b", "skirt": 0.86 })
+	var p := Person.make(line, 1)
 	root.add_child(p)
 	print(v.spec.name, " at ", kmh, " km/h")
 	for i in 60: await physics_frame

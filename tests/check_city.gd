@@ -1,0 +1,54 @@
+extends SceneTree
+## The city as a player meets it: ground, houses, driving over long ways, taking a car out of the traffic, two-wheelers, build mode, info display, clock.
+## godot --headless --fixed-fps 120 --path . --script res://tests/check_city.gd
+var bad := 0
+var m: Node
+func _initialize() -> void: _run.call_deferred()
+func ok(what: bool, say: String) -> void:
+	if not what: bad += 1
+	print("  ", "ok   " if what else "FAIL ", say)
+func wait(s: float) -> void: for i in int(s * 120): await physics_frame
+func hold(keys: Array, s: float) -> void:
+	for k in keys: Input.action_press(k)
+	await wait(s)
+	for k in keys: Input.action_release(k)
+func tap(key: Key) -> void:
+	for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = key; e.pressed = down; Input.parse_input_event(e); await wait(0.05)
+func feet() -> Vector3: return m.player._base.origin
+func _run() -> void:
+	m = load("res://main.tscn").instantiate(); root.add_child(m); m.builder.file = "user://check-built.json"
+	for c in m.builder._built.keys(): m.builder.demolish(c)
+	await wait(1.5)
+	print("City")
+	var c: City = m.city
+	ok(absf(feet().y - c.height(feet().x, feet().z)) < 0.25, "starts on the ground")
+	ok(m.FLEET.all(func(id: String) -> bool: var v: Vehicle = m.cars[id]; return absf(v.global_position.y - c.height(v.global_position.x, v.global_position.z)) < 0.25), "%d vehicles are parked on the street" % m.FLEET.size())
+	var r := RandomNumberGenerator.new(); r.seed = 5; var worst := 0.0; var n := 0; var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	for i in 60: # solid ground and drawn ground are the same, in ten far places
+		if i % 6 == 0: var l: Traffic.Path = m.traffic.lanes[r.randi() % m.traffic.lanes.size()]; var q := l.p[l.p.size() / 2]; m.player.put(Vector3(q.x, 0, q.y)); c.fetch(Vector3(q.x, 0, q.y)); m.player.put(c.on_ground(q.x, q.y)); await wait(0.1)
+		var f := feet() + Vector3(r.randf_range(-3, 3), 0, r.randf_range(-3, 3)); var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(f + Vector3(0, 2.5, 0), f - Vector3(0, 4, 0), Vehicle.LAYER_WORLD))
+		if hit: n += 1; worst = maxf(worst, absf(hit.position.y - c.height(hit.position.x, hit.position.z)) if hit.normal.y > 0.7 and hit.position.y < c.height(f.x, f.z) + 0.4 else 0.0)
+	ok(n == 60 and worst < 0.35, "ground is solid at %d of 60 spots, at most %.2f m off" % [n, worst])
+	# long drives, by itself
+	for id in ["car", "bike", "scooter", "bus"]:
+		m.player.put(m.start); c.fetch(m.start); m.me = null; m.args["drive"] = true; m._lane = -1; await wait(0.2); m._bring(m.cars[id]); m.take(id); var v: Vehicle = m.me; var way := 0.0; var was := v.global_position; var low := 0.0; var fell := 0; var fast := 0.0
+		for i in 140: await wait(0.25); way += v.global_position.distance_to(was); was = v.global_position; low = maxf(low, absf(was.y - c.height(was.x, was.z))); fell += int(v.global_basis.y.y < 0.5); fast = maxf(fast, v.speed)
+		ok(way > 60 and low < 0.6 and fell == 0, "%s: %.0f m in 35 s through the city, up to %.0f km/h, %d bangs" % [v.spec.name, way, fast * 3.6, v.crashes])
+		m.args.erase("drive"); v.gas = 0; v.linear_velocity = Vector3.ZERO; v.angular_velocity = Vector3.ZERO; await hold(["hand"], 1.0); v.linear_velocity = Vector3.ZERO; m.get_out(); await wait(0.2)
+		ok(m.me == null and m.player.visible, "gets out of it again"); v.put(m.home(m.FLEET.find(id))); v.handbrake = true
+	# one of the traffic
+	var t: Traffic.Car = m.traffic.cars.filter(func(k: Traffic.Car) -> bool: return k.near and k.state == Traffic.DRIVE)[0]; var tv := t.v
+	m.get_in(tv); ok(m.me == tv and not tv.towed and tv.driven and not m.traffic.cars.any(func(k: Traffic.Car) -> bool: return k.v == tv), "takes over a %s from the traffic" % tv.spec.name)
+	var a := tv.global_position; await hold(["gas"], 3.0); ok(tv.global_position.distance_to(a) > 2.0, "and drives it"); await hold(["back"], 1.0); tv.linear_velocity = Vector3.ZERO; await wait(0.1); m.get_out()
+	# build mode
+	await tap(KEY_B); var b: Builder = m.builder; ok(b.on, "B opens build mode"); var at := b.cell(feet()) + Vector2i(3, 0)
+	b.build(at, 0, 1); await wait(0.2); var p := b._place(at); var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 40, 0), p - Vector3(0, 2, 0), Vehicle.LAYER_WORLD))
+	ok(b.count() == 1 and hit and hit.collider.get_parent() == b, "a house is built and solid"); b.save_all(); b.demolish(at); ok(b.count() == 0, "taken away"); b.load_all(); ok(b.count() == 1, "and comes back from the file")
+	for i in b.pieces().size(): b.build(at + Vector2i(i % 6, i / 6 + 20), i, i % 4)
+	ok(b.count() == b.pieces().size() + 1, "all %d pieces can be built" % b.pieces().size()); await tap(KEY_B); ok(not b.on and m.cam.current, "B closes it"); DirAccess.remove_absolute(ProjectSettings.globalize_path(b.file))
+	await tap(KEY_F3); await wait(0.4); ok(m.info.visible and m.info._text.text.contains("1% low"), "F3 shows the numbers"); await tap(KEY_F3); ok(not m.info.visible, "and hides them")
+	var h: String = m.day.clock(); await tap(KEY_N); ok(m.day.clock() != h, "N: %s becomes %s" % [h, m.day.clock()])
+	for i in 11: m.day.on_hour()
+	await wait(0.6); ok(m.day.night > 0.9, "at %s it is night" % m.day.clock())
+	print("CITY failed ", bad)
+	quit(bad)

@@ -1,11 +1,11 @@
 #!/bin/bash
-# All checks, side by side, without a window. GODOT=/path/to/godot tests/run.sh
+# All checks, side by side, without a window. GODOT=/path/to/godot tests/run.sh [all | drive | people | city]   JOBS=10 at the same time
 cd "$(dirname "$0")/.." || exit 1
-G=${GODOT:-godot}; T=$(mktemp -d); bad=0
+export G=${GODOT:-godot} T=$(mktemp -d); bad=0; what=${1:-all}
 "$G" --headless --path . --import >/dev/null 2>&1
-for i in auto car bus; do
-  timeout 100 "$G" --headless --fixed-fps 120 --path . --script res://tests/check_drive.gd -- $i >"$T/1$i" 2>&1 &
-  timeout 100 "$G" --headless --fixed-fps 120 --path . --script res://tests/check_people.gd -- $i 30 >"$T/2$i" 2>&1 &
-done; wait
-for f in "$T"/*; do grep -v -E '^$|^Godot' "$f"; grep -q 'failed 0$' "$f" && ! grep -q 'SCRIPT ERROR' "$f" || bad=1; done
-rm -r "$T"; [ $bad = 0 ] && echo "ALL CHECKS PASS" || echo "SOMETHING FAILS"; exit $bad
+{ [[ $what =~ all|city ]] && { echo "3player 120 check_player.gd -- --track"; echo "3city 120 check_city.gd"
+    for p in 0,0 -290,690 -330,60 -300,-560; do echo "4traffic$p 60 check_traffic.gd -- --at=$p --people=30 3"; done; }
+  for i in data/vehicles/*.json; do i=$(basename "$i" .json); [[ $what =~ all|drive ]] && echo "1$i 120 check_drive.gd -- $i"; [[ $what =~ all|people ]] && echo "2$i 120 check_people.gd -- $i 30"; done; } |
+  xargs -P "${JOBS:-10}" -L 1 sh -c 'f=$1; t=$2; c=$3; shift 3; timeout 110 "$G" --headless --fixed-fps $t --path . --script res://tests/$c "$@" >"$T/$f" 2>&1' sh
+for f in "$T"/*; do grep -E '^[A-Z][A-Za-z -]*( at .*)?$|^  |failed|SCRIPT|gd:' "$f" | grep -v -E 'at: .*(cpp|core/)|^Godot|ObjectDB'; grep -q 'failed 0$' "$f" && ! grep -q 'SCRIPT ERROR' "$f" || { bad=1; echo "^^^ $(basename "$f") FAILS"; }; done
+rm -r "$T"; [ $bad = 0 ] && echo "ALL CHECKS PASS ($what)" || echo "SOMETHING FAILS ($what)"; exit $bad

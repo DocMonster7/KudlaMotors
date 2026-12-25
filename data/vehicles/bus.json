@@ -1,18 +1,30 @@
 {
-  "name": "City bus",
-  "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here",
-  "mass_kg": 13000, "power_w": 84000, "gear_top_speeds_mps": [3.2, 5.6, 9.2, 14, 20], "gear_change_s": 0.6,
-  "steering_lock_rad": 0.6, "side_pull_mps2": 2.9, "steering_turns_per_s": 1.35, "braking_mps2": 5, "front_area_m2": 4.6,
-  "tyre_grip": 0.78, "roll_help": 0.25, "centre_of_mass": [0, 1.1, 0.1], "spring_hz": 1.35, "damping": 0.4,
-  "wheels": [
-    { "at": [-1.02, -3.25], "radius": 0.48, "width": 0.28, "steers": true }, { "at": [1.02, -3.25], "radius": 0.48, "width": 0.28, "steers": true },
-    { "at": [-0.95, 2.15], "radius": 0.48, "width": 0.5, "drives": true, "handbrake": true }, { "at": [0.95, 2.15], "radius": 0.48, "width": 0.5, "drives": true, "handbrake": true }
-  ],
-  "solid": [[2.4, 2.4, 10.3, 0, 1.75, 0]],
-  "look": [
-    [2.46, 1.15, 10.4, 0, 1.0, 0, 1, 1, 0, "2f80c2"], [2.47, 0.16, 10.42, 0, 1.5, 0, 1, 1, 0, "f4f1e8"], [2.42, 0.95, 10.3, 0, 2.05, 0, 0.97, 0.985, 0, "8cc4d6"], [2.46, 0.5, 10.4, 0, 2.75, 0, 0.9, 0.97, 0, "f4f1e8"],
-    [1.7, 0.34, 0.06, 0, 2.72, -5.2, 1, 1, 0.1, "1c1c1f"], [2.44, 0.95, 0.12, 0, 2.05, -1.8, 0.97, 1, 0, "2f80c2"], [2.44, 0.95, 0.12, 0, 2.05, 0.2, 0.97, 1, 0, "2f80c2"], [2.44, 0.95, 0.12, 0, 2.05, 2.2, 0.97, 1, 0, "2f80c2"], [2.44, 0.95, 0.12, 0, 2.05, 4.0, 0.97, 1, 0, "2f80c2"],
-    [0.4, 0.26, 0.06, -0.9, 0.85, -5.21, 1, 1, 0, "fff4c2"], [0.4, 0.26, 0.06, 0.9, 0.85, -5.21, 1, 1, 0, "fff4c2"], [2.5, 0.22, 0.2, 0, 0.5, -5.18, 1, 1, 0, "2b2b2b"], [0.22, 0.4, 0.06, -1.05, 1.0, 5.21, 1, 1, 0, "d62828"], [0.22, 0.4, 0.06, 1.05, 1.0, 5.21, 1, 1, 0, "d62828"]
-  ],
-  "camera": [13.5, 4.6]
+ "name": "City bus",
+ "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
+ "mass_kg": 13000,
+ "power_w": 84000,
+ "gear_top_speeds_mps": [3.2, 5.6, 9.2, 14, 20],
+ "gear_change_s": 0.6,
+ "steering_lock_rad": 0.6,
+ "side_pull_mps2": 2.9,
+ "steering_turns_per_s": 1.35,
+ "braking_mps2": 5,
+ "front_area_m2": 4.6,
+ "tyre_grip": 0.78,
+ "roll_help": 0.25,
+ "centre_of_mass": [0, 1.1, 0.1],
+ "spring_hz": 1.35,
+ "damping": 0.4,
+ "wheels": [
+  { "at": [-1.02, -3.25], "radius": 0.48, "width": 0.28, "part": "wheel-front-left", "steers": true },
+  { "at": [1.02, -3.25], "radius": 0.48, "width": 0.28, "part": "wheel-front-right", "steers": true },
+  { "at": [-0.93, 2.15], "radius": 0.48, "width": 0.5, "part": "wheel-back-left", "handbrake": true, "drives": true },
+  { "at": [0.93, 2.15], "radius": 0.48, "width": 0.5, "part": "wheel-back-right", "handbrake": true, "drives": true }
+ ],
+ "solid": [
+  [2.4, 2.4, 10.3, 0, 1.75, 0]
+ ],
+ "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.55  },
+ "camera": [13.5, 4.6],
+ "model": { "file": "res://models/vehicles/bus.glb"  }
 }
