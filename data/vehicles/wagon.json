@@ -1,14 +1,11 @@
 {
  "name": "Wagon",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [4.395, 1.735, 1.69],
+ "size_like": "Maruti Suzuki Ertiga (length, width without mirrors, height)",
  "mass_kg": 1250,
  "power_w": 60000,
- "gear_top_speeds_mps": [
-  8.5,
-  16,
-  25,
-  35
- ],
+ "gear_top_speeds_mps": [8.5, 16, 25, 35],
  "gear_change_s": 0.28,
  "steering_lock_rad": 0.6,
  "side_pull_mps2": 5.2,
@@ -17,84 +14,20 @@
  "front_area_m2": 0.75,
  "tyre_grip": 0.92,
  "roll_help": 0.32,
- "centre_of_mass": [
-  0,
-  0.52,
-  -0.15
- ],
+ "centre_of_mass": [0, 0.3, -0.165],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {
-   "at": [
-    -1.004,
-    -1.224
-   ],
-   "radius": 0.36,
-   "width": 0.4,
-   "part": "wheel-front-left",
-   "steers": true,
-   "drives": true
-  },
-  {
-   "at": [
-    1.004,
-    -1.224
-   ],
-   "radius": 0.36,
-   "width": 0.4,
-   "part": "wheel-front-right",
-   "steers": true,
-   "drives": true
-  },
-  {
-   "at": [
-    -1.004,
-    1.197
-   ],
-   "radius": 0.36,
-   "width": 0.4,
-   "part": "wheel-back-left",
-   "handbrake": true
-  },
-  {
-   "at": [
-    1.004,
-    1.197
-   ],
-   "radius": 0.36,
-   "width": 0.4,
-   "part": "wheel-back-right",
-   "handbrake": true
-  }
+  {"at": [-0.726, -1.345], "radius": 0.287, "width": 0.289, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.726, -1.345], "radius": 0.287, "width": 0.289, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.726, 1.315], "radius": 0.287, "width": 0.289, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.726, 1.315], "radius": 0.287, "width": 0.289, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [
-   2.4,
-   0.75,
-   4.0,
-   0,
-   0.72,
-   0
-  ],
-  [
-   2.1,
-   1.6,
-   2.32,
-   0,
-   1.85,
-   0.25
-  ]
+  [1.735, 0.433, 4.395, 0.0, 0.415, 0.0],
+  [1.518, 0.923, 2.549, 0.0, 1.067, 0.275]
  ],
- "model": {
-  "file": "res://models/vehicles/wagon.glb"
- },
- "sound": {
-  "file": "res://sounds/engine.ogg",
-  "pitch": 0.92
- },
- "camera": [
-  7,
-  3.1
- ]
+ "model": {"file": "res://models/vehicles/wagon.glb", "scale": [0.7229, 0.5768, 1.0987], "wheel_scale": [0.7229, 0.7961, 0.7961]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.92},
+ "camera": [7, 3.1]
 }

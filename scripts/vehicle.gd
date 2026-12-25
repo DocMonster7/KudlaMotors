@@ -92,8 +92,13 @@ func _build_model() -> void:
 	_parts = _models[id].parts
 	var m := MeshInstance3D.new()
 	m.mesh = _models[id].body
-	m.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * spec.model.get("scale", 1.0)), Vector3.ZERO)
+	m.transform = Transform3D(Basis(Vector3.UP, PI).scaled(_size("scale")), Vector3.ZERO)
 	_look.add_child(m)
+
+## The model is stretched to the size of the real vehicle: size_m in its file. Wheels stay round.
+func _size(which: String) -> Vector3:
+	var k: Array = spec.model.get(which, [1, 1, 1])
+	return Vector3(k[0], k[1], k[2])
 
 func _sound(file: String) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
@@ -140,7 +145,7 @@ func _build_wheels() -> void:
 		if w.has("part"):
 			var own := MeshInstance3D.new()
 			own.mesh = _parts[w.part]
-			own.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * spec.model.get("scale", 1.0)), Vector3(-w.at[0] if w.has("middle") else 0.0, 0, 0))
+			own.transform = Transform3D(Basis(Vector3.UP, PI).scaled(_size("wheel_scale")), Vector3(-w.at[0] if w.has("middle") else 0.0, 0, 0))
 			roll.add_child(own)
 		elif not w.has("hidden"): _plain_wheel(roll, w)
 		wheels.append({ "at": Vector3(w.at[0], w.radius, w.at[1]), "r": float(w.radius), "steers": w.get("steers", false), "pull": (1.0 / driven if w.get("drives", false) else 0.0), "hand": w.get("handbrake", false),

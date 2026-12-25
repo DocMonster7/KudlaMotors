@@ -1,14 +1,11 @@
 {
  "name": "Compact",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [3.86, 1.735, 1.52],
+ "size_like": "Maruti Suzuki Swift (length, width without mirrors, height)",
  "mass_kg": 900,
  "power_w": 42000,
- "gear_top_speeds_mps": [
-  8,
-  14.5,
-  22,
-  31
- ],
+ "gear_top_speeds_mps": [8, 14.5, 22, 31],
  "gear_change_s": 0.28,
  "steering_lock_rad": 0.6,
  "side_pull_mps2": 5.2,
@@ -17,84 +14,20 @@
  "front_area_m2": 0.75,
  "tyre_grip": 0.92,
  "roll_help": 0.32,
- "centre_of_mass": [
-  0,
-  0.52,
-  -0.07
- ],
+ "centre_of_mass": [0, 0.299, -0.079],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {
-   "at": [
-    -0.89,
-    -1.018
-   ],
-   "radius": 0.308,
-   "width": 0.4,
-   "part": "wheel-front-left",
-   "steers": true,
-   "drives": true
-  },
-  {
-   "at": [
-    0.89,
-    -1.018
-   ],
-   "radius": 0.308,
-   "width": 0.4,
-   "part": "wheel-front-right",
-   "steers": true,
-   "drives": true
-  },
-  {
-   "at": [
-    -0.89,
-    1.149
-   ],
-   "radius": 0.308,
-   "width": 0.4,
-   "part": "wheel-back-left",
-   "handbrake": true
-  },
-  {
-   "at": [
-    0.89,
-    1.149
-   ],
-   "radius": 0.308,
-   "width": 0.4,
-   "part": "wheel-back-right",
-   "handbrake": true
-  }
+  {"at": [-0.702, -1.156], "radius": 0.249, "width": 0.315, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.702, -1.156], "radius": 0.249, "width": 0.315, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.702, 1.304], "radius": 0.249, "width": 0.315, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.702, 1.304], "radius": 0.249, "width": 0.315, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [
-   2.2,
-   0.75,
-   3.4,
-   0,
-   0.72,
-   0
-  ],
-  [
-   1.9000000000000001,
-   1.25,
-   1.97,
-   0,
-   1.67,
-   0.25
-  ]
+  [1.735, 0.432, 3.86, 0.0, 0.415, 0.0],
+  [1.498, 0.72, 2.237, 0.0, 0.962, 0.284]
  ],
- "model": {
-  "file": "res://models/vehicles/compact.glb"
- },
- "sound": {
-  "file": "res://sounds/engine.ogg",
-  "pitch": 1.08
- },
- "camera": [
-  6.2,
-  2.8
- ]
+ "model": {"file": "res://models/vehicles/compact.glb", "scale": [0.7886, 0.5758, 1.1353], "wheel_scale": [0.7886, 0.8085, 0.8085]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.08},
+ "camera": [6.2, 2.8]
 }
