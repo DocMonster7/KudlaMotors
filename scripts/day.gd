@@ -10,12 +10,13 @@ var _head := SpotLight3D.new()
 var _t := 0.0
 var _haze := Color.BLACK
 const DAY_FOG := Color("bfe2f2")
-const NIGHT_FOG := Color("141c30")
-const DUSK_FOG := Color("e8b48c")
+const NIGHT_FOG := Color("1c2744")
+const DUSK_FOG := Color("d9a9a0")
 
 func _init(m: Node) -> void: main = m
 
 func _ready() -> void:
+	process_priority = 100 # after Sky3D, which writes its own brown ambient light ten times a second
 	sky = Sky3D.new(); add_child(sky)
 	sky.fog_enabled = false; sky.minutes_per_day = 48.0; sky.current_time = float(main.args.get("hour", 9.5)); sky.update_interval = 0.1
 	sky.tod.year = 2026; sky.tod.month = 4; sky.tod.day = 10
@@ -25,7 +26,7 @@ func _ready() -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR; e.fog_enabled = true; e.fog_density = 0.0016; e.fog_sky_affect = 0.0; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	for l: DirectionalLight3D in [sky.sun, sky.moon]:
-		l.shadow_normal_bias = 2.5; l.shadow_bias = 0.06; l.shadow_blur = 1.4; l.directional_shadow_max_distance = 90; l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		l.shadow_normal_bias = 2.5; l.shadow_bias = 0.06; l.shadow_blur = 1.2; l.directional_shadow_max_distance = 120; l.directional_shadow_split_1 = 0.16; l.directional_shadow_fade_start = 0.7; l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sky.moon.shadow_enabled = false
 	for i in 6:
 		var o := OmniLight3D.new(); o.light_color = Color("ffd9a0"); o.omni_range = 15; o.light_energy = 0; o.visible = false; o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(o); _lamps.append(o)
@@ -39,12 +40,13 @@ func _process(dt: float) -> void:
 	night = clampf(0.5 - up * 4.0, 0.0, 1.0); var dusk := clampf(1.0 - absf(up - 0.03) * 6.0, 0.0, 1.0); var e := sky.environment
 	var haze := DAY_FOG.lerp(NIGHT_FOG, night).lerp(DUSK_FOG, dusk * 0.55); e.fog_light_color = haze
 	if not _haze.is_equal_approx(haze): _haze = haze; sky.sky.ground_color = haze # the sky under the horizon, behind the last houses
-	e.ambient_light_color = Color("cfe3f5").lerp(Color("5f78b8"), night); e.ambient_light_energy = lerpf(0.42, 1.15, night)
+	sky.sun.light_color = Color.WHITE.lerp(Color("ffcba0"), clampf(1.0 - up * 2.2, 0.0, 1.0)); sky.sun.light_energy = clampf(up * 9.0, 0.0, 1.15) # softer when it stands low
+	e.ambient_light_color = Color("cfe3f5").lerp(Color("6f88c8"), night).lerp(Color("c3a9c9"), dusk * 0.5); e.ambient_light_energy = lerpf(0.55, 0.42, night)
 	var v: Vehicle = main.me
 	_head.visible = night > 0.3 and v != null
 	if _head.visible: _head.light_energy = night * 9.0; _head.global_transform = v.get_global_transform_interpolated().translated_local(Vector3(0, 0.8, -v._half.z - 0.1)).rotated_local(Vector3.RIGHT, -0.13)
 	_t -= dt
 	if _t > 0 or not main.city: return
-	_t = 0.4; main.city.night(night)
+	_t = 0.4; main.city.night(night); if main.picture: main.picture.night = night
 	var at: Vector3 = v.global_position if v else main.player.where(); var l: Array = main.city.lamps_near(at, 60.0) if night > 0.3 else []
-	for i in _lamps.size(): _lamps[i].visible = i < l.size(); if i < l.size(): _lamps[i].position = l[i] + Vector3(0, 5.6, 0); _lamps[i].light_energy = night * 2.2
+	for i in _lamps.size(): _lamps[i].visible = i < l.size(); if i < l.size(): _lamps[i].position = l[i] + Vector3(0, 5.6, 0); _lamps[i].light_energy = night * 1.6

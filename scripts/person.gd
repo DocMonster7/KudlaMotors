@@ -110,7 +110,7 @@ static func _cloth() -> StandardMaterial3D:
 	if not _mat:
 		_mat = StandardMaterial3D.new()
 		_mat.vertex_color_use_as_albedo = true; _mat.vertex_color_is_srgb = true
-		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; _mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT; _mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED # skirts and sleeves are open below
 	return _mat
 

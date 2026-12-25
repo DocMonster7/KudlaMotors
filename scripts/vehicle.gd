@@ -134,6 +134,7 @@ func _build_wheels() -> void:
 		var load: float = k.x + k.y * (w.at[0] - center_of_mass.x) + k.z * (w.at[1] - center_of_mass.z)
 		assert(load > 0, "%s: a wheel carries no weight, move the centre of mass" % id)
 		var hub := Node3D.new()
+		hub.position = Vector3(w.at[0], w.radius, w.at[1]) # its place at rest; vehicles of the traffic have no springs that would put it there
 		_look.add_child(hub)
 		var roll := Node3D.new()
 		hub.add_child(roll)

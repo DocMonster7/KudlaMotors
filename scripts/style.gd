@@ -8,7 +8,7 @@ static func mat(hex: String, two_sided := false) -> StandardMaterial3D:
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(hex)
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		m.roughness = 0.9
 		if two_sided: m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -52,13 +52,13 @@ static func toon(n: Node) -> void:
 static func toon_mesh(mesh: Mesh) -> void:
 	for i in mesh.get_surface_count():
 		var k := mesh.surface_get_material(i) as BaseMaterial3D
-		if k: k.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; k.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; k.metallic = 0.0
+		if k: k.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT; k.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; k.metallic = 0.0
 
 ## For meshes with their colours in their points.
 static func painted() -> StandardMaterial3D:
 	if not _mats.has("painted"):
 		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT; m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mats["painted"] = m
 	return _mats["painted"]
 
@@ -66,7 +66,7 @@ static func painted() -> StandardMaterial3D:
 static func sways() -> ShaderMaterial:
 	if not _mats.has("sways"):
 		var s := Shader.new()
-		s.code = "shader_type spatial; render_mode cull_disabled, diffuse_toon, specular_disabled; varying float hue; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; hue=fract(w.x*.37+w.z*.73); float t=TIME*1.3+w.x*.3+w.z*.2; float k=VERTEX.y*VERTEX.y*.0012; VERTEX.x+=sin(t)*k; VERTEX.z+=sin(t*.8+1.)*k*.6; VERTEX.y+=sin(t*1.9+VERTEX.x*1.5)*.02*length(VERTEX.xz)*step(2.,VERTEX.y); } void fragment(){ vec3 c=pow(COLOR.rgb,vec3(2.2)); ALBEDO=c*mix(vec3(.82,.92,.8),vec3(1.2,1.08,.95),hue); }"
+		s.code = "shader_type spatial; render_mode cull_disabled, diffuse_lambert, specular_disabled; varying float hue; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; hue=fract(w.x*.37+w.z*.73); float t=TIME*1.3+w.x*.3+w.z*.2; float k=VERTEX.y*VERTEX.y*.0012; VERTEX.x+=sin(t)*k; VERTEX.z+=sin(t*.8+1.)*k*.6; VERTEX.y+=sin(t*1.9+VERTEX.x*1.5)*.02*length(VERTEX.xz)*step(2.,VERTEX.y); } void fragment(){ vec3 c=pow(COLOR.rgb,vec3(2.2)); ALBEDO=c*mix(vec3(.82,.92,.8),vec3(1.2,1.08,.95),hue); }"
 		var m := ShaderMaterial.new()
 		m.shader = s
 		_mats["sways"] = m

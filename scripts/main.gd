@@ -13,6 +13,7 @@ var city: City
 var traffic: Traffic
 var crowd: Crowd
 var info: Info
+var picture: Look
 var builder: Builder
 var day: Day
 var look := Theme.new()
@@ -56,6 +57,7 @@ func _ready() -> void:
 	label.add_theme_font_size_override("font_size", 23); label.add_theme_color_override("font_outline_color", Color("22252b")); label.add_theme_constant_override("outline_size", 8)
 	var ui := CanvasLayer.new()
 	ui.add_child(label); add_child(ui)
+	if not args.has("raw"): picture = Look.new(); add_child(picture)
 	info = Info.new(self); add_child(info); info.visible = args.has("info")
 	builder = Builder.new(self); add_child(builder)
 	if args.has("vehicle") or args.has("drive"):

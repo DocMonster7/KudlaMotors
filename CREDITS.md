@@ -18,6 +18,7 @@ The rest of the city comes from **© [OpenStreetMap](https://www.openstreetmap.o
 | Trees, bushes, ferns, grass, flowers (`models/nature/`) | [Quaternius, Stylized Nature MegaKit](https://store.godotengine.org/asset/quaternius/stylized-nature-megakit/), free version | CC0 |
 | Build mode (`scripts/builder.gd`, changed), its houses, streets and trees (`models/builder/`), sounds | [Kenney, Starter Kit City Builder](https://store.godotengine.org/asset/kenney/starter-kit-city-builder/) | MIT, Copyright (c) 2025 Kenney; models and sounds CC0 |
 | Sky, sun, moon, clouds, stars (`addons/sky_3d/`; pictures made smaller) | [Cory Petkovsek and contributors, J. Cuéllar, Sky3D](https://github.com/TokisanGames/Sky3D) | MIT, texts in the folder; the Milky Way picture: ESO/S. Brunier, CC BY 4.0 |
+| Colour of the picture (`addons/post_effect_stack/`: colour grading and basic adjust) | [Hot Spud Lab, Post Effect Stack](https://store.godotengine.org/asset/hotspudlab/post-effect-resource/) | MIT, Copyright (c) 2026 Hot Spud Lab |
 | Horns and crashes (`sounds/honk_*`, `impact_*`) | Godot Engine contributors, Truck Town demo | MIT, Copyright (c) 2014-present Godot Engine contributors, (c) 2007-2014 Juan Linietsky, Ariel Manzur |
 | Footsteps (`sounds/step-*`) | Jeh3no, Third Person Controller | MIT, Copyright (c) 2024 Jeh3no |
 | Lettering of the game and the logo (`fonts/`) | Juan Montoreano, Lilita One | SIL Open Font Licence 1.1, text in `fonts/` |
@@ -34,7 +35,7 @@ The small car, the city bus and the mini lorry are our own (`tools/make_vehicles
 
 ## The MIT licence text
 
-It is the same for Mangalore OSS, Kenney, Sky3D, the Godot demos, Configura and Jeh3no; only the line with the copyright differs, see above.
+It is the same for Mangalore OSS, Kenney, Sky3D, Post Effect Stack, the Godot demos, Configura and Jeh3no; only the line with the copyright differs, see above.
 
     MIT License
 
