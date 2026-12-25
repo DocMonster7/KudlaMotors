@@ -237,87 +237,13 @@ for i, w in enumerate(ways):
     if w['w2'] == w['w']: w['w2'] = t
     w['w'] = t
 say('widths', dict(how), {' '.join(k): round(v, 1) for k, v in usual_.items()})
-def same_road(q, d, own): # the recorded road that this place of a street lies on, if there is one
-    p = Point(q); best = None
-    for k in upT.query(p.buffer(14 + own / 2)):
-        l, a, b, _ = up[k]; s = l.project(p)
-        if not .3 < s < l.length - .3: continue
-        v = ahead(l, s)
-        if abs(v @ d) < .8: continue
-        m = l.interpolate(s); n = np.array([-v[1], v[0]]); o = (p.x - m.x) * n[0] + (p.y - m.y) * n[1]; e = max(o - a, -b - o)
-        if e < own * .4 and (best is None or e < best[0]): best = (e, k)
-    return best
-def end_of(q, d): # the recorded road that goes on from here: its middle and width
-    p = Point(q); best = None
-    for k in upT.query(p.buffer(9)):
-        l, a, b, _ = up[k]; s = float(np.clip(l.project(p), .01, l.length - .01)); m = l.interpolate(s); v = ahead(l, s)
-        if abs(v @ d) < .7 or m.distance(p) > (a + b) / 2 + 3: continue
-        n = np.array([-v[1], v[0]]) * (a - b) / 2; r = (m.distance(p), np.array([m.x + n[0] - q[0], m.y + n[1] - q[1]]), a + b)
-        if best is None or r[0] < best[0]: best = r
-    return best[1:] if best else None
-bridged = Counter()
-def body(w): # the asphalt of one street: only where no recorded road lies, and joined to it in its middle and with its width
-    if len(w['c']) < 2: return []
-    l = LineString(w['c']); n = max(2, math.ceil(l.length)) + 1; S = np.linspace(0, l.length, n); c = np.array([l.interpolate(s).coords[0] for s in S]); D = np.gradient(c, axis=0); D /= np.hypot(*D.T)[:, None] + 1e-9
-    own = [width_on(w, l, q) if 'prof' in w else w['w'] for q in c]; on = shapely.contains_xy(UP, c[:, 0], c[:, 1]); on = np.array([o or same_road(q, d, x) is not None for o, q, d, x in zip(on, c, D, own)]); out = []; i = 0; w['path'] = []
-    while i < n:
-        if on[i]: i += 1; continue
-        j = i
-        while j + 1 < n and not on[j + 1]: j += 1
-        a, b = max(0, i - 2), min(n - 1, j + 2); A = end_of(c[a], D[a]) if a < i else None; B_ = end_of(c[b], D[b]) if b > j else None; L = S[b] - S[a]; f = min(25, L if A and B_ else 25) # goes over within 25 m
-        if A and B_ and L < 40: bridged['gaps closed'] += 1
-        ring = []; path = []
-        for k in range(a, b + 1):
-            u, v = (1 - min(1, (S[k] - S[a]) / max(f, 1e-6)) if A else 0), (1 - min(1, (S[b] - S[k]) / max(f, 1e-6)) if B_ else 0); u, v = (t * t * (3 - 2 * t) for t in (u, v)); q = c[k].copy(); x = own[k]
-            if A: q = q + A[0] * u; x += (A[1] - own[k]) * u
-            if B_: q = q + B_[0] * v; x += (B_[1] - own[k]) * v
-            ring.append(Point(q).buffer(max(2.4, x) / 2, quad_segs=8)); path.append((*q, max(2.4, x) / 2))
-        out += [x.union(y).convex_hull for x, y in zip(ring, ring[1:])]; w['path'].append(np.array(path)); i = j + 1
-    return out
-tar_ = {id(w): body(w) for w in ways}
-def surface(ws): return unary_union([p for w in ws for p in tar_[id(w)]])
-close = lambda g, r: g.buffer(r, quad_segs=5).buffer(-r, quad_segs=5)
-osm_main, osm_all = surface([w for w in ways if w['k'] in MAIN]), surface(ways)
-arms_ = Counter(); big_ = Counter(); half_ = defaultdict(float)
-for w in ways:
-    for i, n in enumerate(w['ids']): k = 1 if i in (0, len(w['ids']) - 1) else 2; arms_[n] += k; big_[n] += k * (w['k'] in MAIN); half_[n] = max(half_[n], w['w2'] / 2)
-where = {n: c for w in ways for n, c in zip(w['ids'], w['g'])}
-def corners(g): # the corner of two streets is a curve: radius 6 m, between two big ones 9 m (IRC:SP:41, IRC:86)
-    more = []
-    for r, count in ((6, arms_), (9, big_)):
-        near_ = unary_union([Point(where[n]).buffer(half_[n] + r + 4) for n, k in count.items() if k > 2]); more += [p for p in polys(close(g.intersection(near_.buffer(12)), r).difference(g).intersection(near_)) if p.area < 60]
-    return unary_union([g] + [p.buffer(.02) for p in more])
-def fill(g): return unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).buffer(-2).area > 12]) for p in polys(g)]) # no slivers of grass inside a road
-def finish(g): g = corners(fill(close(g, 3))); return g.buffer(-1.2, quad_segs=5).buffer(1.2, quad_segs=5).intersection(AREA.buffer(60)).simplify(.05)
-ROAD = finish(unary_union([osm_all, UP])); ROADMAIN = close(unary_union([osm_main, UP]), 3).buffer(.01).intersection(ROAD.buffer(.02)); shapely.prepare(ROAD)
-say('joined to recorded roads', dict(bridged)); off_road = [(round(q.x), round(q.y)) for l in [LineString(w['c']) for w in ways if len(w['c']) > 1] for s in np.arange(0, l.length, 2) for q in [l.interpolate(s)] if AREA.contains(q) and not ROAD.contains(q)]; say('places on a street without asphalt', len(off_road), off_road[:6])
-# ================= lines on the road: painted by rule on every street (IRC:35), not recorded. The white edge lines are drawn by scripts/ground.gdshader, they follow every edge
-def broken(q, a=3, b=7.5): # 3 m of paint and 4.5 m without; a = b is a line that goes through
-    l = LineString(q); return [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - 1, b)]
-marks = []; made = Counter(); cross_ = {n for n, k in big_.items() if k > 2}; meet = {n for n, k in arms_.items() if k > 2}; todo = []
-for l, a, b, p in up: # recorded roads: their own middle and width
-    w = belongs.get(id(l)); c = np.array([l.interpolate(t).coords[0] for t in np.linspace(0, l.length, max(3, int(l.length / 1.5)))]); d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; c = c + np.stack([-d[:, 1], d[:, 0]], 1) * (a - b) / 2
-    todo.append((c, np.full(len(c), (a + b) / 2), 'both' if not w or not w['one'] or (w['apart'] and a + b > w['apart'] + 3) else 'one', w['k'] in MAIN if w else False, street(w) if w else p['id'], 0, True))
-for w in ways:
-    for q in w.get('path', []): # the rest, just as its asphalt was laid
-        if len(q) > 2: todo.append((q[:, :2], q[:, 2], 'half' if w['apart'] else 'one' if w['one'] else 'both', w['k'] in MAIN, street(w), w['apart'] or 0, False))
-todo.sort(key=lambda t: (-t[6], -t[3], -float(np.median(t[1])))); shape_ = [LineString(t[0]).buffer(max(.5, float(np.median(t[1])) - .5), cap_style='flat') for t in todo]; ST_ = STRtree(shape_)
-xc, xm = [np.array([(*where[n], half_[n]) for n in g]) for g in (cross_, meet)]; tc, tm = cKDTree(xc[:, :2]), cKDTree(xm[:, :2])
-for i, (c, h, way, main_, name, apart, known_) in enumerate(todo):
-    d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; n = np.stack([-d[:, 1], d[:, 0]], 1); H_ = float(np.median(h)); ok = h * 2 >= 5; T_, X_ = (tc, xc) if main_ else (tm, xm)
-    for k in {k for v in T_.query_ball_point(c, 16) for k in v}: e = np.hypot(*(c - X_[k, :2]).T); ok &= ~((e < X_[k, 2] + 3) & (e.min() < H_ + 1)) # the lines stop before a junction; on a big street only where another big one comes
-    for k in ST_.query(LineString(c), predicate='intersects'):
-        if k < i and (todo[k][4] != name or todo[k][6] != known_): ok &= ~shapely.contains_xy(shape_[k], c[:, 0], c[:, 1]) # there the lines of the bigger street are painted
-    if way == 'both': k = max(1, round(H_ / 3.4)); rows_ = [(0, k > 1)] + [(g * t / k, False) for t in range(1, k) for g in (1, -1)]
-    else: k = max(1, round(2 * H_ / 3.4)); rows_ = [(2 * t / k - 1, False) for t in range(1, k)]
-    if way == 'half' and c[-1][0] > c[0][0]: rows_ = rows_ + [(-apart / 2 / H_, True)] # between the two directions; one of them paints it
-    e = np.flatnonzero(np.diff(np.r_[0, ok, 0]))
-    for a, b in zip(e[::2], e[1::2]):
-        if b - a < 5: continue
-        for f, full in rows_: q = c[a:b] + n[a:b] * (h[a:b] * f)[:, None]; marks += broken(q, 5, 5) if full else broken(q); made['through' if full else 'broken'] += round(LineString(q).length)
-m_ = np.array(marks); marks = [q for q, a, b in zip(marks, shapely.contains_xy(ROAD, m_[:, 0], m_[:, 1]), shapely.contains_xy(ROAD, m_[:, 2], m_[:, 3])) if a and b]
-say('lines by rule, metres', dict(made), 'pieces', len(marks))
-if os.environ.get('ROADS'): json.dump(marks, open(os.environ['ROADS'] + '.json', 'w')); open(os.environ['ROADS'], 'wb').write(shapely.to_wkb(ROAD)); sys.exit() # only to try the roads
+# the roads themselves: tools/roads.py
+import roads
+for w in ways: w['ring'] = W[w['id']]['tags'].get('junction') == 'roundabout'
+ROAD, ROADMAIN, marks, STREET = roads.build(ways, [(list(l.coords), a, b, {k: p.get(k) for k in ('id', 'kind', 'basis_width')}) for l, a, b, p in up], say)
+ROAD = ROAD.intersection(AREA.buffer(60)).simplify(.03); ROADMAIN = ROADMAIN.intersection(ROAD).buffer(0); shapely.prepare(ROAD)
+marks = [q for q in marks if X0 < q[0] < X1 and Y0 < q[1] < Y1]
+if os.environ.get('ROADS'): open(os.environ['ROADS'], 'wb').write(shapely.to_wkb(ROAD)); json.dump(marks, open(os.environ['ROADS'] + '.json', 'w')); sys.exit() # only to try the roads
 say('streets', len(ways), 'km', round(sum(LineString(w['g']).length for w in ways) / 1000, 1), 'measured km', round(sum(u[0].length for u in up) / 1000, 1), 'surface ha', round(ROAD.area / 1e4, 1))
 
 # ================= the ground: heights on a grid of 4 m
@@ -331,7 +257,7 @@ at = lambda F, x, y: ni.map_coordinates(F, [(np.asarray(y) - Y0) / GR, (np.asarr
 off = np.median(at(base, mp[:, 0], mp[:, 1]) - mp[:, 2]); base -= off; say('height 0 lies', round(float(off), 2), 'm above the sea'); res = mp[:, 2] - at(base, mp[:, 0], mp[:, 1]); T = cKDTree(mp[:, :2]); G = np.c_[GX.ravel(), GY.ravel()]
 dd, ii = T.query(G, k=24); w_ = 1 / (dd ** 2 + 60); R = (w_ * res[ii]).sum(1) / w_.sum(1); H = base + (R * np.exp(-(np.maximum(0, dd[:, 0] - 10) / 90) ** 2)).reshape(GX.shape)
 # all streets together get one height for each place: near the ground, soft along the way, the same where they meet
-cl = [LineString(w['c']) for w in ways]; NP = {}; XY = []; wide_ = []; links = []; bends = []
+cl = [t['line'] for t in STREET]; NP = {}; XY = []; wide_ = []; links = []; bends = []
 def put_(q, half, key=None):
     if key is not None and key in NP: k = NP[key]; wide_[k] = max(wide_[k], half); return k
     XY.append(q); wide_.append(half); k = len(XY) - 1
@@ -345,8 +271,11 @@ def chain(c, half, keys, most):
             for t in range(1, m): ks.append(put_((c[i - 1][0] + (q[0] - c[i - 1][0]) * t / m, c[i - 1][1] + (q[1] - c[i - 1][1]) * t / m), half))
         ks.append(put_(q, half, keys.get(i)))
     links.extend((a, b, most) for a, b in zip(ks, ks[1:]) if a != b); bends.extend((a, b, c_) for a, b, c_ in zip(ks, ks[1:], ks[2:]) if len({a, b, c_}) == 3)
-for w in ways: chain(w['c'], w['w2'] / 2, dict(zip(w['at'], w['ids'])), .12 if w['k'] in MAIN else .17)
-for l, a, b, _ in up: chain(list(l.coords), (a + b) / 2, {}, .12)
+for t in STREET: # the very curves the asphalt was made of; a street that ends on another one shares its height there
+    ks = []
+    for q, h in zip(t['c'], t['w'] / 2): ks.append(put_(tuple(q), h))
+    most = .12 if t['main'] else .17; links.extend((a, b, most) for a, b in zip(ks, ks[1:])); bends.extend(zip(ks, ks[1:], ks[2:])); t['ks'] = ks
+XT = cKDTree(np.array(XY)); share = [(a, b) for t in STREET for a in (t['ks'][0], t['ks'][-1]) for b in XT.query_ball_point(XY[a], 2.2) if b != a and b not in t['ks'][:3] + t['ks'][-3:]]; links.extend((a, b, .02) for a, b in share)
 XY = np.array(XY); wide_ = np.array(wide_); ia, ib, most_ = map(np.array, zip(*links)); most_ = most_.astype(float); dl = np.maximum(.3, np.hypot(*(XY[ia] - XY[ib]).T)); dd, ii = cKDTree(XY).query(G, k=6)
 def lay(H, z, near): # the ground beside the streets goes over into the height of the streets
     w_ = 1 / (dd ** 2 + near); hr = (w_ * z[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - wide_[ii[:, 0]] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); return ni.gaussian_filter((H.ravel() * (1 - k) + hr * k).reshape(H.shape), .7)

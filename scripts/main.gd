@@ -2,6 +2,7 @@ extends Node3D
 ## The game: Mangaluru with traffic and people, or the test track (T, or --track). Walk, run, get in, drive, get out. 1 to 0 put you straight into a vehicle.
 ## For checks: godot -- --vehicle=car --drive --seconds=8 --shot=/path/picture.png --at=x,z --info
 const FLEET := ["auto", "car", "bus", "lorry", "taxi", "coupe", "hatchback", "sedan", "police", "ambulance", "van", "tanker", "bike", "scooter"] ## parked at the start
+var fleet: Array = FLEET ## only one car while the game shows roads only: something of the right size to judge them by
 static var track_next := false ## T changes between the city and the test track
 var cars := {}
 var me: Vehicle ## what you drive, nothing while you are on foot
@@ -40,14 +41,15 @@ func _ready() -> void:
 	else:
 		city = City.new(); add_child(city)
 		traffic = Traffic.new(city)
+		if city.bare and DisplayServer.get_name() != "headless" and not args.has("vehicle"): fleet = ["car"] ## the checks still try all of them
 		_park()
 		if args.has("at"): var q: PackedFloat64Array = args.at.split_floats(","); start = Vector3(q[0], 0, q[1])
 		city.fetch(start); start.y = city.height(start.x, start.z) + 0.2
-	for i in FLEET.size():
-		var v := Vehicle.make(FLEET[i])
+	for i in fleet.size():
+		var v := Vehicle.make(fleet[i])
 		v.add_to_group("vehicles")
 		add_child(v)
-		cars[FLEET[i]] = v
+		cars[fleet[i]] = v
 		v.put(home(i)); v.handbrake = true
 	if track:
 		for i in 16:
@@ -110,14 +112,14 @@ func _park() -> void:
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for k: Array in l:
 		var i: int = k[1]; var p := traffic.lanes[i]; var out: float = traffic.info[i][3] / 2 - minf(traffic.info[i][3] / 4, 3.4) - 1.05; var s := 9.0
-		while s < p.long - 9 and _homes.size() < FLEET.size():
-			var long: float = 12.5 if FLEET[_homes.size()] == "bus" else 8.0 if FLEET[_homes.size()] == "tanker" else 6.0
+		while s < p.long - 9 and _homes.size() < fleet.size():
+			var long: float = 12.5 if fleet[_homes.size()] == "bus" else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var at := q + Vector2(d.y, -d.x) * out
 			if s + long < p.long - 9 and _footpath_near(at): s += 2; continue
 			if s + long < p.long - 9: _homes.append(Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(at.x, at.y) + Vector3(0, 0.06, 0)))
-			if _homes.size() == 2: var w := q + Vector2(d.y, -d.x) * (out + 2.1); start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
+			if _homes.size() == mini(2, fleet.size()): var w := q + Vector2(d.y, -d.x) * (out + 2.1); start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
 			s += long
-		if _homes.size() >= FLEET.size(): return
+		if _homes.size() >= fleet.size(): return
 
 func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parked in their way
 	for l: Array in city.walks: for i in range(0, l.size() - 3, 2):
@@ -193,13 +195,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("door"):
 		if me: get_out()
 		elif player.near(): get_in(player.near())
-	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9: take(FLEET[(e.physical_keycode - KEY_0 + 9) % 10])
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9: if (e.physical_keycode - KEY_0 + 9) % 10 < fleet.size(): take(fleet[(e.physical_keycode - KEY_0 + 9) % 10])
 	elif e.is_action_pressed("view"): cam.above = not cam.above
 	elif e.is_action_pressed("reset") and not me: _to_start() # on foot: back to the start
 	elif e.is_action_pressed("reset"): # upright again on the spot; held with the handbrake: back to the start
 		var f := -me.global_basis.z
 		f.y = 0
-		me.put(home(FLEET.find(me.id)) if Input.is_action_pressed("hand") else Transform3D(Basis.looking_at(f.normalized() if f.length() > 0.05 else Vector3.FORWARD), me.global_position + Vector3(0, 0.6, 0)))
+		me.put(home(fleet.find(me.id)) if Input.is_action_pressed("hand") else Transform3D(Basis.looking_at(f.normalized() if f.length() > 0.05 else Vector3.FORWARD), me.global_position + Vector3(0, 0.6, 0)))
 
 func _to_start() -> void:
 	if city: city.fetch(start)
@@ -273,7 +275,7 @@ func _process(dt: float) -> void:
 	var near := player.near()
 	var say := "%s   %d km/h   gear %d" % [me.spec.name, roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.spec.name if near else "")
 	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "")
-	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n1 to 0 a vehicle   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
+	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say
 	if args.has("clean"): label.hide()
 	if args.has("look"): # for pictures of people: godot -- --look=3 --seconds=2 --shot=...
