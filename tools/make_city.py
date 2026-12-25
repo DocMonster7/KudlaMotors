@@ -3,7 +3,7 @@
 # ///
 """Map data -> the city of the game.   uv run tools/make_city.py <Mangalore-OSS repo> <map work folder>   writes data/city/
 In:  Mangalore OSS layers (measured main road, MIT and ODbL) | OpenStreetMap streets and places (ODbL) | Google Open Buildings outlines and heights (used under ODbL)
-     Copernicus GLO-30 heights of the ground | canopy heights by Meta and WRI (CC BY 4.0)
+     GEM-15 heights of the bare ground, made by Google (CC BY 4.0) | canopy heights by Meta and WRI (CC BY 4.0)
 Metres: x east, y north of the zero point of Mangaluru in 3D (74.8450592, 12.87586), height 0 is the road there. In Godot: (x, height, -y)."""
 import csv, gzip, json, math, os, sys, warnings
 from collections import Counter, defaultdict
@@ -14,6 +14,7 @@ from shapely import STRtree, wkt
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import unary_union, linemerge
 from PIL import Image
+from rasterio.warp import transform as warp
 csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
 LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
 X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
@@ -35,7 +36,7 @@ def tiles(g, m=48): # a large shape cut into squares, so that only the near part
 def sides(g): c = shapely.get_parts(shapely.boundary(g)); return [LineString(a) for l in c for k in [np.asarray(l.coords)] for a in zip(k[:-1], k[1:])]
 
 # ================= corrections made by hand with tools/map_editor, kept apart from the map data: data/corrections.geojson
-SEA = 21.8 # height 0 of the game above the sea
+SEA = 19.9 # height 0 of the game above the sea
 CF = os.path.join(os.path.dirname(OUT), 'corrections.geojson'); COR = json.load(open(CF))['features'] if os.path.exists(CF) else []; used_c = Counter()
 def cor(kind, *acts):
     for f in COR:
@@ -117,17 +118,25 @@ say('streets', len(ways), 'km', round(sum(LineString(w['g']).length for w in way
 
 # ================= the ground: heights on a grid of 4 m
 gx, gy = np.arange(X0, X1 + 1, GR), np.arange(Y0, Y1 + 1, GR); GX, GY = np.meshgrid(gx, gy)
-with rasterio.open(f'{WORK}/terrain/copernicus30.tif') as d: C = d.read(1); tr = d.transform
-C = ni.percentile_filter(C, 30, size=3) # the satellite saw roofs and tree tops: the lower part of each neighbourhood is nearer to the ground
-def sample(a, x, y): lon, lat = x / MX + LO, y / MY + LA; return ni.map_coordinates(a, [(lat - tr.f) / tr.e - .5, (lon - tr.c) / tr.a - .5], order=1, mode='nearest')
-base = ni.gaussian_filter(sample(ni.gaussian_filter(C, .8), GX, GY), 6)
+with rasterio.open(f'{WORK}/terrain/gem15_dtm_0.tif') as d: C = d.read(1).astype(float); tr = d.transform; hole = ~np.isfinite(C); C = C[tuple(ni.distance_transform_edt(hole, return_distances=False, return_indices=True))]; crs = d.crs
+C = np.where(hole, ni.gaussian_filter(C, 2), C) # the few gaps: filled from around them
+def sample(a, x, y): e, n = warp('EPSG:4326', crs, ((x - SH['gps'][0]) / MX + LO).ravel(), ((y - SH['gps'][1]) / MY + LA).ravel()); return ni.map_coordinates(a, [(np.array(n) - tr.f) / tr.e - .5, (np.array(e) - tr.c) / tr.a - .5], order=1, mode='nearest').reshape(np.shape(x))
+base = ni.gaussian_filter(sample(C, GX, GY), 5) # 20 m: takes the steps of the 15 m squares away and keeps the hills. Smoothing and the 90 m below were chosen on parts of the measured road that were left out
 mp = np.array([(q.x, q.y, np.interp(s, S, h)) for l, h in measured for S in [[l.project(Point(c)) for c in l.coords]] for s in np.arange(0, l.length, 4) for q in [l.interpolate(s)]]); mp = np.array(list(mp) + [(*P(g['coordinates']), q['height_m'] - SEA) for q, g in cor('height', 'add')]); mp = mp[(mp[:, 0] > X0) & (mp[:, 0] < X1) & (mp[:, 1] > Y0) & (mp[:, 1] < Y1)]
 at = lambda F, x, y: ni.map_coordinates(F, [(np.asarray(y) - Y0) / GR, (np.asarray(x) - X0) / GR], order=1, mode='nearest')
-off = np.median(at(base, mp[:, 0], mp[:, 1]) - mp[:, 2]); base -= off; res = mp[:, 2] - at(base, mp[:, 0], mp[:, 1]); T = cKDTree(mp[:, :2]); G = np.c_[GX.ravel(), GY.ravel()]
-dd, ii = T.query(G, k=24); w_ = 1 / (dd ** 2 + 60); R = (w_ * res[ii]).sum(1) / w_.sum(1); H = base + (R * np.exp(-(np.maximum(0, dd[:, 0] - 10) / 130) ** 2)).reshape(GX.shape)
+off = np.median(at(base, mp[:, 0], mp[:, 1]) - mp[:, 2]); base -= off; say('height 0 lies', round(float(off), 2), 'm above the sea'); res = mp[:, 2] - at(base, mp[:, 0], mp[:, 1]); T = cKDTree(mp[:, :2]); G = np.c_[GX.ravel(), GY.ravel()]
+dd, ii = T.query(G, k=24); w_ = 1 / (dd ** 2 + 60); R = (w_ * res[ii]).sum(1) / w_.sum(1); H = base + (R * np.exp(-(np.maximum(0, dd[:, 0] - 10) / 90) ** 2)).reshape(GX.shape)
 cl = [LineString(w['g']) for w in ways]; cp = np.array([(q.x, q.y, w['w2'] / 2) for w, l in zip(ways, cl) for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); up_ = np.array([(q.x, q.y, (a + b) / 2) for l, a, b, _ in up for s in np.arange(0, l.length + 2, 2.5) for q in [l.interpolate(s)]]); cp = np.r_[cp, up_]
-for _ in range(2): # streets lie level from side to side
-    hc = at(H, cp[:, 0], cp[:, 1]); dd, ii = cKDTree(cp[:, :2]).query(G, k=6); w_ = 1 / (dd ** 2 + 4); hr = (w_ * hc[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - cp[ii[:, 0], 2] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); H = (H.ravel() * (1 - k) + hr * k).reshape(H.shape); H = ni.gaussian_filter(H, .7)
+run = np.hypot(*np.diff(cp[:, :2], axis=0).T); run = np.where((run > .5) & (run < 2.6), run, np.inf) # from point to point along one street; inf where the next street begins
+def gentle(h, most=.17): # no street is steeper than this along its length: the hill is cut or filled, half on each side
+    h = h.copy()
+    for _ in range(4000):
+        d = np.diff(h); x = np.sign(d) * np.maximum(0, abs(d) - most * run) * .33
+        if abs(x).max() < .004: break
+        h[:-1] += x; h[1:] -= x
+    return h
+for _ in range(3): # streets lie level from side to side
+    hc = gentle(at(H, cp[:, 0], cp[:, 1])); dd, ii = cKDTree(cp[:, :2]).query(G, k=6); w_ = 1 / (dd ** 2 + 4); hr = (w_ * hc[ii]).sum(1) / w_.sum(1); k = np.clip(1 - (dd[:, 0] - cp[ii[:, 0], 2] - 3) / 14, 0, 1); k = k * k * (3 - 2 * k); H = (H.ravel() * (1 - k) + hr * k).reshape(H.shape); H = ni.gaussian_filter(H, .7)
 err = at(H, mp[:, 0], mp[:, 1]) - mp[:, 2]; say('ground', H.shape, 'from', round(H.min(), 1), 'to', round(H.max(), 1), 'm; against the measured road: median', round(float(np.median(abs(err))), 2), 'p95', round(float(np.percentile(abs(err), 95)), 2))
 sl = [abs(np.diff(at(H, *np.array([l.interpolate(s).coords[0] for s in np.arange(0, l.length, 8)]).T))) / 8 for l in cl if l.length > 16]; sl = np.concatenate(sl); say('slope along streets: median %.1f%%, p99 %.1f%%, most %.1f%%' % tuple(100 * np.percentile(sl, [50, 99, 100])))
 np.round(H * 100).astype('<i2').tofile(OUT + '/heights.bin')
@@ -322,7 +331,9 @@ for i, l in enumerate(lane):
     b = min((o[0] for o in opt), default=0); l['to'] = [[j, k] for q, j, k in opt if q == b]
 shut = {max((lane[k]['r'], -lane[k]['g'].length, k) for k in (i, j))[2] for m, i, j in far}
 for l in lane: l['to'] = [t for t in l['to'] if t[0] not in shut] or l['to']
-bad = [i for i, l in enumerate(lane) if not l['to']]; NAMES = sorted({l['name'] for l in lane})
+bad = [i for i, l in enumerate(lane) if not l['to']]; CALL = json.load(open(os.path.join(os.path.dirname(OUT), 'names.json')))['streets']; new = sorted({l['name'] for l in lane} - set(CALL) - {''}); new and say('NO NAME FOR THE GAME YET in data/names.json:', new)
+for l in lane: l['name'] = CALL.get(l['name'], '')
+NAMES = sorted({l['name'] for l in lane})
 net = {'names': NAMES, 'lanes': [[l['a'], l['b'], l['r'], round(l['w'], 1), l['one'], NAMES.index(l['name']), l['e'], l['to'], [round(v, 2) for c in l['g'].coords for v in c], int(i in shut)] for i, l in enumerate(lane)]}
 say('traffic: lanes', len(lane), 'km', round(sum(l['g'].length for l in lane) / 1000, 1), 'junctions', len(J), 'turns', sum(len(l['to']) for l in lane), 'dead ends', len(bad), 'shortest lane', round(min(l['g'].length for l in lane), 1))
 dash = []; nodeT = cKDTree(np.array([at_node[n] for n in ids]))
@@ -423,7 +434,7 @@ for k, x, y, _ in trees:
 say('plants', len(plants))
 signals = [[*map(r2, P(f['geometry']['coordinates'])), f['properties'].get('faces_deg') or -1, int(f['properties']['kind'] == 'blinker')] for f in layer('poles') if f['properties']['kind'] in ('traffic-signal', 'blinker')] + [[*map(r2, P(g['coordinates'])), q.get('faces_deg', -1), 0] for q, g in cor('signal', 'add')]; say('signals', len(signals))
 D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops})
-D('city', {'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: Copernicus GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA); tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
+D('city', {'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
 for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
 D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b)] for l, a, b, _ in up], 'kit': KIT})
 if COR: say('corrections used:', dict(used_c), 'of', len(COR))

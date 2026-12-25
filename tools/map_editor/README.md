@@ -39,4 +39,4 @@ Yours, or ones whose licence allows open data to be drawn from them. **Not Googl
 python3 tools/map_editor/serve.py <Mangalore-OSS repo> <map work folder>
 ```
 
-Then the button *Build the city* appears. It takes about a minute. The map work folder (downloads of OpenStreetMap, Google Open Buildings, Copernicus and tree heights) is not public yet, so for now the owner of the project builds the city. A pull request with only `data/corrections.geojson` is complete.
+Then the button *Build the city* appears. It takes about a minute. The map work folder (downloads of OpenStreetMap, Google Open Buildings, GEM-15 and tree heights) is not public yet, so for now the owner of the project builds the city. A pull request with only `data/corrections.geojson` is complete.

@@ -1,6 +1,6 @@
 'use strict'
 // The map from above. Metres: x east, y north of 74.8450592, 12.87586, as in tools/make_city.py. base: what the map data says. cor: your corrections, the only thing that is saved.
-const $ = i => document.getElementById(i), LO = 74.8450592, LA = 12.87586, MX = 108530, MY = 110620, SEA = 21.8
+const $ = i => document.getElementById(i), LO = 74.8450592, LA = 12.87586, MX = 108530, MY = 110620, SEA = 19.9
 const ll = p => [+(LO + p[0] / MX).toFixed(8), +(LA + p[1] / MY).toFixed(8)], xy = c => [(c[0] - LO) * MX, (c[1] - LA) * MY]
 const cv = $('c'), g = cv.getContext('2d'), base = { streets: new Map, main: [], houses: [], trees: [], lamps: [], zebra: [], signals: [] }
 let cor = [], undo = [], redo = [], saved = '[]', view = { x: 0, y: 0, s: .8 }, tool = 'choose', sel = null, draw = null, drag = null, mouse = [0, 0], shade = null, H = null, pics = [], pairing = null, dirty = true

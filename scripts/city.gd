@@ -2,7 +2,7 @@ class_name City
 extends Node3D
 ## Mangaluru from the map data in data/city (made by tools/make_city.py), in squares of 128 m that come and go around whoever is watching.
 ## Near squares are solid and have everything; far ones have ground, houses and simple trees. The meshes are made on side threads.
-const SEA := 21.8 ## so many metres above the sea lies height 0: Copernicus GLO-30 against our heights, median of 323 places, most within 2 m
+const SEA := 19.9 ## so many metres above the sea lies height 0: GEM-15 against the measured road, 2,534 places, most within 2 m
 static var see := 7 ## squares drawn each way
 const NEAR := 2 ## squares with collisions, ledges, awnings, walls, wires
 const SHRUBS := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Grass_Common_Short", "Flower_3_Group"]

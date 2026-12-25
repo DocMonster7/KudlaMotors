@@ -29,8 +29,16 @@ func _run() -> void:
 		var f := feet() + Vector3(r.randf_range(-3, 3), 0, r.randf_range(-3, 3)); var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(f + Vector3(0, 2.5, 0), f - Vector3(0, 4, 0), Vehicle.LAYER_WORLD))
 		if hit: n += 1; worst = maxf(worst, absf(hit.position.y - c.height(hit.position.x, hit.position.z)) if hit.normal.y > 0.7 and hit.position.y < c.height(f.x, f.z) + 0.4 else 0.0)
 	ok(n == 60 and worst < 0.35, "ground is solid at %d of 60 spots, at most %.2f m off" % [n, worst])
+	# vehicles that come new into the traffic must not touch anybody on their way to their place
+	var coach: Vehicle = m.cars["bus"]; m.player.put(m.start); c.fetch(m.start); await wait(0.3); coach.freeze = false; coach.put(Transform3D(Basis.IDENTITY, c.on_ground(0.3, 0.7) + Vector3(0, 0.1, 0))); await wait(0.5); var kick := 0.0
+	for i in 12:
+		if i < 6: m.traffic._pool.clear() # half of them newly built, half of them used again
+		var many: int = m.traffic.cars.size(); m.traffic._drop(m.traffic.cars[-1]); m.traffic._was_at = Vector2(1e9, 1e9); for q in 40: if m.traffic.cars.size() < many: m.traffic._spawn(false)
+		for q in 5: await physics_frame; kick = maxf(kick, coach.linear_velocity.length())
+	ok(kick < 1.0, "nobody is hit by a vehicle that is only being built (%.1f m/s)" % kick); coach.put(m.home(m.FLEET.find("bus"))); coach.handbrake = true
 	# long drives, by itself
 	for id in ["car", "bike", "scooter", "bus"]:
+		for k: Traffic.Car in m.traffic.cars.duplicate(): if k.v.global_position.distance_to(m.start) < 70: m.traffic._drop(k) # no queue left over from the drive before
 		m.player.put(m.start); c.fetch(m.start); m.me = null; m.args["drive"] = true; m._lane = -1; await wait(0.2); m._bring(m.cars[id]); m.take(id); var v: Vehicle = m.me; var way := 0.0; var was := v.global_position; var low := 0.0; var fell := 0; var fast := 0.0
 		for i in 140: await wait(0.25); way += v.global_position.distance_to(was); was = v.global_position; low = maxf(low, absf(was.y - c.height(was.x, was.z))); fell += int(v.global_basis.y.y < 0.5); fast = maxf(fast, v.speed)
 		ok(way > 60 and low < 0.6 and fell == 0, "%s: %.0f m in 35 s through the city, up to %.0f km/h, %d bangs" % [v.spec.name, way, fast * 3.6, v.crashes])

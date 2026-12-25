@@ -46,8 +46,7 @@ func _build() -> void:
 	mass = spec.mass_kg
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(spec.centre_of_mass[0], spec.centre_of_mass[1], spec.centre_of_mass[2])
-	collision_layer = LAYER_VEHICLE
-	collision_mask = LAYER_WORLD | LAYER_VEHICLE | LAYER_PERSON | LAYER_LOOSE
+	solid(true)
 	continuous_cd = true
 	can_sleep = false
 	linear_damp_mode = DAMP_MODE_REPLACE; linear_damp = 0.0 # Godot adds a drag of its own if nobody says no
@@ -280,6 +279,12 @@ func _rests(dt: float) -> bool:
 	_quiet = _quiet + dt if linear_velocity.length() < 0.03 and angular_velocity.length() < 0.03 and wheels.all(func(w: Dictionary) -> bool: return w.on) else 0.0
 	if _quiet > 1.0: can_sleep = true; sleeping = true; _quiet = 0.0; speed = 0.0
 	return sleeping
+
+
+## Whether others can bump into it.
+func solid(yes: bool) -> void:
+	collision_layer = LAYER_VEHICLE if yes else 0
+	collision_mask = LAYER_WORLD | LAYER_VEHICLE | LAYER_PERSON | LAYER_LOOSE if yes else 0
 
 ## In the traffic: no physics, somebody else says where it is.
 func tow() -> void:
