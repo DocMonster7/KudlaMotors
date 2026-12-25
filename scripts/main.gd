@@ -107,11 +107,11 @@ func _park() -> void:
 	var l: Array = []
 	for i in traffic.lanes.size():
 		var q: Array = traffic.info[i]; var p := traffic.lanes[i]
-		if q[4] or q[3] < 13.5 or p.long < 40: continue
+		if q[4] or q[3] < 13.5 or p.long < 60: continue
 		l.append([p.p[p.p.size() / 2].length(), i])
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for k: Array in l:
-		var i: int = k[1]; var p := traffic.lanes[i]; var out: float = traffic.info[i][3] / 2 - minf(traffic.info[i][3] / 4, 3.4) - 1.05; var s := 9.0
+		var i: int = k[1]; var p := traffic.lanes[i]; var out: float = traffic.info[i][3] / 2 - minf(traffic.info[i][3] / 4, 3.4) - 1.05; var s := 24.0 # nobody parks close behind a junction: a bus that has just turned could not pass
 		while s < p.long - 9 and _homes.size() < fleet.size():
 			var long: float = 12.5 if fleet[_homes.size()] == "bus" else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var at := q + Vector2(d.y, -d.x) * out

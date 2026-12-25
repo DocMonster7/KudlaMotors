@@ -81,7 +81,8 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | Map data into game data | `tools/make_city.py`. **When the map grows, run it again (one minute) and the game grows with it** |
 | **Map editor**: put streets, houses, trees and heights right from above | `python3 tools/map_editor/serve.py`, [how it works](tools/map_editor/README.md) |
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
-| Rules for streets, houses and trees | `uv run tests/check_rules.py`, after every build of the city |
+| Rules for streets, houses and trees | `data/rules.json`. On the files: `uv run tests/check_rules.py` |
+| The same in the running game | `GODOT=... tests/audit.sh 1 150 && uv run tests/audit.py`: goes to 150 random places, measures what is drawn there and takes pictures. **Look at `build/audit/sheet-*.jpg`** before you say that something is right. Another first number, other places. Needs a graphics card and `gamescope` |
 
 Plans: [ROADMAP.md](ROADMAP.md).
 

@@ -14,12 +14,12 @@ from scipy import sparse
 from scipy.sparse.linalg import splu
 from shapely import STRtree, wkt
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
-from shapely.ops import unary_union, linemerge
+from shapely.ops import unary_union, linemerge, nearest_points, substring
 from PIL import Image
 from rasterio.warp import transform as warp
 csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
 LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
-ONLY_ROADS = True # until the roads are right the game shows ground and roads only. Everything else is still made and stays in the files
+HIDDEN = ['trees', 'poles', 'walls', 'stops', 'zebra', 'traffic'] # made and kept in the files, but not shown in the game yet. Also possible: 'houses', 'lamps', 'dividers', 'kerbs', 'dash'
 X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
 X1, Y1 = X0 + NX * CH, Y0 + NY * CH; AREA = box(X0, Y0, X1, Y1); rng = np.random.default_rng(7)
 SH = {'osm': (1.5, 3.0), 'google': (-4.0, -0.5), 'gps': (2.33, 1.94), 'project': (0, 0), 'trees': (-4.7, -3.9)} # each source is moved onto the frame of Mangalore OSS (measured in the map work)
@@ -39,6 +39,8 @@ def tiles(g, m=48): # a large shape cut into squares, so that only the near part
 def sides(g): c = shapely.get_parts(shapely.boundary(g)); return [LineString(a) for l in c for k in [np.asarray(l.coords)] for a in zip(k[:-1], k[1:])]
 
 # ================= corrections made by hand with tools/map_editor, kept apart from the map data: data/corrections.geojson
+RULES = json.load(open(os.path.join(os.path.dirname(OUT), 'rules.json'))); V_ = {k: v['value'] for k, v in RULES['build'].items()}
+def least(what, to): return max([r['min'] for r in RULES['rules'] if r['on'] and r['what'] == what and r['to'] == to and r.get('min') is not None], default=None) # metres that must be free between two things, or None
 SEA = 19.9 # height 0 of the game above the sea
 CF = os.path.join(os.path.dirname(OUT), 'corrections.geojson'); COR = json.load(open(CF))['features'] if os.path.exists(CF) else []; used_c = Counter()
 def cor(kind, *acts):
@@ -238,7 +240,7 @@ for i, w in enumerate(ways):
     w['w'] = t
 say('widths', dict(how), {' '.join(k): round(v, 1) for k, v in usual_.items()})
 # the roads themselves: tools/roads.py
-import roads
+import roads; roads.DIVIDER = V_['divider_width']; roads.WIDENS = 2 * V_['divider_widens']
 for w in ways: w['ring'] = W[w['id']]['tags'].get('junction') == 'roundabout'
 seen_ = [([P(c) for c in f['geometry']['coordinates']], f['properties'].get('width_m') or .5, f['properties']) for f in layer('crossings-and-dividers') if f['properties']['kind'].startswith('divider') and f['geometry']['type'] == 'LineString']
 ROAD, ROADMAIN, marks, STREET, DIV = roads.build(ways, [(list(l.coords), a, b, {k: p.get(k) for k in ('id', 'kind', 'basis_width')}) for l, a, b, p in up], say, seen_)
@@ -246,7 +248,7 @@ ROAD = ROAD.intersection(AREA.buffer(60)).simplify(.03); ROADMAIN = ROADMAIN.int
 marks = [q for q in marks if X0 < q[0] < X1 and Y0 < q[1] < Y1]
 if os.environ.get('ROADS'): open(os.environ['ROADS'], 'wb').write(shapely.to_wkb(ROAD)); json.dump(marks, open(os.environ['ROADS'] + '.json', 'w')); sys.exit() # only to try the roads
 # kerbs: a stone of 0.2 m outside the edge of the big streets, round the corners too. Nothing else may stand on street or kerb
-KERB = .2; one_ = unary_union([t['road'] for t in STREET]); arcs = [p for p in polys(ROAD.difference(one_.buffer(.03))) if p.distance(ROADMAIN) < .3]; zone = unary_union([ROADMAIN] + arcs).buffer(.35)
+KERB = V_['kerb_width']; one_ = unary_union([t['road'] for t in STREET]); arcs = [p for p in polys(ROAD.difference(one_.buffer(.03))) if p.distance(ROADMAIN) < .3]; zone = unary_union([ROADMAIN] + arcs).buffer(.35)
 kerbs = []
 for p in polys(ROAD.intersection(AREA)):
     p = shapely.geometry.polygon.orient(p, 1) # the street is on the left
@@ -255,6 +257,9 @@ for p in polys(ROAD.intersection(AREA)):
         kerbs += [LineString(c[a:b + 1]) for a, b in roads.runs(ok)]
 kerbs = [k.simplify(.03) for k in kerbs if k.length > 3]; KS = unary_union([k.buffer(KERB, cap_style='flat', join_style='mitre') for k in kerbs]).difference(ROAD); KR = unary_union([ROAD, KS]).buffer(.01); shapely.prepare(KR); KP = tiles(KR); KT_ = STRtree(KP)
 def deep_(o): return round(max(Point(c).distance(KRB[KRT.nearest(Point(c))]) for g in polys(o) or [o] if g.geom_type == 'Polygon' for c in g.simplify(.2).exterior.coords), 1) # metres that it reaches into the street
+TREE = max(least('tree', 'road') or 0, least('tree', 'kerb') or 0); HOUSE = max(least('house', 'road') or 0, .05) # from data/rules.json
+def pieces(l, m=36.): # a long line in pieces, so that each lies in the square of the map in which it is drawn
+    n = int(l.length / m) + 1; return [l] if l.length < m * 1.2 else [q for i in range(n) for q in [substring(l, i * m, min(l.length, (i + 1) * m))] if q.length > .05]
 def on_kerb(p): i = KT_.query(p, predicate='intersects'); return p.intersection(unary_union([KP[q] for q in i])) if len(i) else Polygon()
 def out_of(x, y, r): # the nearest place that is r metres away from street and kerb
     q = Point(x, y)
@@ -326,7 +331,7 @@ RP = tiles(ROAD); RT = STRtree(RP); B = []; near_road = lambda p, r: unary_union
 for f in layer('buildings'):
     p = Polygon([P(c) for c in f['geometry']['coordinates'][0]]).buffer(0); q = f['properties']; o = on_kerb(p)
     if o.area > 1: m = o.representative_point(); clashes('house', m.x, m.y, area=round(p.area, 1), lost=round(o.area, 1), deep=deep_(o), seen=1, left=int(o.area < .55 * p.area), p=[round(v, 1) for c in p.exterior.coords[:-1] for v in c])
-    for g in polys(p.difference(near_road(p, .25))):
+    for g in polys(p.difference(near_road(p, max(.4, HOUSE)))):
         if g.area > 5: B.append([g.simplify(.15), max(2.6, q.get('height_m') or 4), 1])
 B = [b for b in B if not any(b[0].distance(Point(P(g['coordinates']))) < .5 for q, g in GONE['building'])]
 for q, g in cor('building', 'add'): B += [[g_, max(2.6, float(q.get('height_m') or 6)), 1] for g_ in polys(Polygon([P(c) for c in g['coordinates'][0]]).buffer(0))]
@@ -336,7 +341,7 @@ def clear(g): # simplifying an outline can push it over the edge again, and a ho
     for _ in range(3):
         o = on_kerb(g)
         if o.area < .02: return g
-        g = max(polys(g.difference(o.buffer(.12, join_style='mitre'))), key=lambda q: q.area, default=None)
+        g = max(polys(g.difference(o.buffer(.15, join_style='mitre'))), key=lambda q: q.area, default=None)
         if g is None: return None
         g = Polygon(g.exterior)
     return None if on_kerb(g).area > .3 else g
@@ -349,7 +354,7 @@ for p, h in raw:
     if p.area / max(r.area, 1) > .8: p = r
     else: p = p.simplify(.7)
     way_ = on_kerb(p); whole = p
-    if len(RT.query(p, predicate='dwithin', distance=.5)): p = p.difference(near_road(p, .5))
+    if len(RT.query(p, predicate='dwithin', distance=max(.5, HOUSE))): p = p.difference(near_road(p, max(.5, HOUSE)))
     o = UBT.query(p, predicate='intersects')
     if len(o): p = p.difference(unary_union([UB[i] for i in o]))
     g = max(polys(p), key=lambda g: g.area, default=None)
@@ -408,11 +413,13 @@ def outward(l, w): # a recorded footpath beside a street that got wider: moved o
     s_ = np.linspace(0, l.length, max(3, int(l.length / 2) + 1)); c = shapely.get_coordinates(shapely.line_interpolate_point(l, s_)); d = c * 0
     for i, (x, y) in enumerate(c):
         q = Point(x, y); e = q.distance(ROAD); e = -q.distance(EDGE_[ET_.nearest(q)]) if e == 0 else e
-        if -2.5 < e < w / 2: a = EDGE_[ET_.nearest(q)]; a = a.interpolate(a.project(q)); v = np.array([x - a.x, y - a.y]) * (1 if e > 0 else -1); d[i] = v / (np.hypot(*v) + 1e-9) * (w / 2 - e)
+        if -2.5 < e < w / 2 + 4: a = EDGE_[ET_.nearest(q)]; a = a.interpolate(a.project(q)); v = np.array([x - a.x, y - a.y]) * (1 if e > 0 else -1); d[i] = v / (np.hypot(*v) + 1e-9) * (w / 2 + .05 - e)
     return LineString(c + ni.gaussian_filter1d(d, 1, axis=0, mode='nearest')).simplify(.04)
+def close_(f): # what is left between a footpath and the kerb belongs to the footpath
+    n = tiles(f.buffer(.8)); i = sorted({int(b) for _, b in zip(*KT_.query(n, predicate='intersects'))}); g = unary_union([f, unary_union([KP[k] for k in i]).intersection(f.buffer(3))]); return g.buffer(.7, join_style='mitre').buffer(-.7, join_style='mitre')
 EDGE_ = sides(ROAD); ET_ = STRtree(EDGE_); walked = [(outward(l, w), w) for l, w in walked]
 off_ = [(l.interpolate(.5, True).distance(ROAD) - w / 2) for l, w in walked]; say('recorded footpaths', len(walked), 'km', round(sum(l.length for l, _ in walked) / 1000, 1), 'gap to the road: median', round(float(np.median(off_)), 2), 'p10, p90', np.percentile(off_, [10, 90]).round(2))
-FP = unary_union([l.buffer(w / 2 + .1, cap_style='flat', join_style='mitre', mitre_limit=1.5) for l, w in walked]).buffer(.4, join_style='mitre').buffer(-.4, join_style='mitre').difference(ROAD).difference(hold).buffer(-.3).buffer(.3, join_style='mitre').intersection(AREA); foot = defaultdict(lambda: [[], []]); nt = 0
+FP = unary_union([l.buffer(w / 2 + .1, cap_style='flat', join_style='mitre', mitre_limit=1.5) for l, w in walked]).buffer(.4, join_style='mitre').buffer(-.4, join_style='mitre').difference(hold).buffer(-.3).buffer(.3, join_style='mitre').intersection(AREA); FP = unary_union([FP, close_(FP)]); FP = unary_union([FP, FP.buffer(.6, join_style='mitre').intersection(KR.buffer(.6))]).difference(KR).difference(hold); foot = defaultdict(lambda: [[], []]); nt = 0
 for p in polys(FP):
     if p.area < 4: continue
     x, y, X, Y = p.bounds; shapely.prepare(p); E_ = sides(p); ET = STRtree(E_)
@@ -545,22 +552,33 @@ for f in layer('street-things'):
     if 'both' in q['what'] or f['geometry']['type'] != 'LineString': left.append(q['id']); continue
     l = line(f); a, b = (3, 9) if q['marking'] == 'lane-line' else (3, 3) # broken lines after IRC:35, 3 m and 6 m between; edge lines go through
     dash += [[round(v, 2) for t in (s_, min(s_ + a, l.length)) for v in l.interpolate(t).coords[0]] for s_ in np.arange(0, l.length - .5, b)]
-if ONLY_ROADS: dash = marks # every street has lines for now
+if 'traffic' in HIDDEN: dash = marks # every street has lines for now
 say('lines on the road, pieces', len(dash), 'recorded but not drawn yet:', left)
 
 # ================= trees, lamps, poles, walls
 lanes = unary_union([LineString(e['g']).parallel_offset(o).buffer(1.3) for e in edges for o in (([0] if e['one'] else [e['w'] / 4, -e['w'] / 4])) if e['k'] in MAIN]) ; shapely.prepare(lanes)
 free = lambda x, y, r: not len(ALLB.query(Point(x, y).buffer(r), predicate='intersects'))
 def tree_clash(x, y, seen, h, kind): # returns the place 1 m beside the kerb if somebody chose that for this street
-    u, v = out_of(x, y, 1.05); to = [round(u, 2), round(v, 2)] if Point(u, v).distance(KR) > .98 and free(u, v, .4) else None; clashes('tree', x, y, seen=seen, h=round(float(h), 1), sort=kind, to=to); w = str(clash[-1]['osm']); return to if said.get((w, 'tree'), said.get(('*', 'tree'))) == 'move' else None
+    u, v = out_of(x, y, TREE + .05); to = [round(u, 2), round(v, 2)] if Point(u, v).distance(KR) > TREE - .02 and free(u, v, .4) else None; clashes('tree', x, y, seen=seen, h=round(float(h), 1), sort=kind, to=to); w = str(clash[-1]['osm']); return to if said.get((w, 'tree'), said.get(('*', 'tree'))) == 'move' else None
+def beside(x, y, r, far=3.): # the nearest place that is free of houses, and not nearer to a street than trees may be; None if there is none so near
+    if free(x, y, r): return x, y
+    for d in np.arange(.25, far + .01, .25):
+        for a in np.arange(0, 2 * math.pi, .4):
+            u, v = x + d * math.cos(a), y + d * math.sin(a)
+            if free(u, v, r) and Point(u, v).distance(KR) >= TREE: return u, v
+IN_HOUSE = least('tree', 'house') or 0; stood = Counter()
 trees = []; KT = {'palm': 0, 'broad': 1, 'fine': 2, 'rain': 3, 'banyan': 3, 'mast': 2, 'mango': 1, 'flower': 4, 'banana': 5}
 for f in layer('trees'):
     x, y = P(f['geometry']['coordinates']); s = f['properties'].get('drawn_size') or 1
     if not AREA.contains(Point(x, y)): continue
-    if Point(x, y).distance(KR) < 1:
+    if Point(x, y).distance(KR) < TREE:
         to = tree_clash(x, y, 1, float(s) * 11, f['properties']['kind'])
         if not to: continue
         x, y = to
+    to = beside(x, y, IN_HOUSE + .05)
+    if to is None: stood['tree left out, a house all round'] += 1; clashes('tree', x, y, seen=1, h=round(float(s) * 11, 1), sort=f['properties']['kind'], to=None, why='house'); continue
+    if to != (x, y): stood['tree set beside the house'] += 1
+    x, y = to
     trees.append([KT.get(f['properties']['kind'], 1), x, y, float(np.clip(s, .5, 1.8))])
 for q, g in cor('tree', 'add'): trees.append([KT.get(q.get('species'), 1), *P(g['coordinates']), float(np.clip((q.get('height_m') or 9) / 11, .4, 1.8))])
 n_up = len(trees); 
@@ -571,16 +589,16 @@ for lo, la, h in sorted(zip(lon, lat, can[r_, c_]), key=lambda k: -k[2]):
     x, y = P((lo, la), 'trees'); x += rng.normal() * .4; y += rng.normal() * .4; key = (int(x // 5), int(y // 5))
     if key in cell or not AREA.contains(Point(x, y)) or T.query((x, y))[0] < 12: continue
     if not free(x, y, 1.2): continue
-    if Point(x, y).distance(KR) < 1:
+    if Point(x, y).distance(KR) < TREE:
         cell.add(key); to = tree_clash(x, y, 0, h, '')
         if not to: continue
         x, y = to
     cell.add(key); u = rng.random(); trees.append([0 if u < .42 else 1 if u < .72 else 2 if u < .84 else 3 if h > 14 else 1, x, y, float(np.clip(h / 11, .55, 1.6))])
 for i in range(2600): # gardens in the southern strip, where nobody measured trees
     x, y = rng.uniform(X0, X1), rng.uniform(Y0, -1755)
-    if free(x, y, 1.5) and Point(x, y).distance(KR) > 1 and T.query((x, y))[0] > 6 and len(RT.query(Point(x, y), predicate='dwithin', distance=60)): trees.append([0 if rng.random() < .5 else 1, x, y, float(rng.uniform(.6, 1.2))])
+    if free(x, y, 1.5) and Point(x, y).distance(KR) > TREE and T.query((x, y))[0] > 6 and len(RT.query(Point(x, y), predicate='dwithin', distance=60)): trees.append([0 if rng.random() < .5 else 1, x, y, float(rng.uniform(.6, 1.2))])
 trees = [t for t in trees if not gone('tree', t[1], t[2], 1.5)]
-say('trees', len(trees), 'of them from Mangalore OSS', n_up)
+say('recorded trees in houses', dict(stood)); say('trees', len(trees), 'of them from Mangalore OSS', n_up)
 middle = [LineString(d[0]) for d in DIV]; MT = STRtree(middle); lamps = []; moved_ = Counter()
 for f in layer('street-lights'):
     p = f['properties']; x, y = P(f['geometry']['coordinates'])
@@ -591,11 +609,15 @@ for f in layer('street-lights'):
     elif q.distance(KR) < .3:
         if -q.distance(KR.boundary) < -4: moved_['left out, in the middle of the street'] += 1; continue
         x, y = out_of(x, y, .35); moved_['put behind the kerb'] += 1
+    if not free(x, y, .15) and len(near_ := RT.query(Point(x, y), predicate='dwithin', distance=30)): # a lamp in a house: towards the street until it stands free
+        e = nearest_points(KR, Point(x, y))[0]; way_m = max(.01, math.dist((x, y), (e.x, e.y))); w = next((k for k in np.arange(0, way_m, .1) if free(x + (e.x - x) * k / way_m, y + (e.y - y) * k / way_m, .15)), None)
+        if w is None: moved_['left out, in a house'] += 1; continue
+        x, y = x + (e.x - x) * w / way_m, y + (e.y - y) * w / way_m; moved_['set in front of the house'] += 1
     lamps.append([x, y, p.get('arm_deg') or 0, 2 if p['kind'] == 'ball-lamp' else 1 if high or p.get('heads', 1) > 1 else 0])
 n_lamp = len(lamps); T = cKDTree(np.array([l[:2] for l in lamps])) # on dividers that nobody looked at: every 23.5 m, two arms, as on the recorded ones (113 lamps: 23.3 m in the median, 111 with two arms)
 for (c, w, k, _), l in zip(DIV, middle):
     if k >= 0 or l.length < 12: continue
-    n = max(1, round(l.length / 23.5))
+    n = max(1, round(l.length / V_['lamp_every']))
     for s_ in (np.arange(n) + .5) * l.length / n:
         q = l.interpolate(s_); a, b = l.interpolate(max(0, s_ - 1)), l.interpolate(min(l.length, s_ + 1))
         if AREA.contains(q) and T.query((q.x, q.y))[0] > 18: lamps.append([q.x, q.y, round(math.degrees(math.atan2(b.y - a.y, -(b.x - a.x)))) % 360, 1])
@@ -612,11 +634,10 @@ walls = [[round((p := f['properties']).get('height_m') or 1.5, 2), max(.18, p.ge
 divider = [] # [width, height, 0 kerb 1 planted 2 steel, corners, 1 painted black and yellow]
 for (c, w, k, _), l in zip(DIV, middle):
     p = seen_[k][2] if k >= 0 else {}; l = l.intersection(AREA)
-    for l in lines(l): divider.append([round(w, 2), p.get('height_m') or (.3 if p.get('kind') == 'divider-planted' else .4), {'divider-planted': 1, 'divider-steel': 2}.get(p.get('kind'), 0), [round(v, 2) for c in l.simplify(.04).coords for v in c], int(p.get('paint', 'black and yellow') != 'plain')])
+    for l in [q for g in lines(l) for q in pieces(g.simplify(.04))]: divider.append([round(w, 2), p.get('height_m') or (.3 if p.get('kind') == 'divider-planted' else .4), {'divider-planted': 1, 'divider-steel': 2}.get(p.get('kind'), 0), [round(v, 2) for c in l.simplify(.04).coords for v in c], int(p.get('paint', 'black and yellow') != 'plain')])
 kerb = []
-FPN = FP.buffer(.3)
 for k in kerbs:
-    for l in lines(k.difference(FPN)): # a footpath has its own edge
+    for l in [k]: # the footpath begins behind it
         if l.length < 1: continue
         n = math.ceil(l.length / 40); kerb += [[round(v, 2) for c in shapely.ops.substring(l, l.length * a / n, l.length * (a + 1) / n).coords for v in c] for a in range(n)]
 stops = []; taken = [] # bus shelters: beside the street, their open side to it
@@ -644,7 +665,7 @@ for e in json.load(open(f'{WORK}/osm/things-city.json'))['elements']:
     if t.get('natural') == 'water': water.append(q)
     elif t.get('leisure') in ('pitch', 'playground', 'stadium', 'track') or t.get('amenity') in ('parking', 'bus_station', 'marketplace'): earth.append(q)
 earth += [Polygon([P(c) for c in f['geometry']['coordinates'][0]]).buffer(0) for f in layer('open-ground')]
-img = np.stack([sdf(ED, 5), sdf(edge_of(unary_union([Point(1e6, 1e6).buffer(1)] if ONLY_ROADS else [p.buffer(0) for p in BP] + earth + [FP]), 2), 5), sdf(edge_of(unary_union(water) if water else Point(1e6, 1e6).buffer(1), 2), 5)], -1); Image.fromarray(img).save(OUT + '/ground.bin', 'WEBP', lossless=True, quality=20, method=2)
+img = np.stack([sdf(ED, 5), sdf(edge_of(unary_union([Point(1e6, 1e6).buffer(1)] if 'houses' in HIDDEN else [p.buffer(0) for p in BP] + earth + [FP]), 2), 5), sdf(edge_of(unary_union(water) if water else Point(1e6, 1e6).buffer(1), 2), 5)], -1); Image.fromarray(img).save(OUT + '/ground.bin', 'WEBP', lossless=True, quality=20, method=2)
 
 r1 = lambda v: round(float(v), 1); r2 = lambda v: round(float(v), 2); D = lambda n, o: json.dump(o, open(f'{OUT}/{n}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 D('buildings', {f'{i},{j}': v for (i, j), v in sorted(rows.items())}); D('footpaths', {f'{i},{j}': v for (i, j), v in sorted(foot.items())}); D('net', net)
@@ -655,8 +676,10 @@ for k, x, y, _ in trees:
         if ed([q.x], [q.y])[0] > 2.6 and not len(ALLB.query(q, predicate='dwithin', distance=.7)): plants.append([int(rng.choice(6, p=[.16, .08, .16, .24, .3, .06])), r1(q.x), r1(q.y), r2(rng.uniform(.7, 1.25))])
 say('plants', len(plants))
 signals = [[*map(r2, P(f['geometry']['coordinates'])), f['properties'].get('faces_deg') or -1, int(f['properties']['kind'] == 'blinker')] for f in layer('poles') if f['properties']['kind'] in ('traffic-signal', 'blinker')] + [[*map(r2, P(g['coordinates'])), q.get('faces_deg', -1), 0] for q, g in cor('signal', 'add')]; say('signals', len(signals))
+flat_ = lambda q: [round(v, 2) for c in q.coords for v in c]; line_ = lambda v: LineString(list(zip(v[::2], v[1::2])))
+walls = [[*w[:3], flat_(q), *w[4:]] for w in walls for q in pieces(line_(w[3]))]; kerb = [flat_(q) for k in kerb for q in pieces(line_(k))] # each piece in its own square, like the dividers
 D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops, 'kerbs': kerb})
-D('city', {'only_roads': ONLY_ROADS, 'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
+D('city', {'hidden': HIDDEN, 'kerb_m': KERB, 'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
 for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
 D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right, 1 if the width is measured and not estimated]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b), int(p.get('basis_width') == 'measured')] for l, a, b, p in up], 'kit': KIT})
 D('conflicts', clash); say('in the way of street or kerb', dict(Counter((q['kind'], 'recorded' if q['seen'] else 'from pictures', 'cut' if q.get('left') else 'gone') for q in clash)), 'metres cut from houses', round(sum(q.get('lost', 0) for q in clash)), 'm2, trees that can be moved', sum(bool(q.get('to')) for q in clash))

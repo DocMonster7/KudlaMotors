@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Kudla Motors: rules for the city</title>
+<style>body{margin:0;background:#22252b;color:#eceff3;font:15px/1.5 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:24px}h1,h2{color:#ffc21a;margin:0 0 6px;font-size:22px}h2{font-size:16px;margin-top:28px}table{border-collapse:collapse;width:100%}td,th{padding:7px 8px;text-align:left;border-bottom:1px solid #0006;vertical-align:middle}th{opacity:.7;font-weight:500;font-size:13px}input,select,button{font:inherit;color:inherit;background:#3a404b;border:1px solid #0005;border-radius:6px;padding:5px 8px}input[type=number]{width:84px}input.says{width:100%}button{cursor:pointer}button.go{background:#ffc21a;color:#22252b;font-weight:600}tr.off{opacity:.45}small{opacity:.75}#msg{margin-left:12px}.bad{color:#ff8f7a}.good{color:#8fdc9a}</style>
+<main><h1>Rules for the city</h1><p>The builder follows them, and the check in the running game measures them. Save, build the city, then run <code>tests/audit.sh</code>.</p>
+<table id="rules"></table><p><button id="add">Add a rule</button></p><h2>Numbers for building</h2><table id="build"></table>
+<p style="margin-top:24px"><button class="go" id="save">Save</button><span id="msg"></span></p></main>
+<script>
+const K = ['road', 'kerb', 'footpath', 'divider', 'house', 'tree', 'lamp'], $ = i => document.getElementById(i), E = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e }; let D, last
+const pick = (r, k, l) => { const s = E('select', { onchange: () => { r[k] = s.value; changed() } }, ...l.map(v => new Option(v, v, false, v == r[k]))); return s }
+const num = (o, k) => { const i = E('input', { type: 'number', step: .05, min: 0, value: o[k], oninput: () => { o[k] = i.value === '' ? null : +i.value; changed() } }); return i }
+function changed() { $('msg').className = ''; $('msg').textContent = 'Not saved yet' }
+function draw() {
+  $('rules').replaceChildren(E('tr', {}, ...['On', 'Rule', 'What', '', 'Metres', 'From', 'Last check in the game', ''].map(t => E('th', { textContent: t }))), ...D.rules.map((r, i) => {
+    const k = r.max != null ? 'max' : 'min', on = E('input', { type: 'checkbox', checked: r.on, onchange: () => { r.on = on.checked; changed(); draw() } }), says = E('input', { className: 'says', value: r.says, oninput: () => { r.says = says.value; changed() } })
+    const way = E('select', { onchange: () => { r[way.value] = r[k] ?? 0; delete r[k]; changed(); draw() } }, new Option('at least', 'min', false, k == 'min'), new Option('at most', 'max', false, k == 'max'))
+    const m = last?.rules[r.id], seen = !m ? E('small', { textContent: 'not measured yet' }) : E('small', { className: m.broken.length ? 'bad' : 'good', textContent: m.broken.length ? `broken at ${new Set(m.broken.map(b => b[0])).size} of ${last.places} places` : `kept, ${m.measured} measured` })
+    return E('tr', { className: r.on ? '' : 'off' }, E('td', {}, on), E('td', { style: 'width:36%' }, says, r.builder ? '' : E('small', { textContent: 'Only measured: a new number here does not change how the city is built' })), E('td', {}, pick(r, 'what', K)), E('td', {}, way), E('td', {}, num(r, k)), E('td', {}, pick(r, 'to', [...K, 'ground'])), E('td', {}, seen), E('td', {}, E('button', { textContent: 'Remove', onclick: () => { D.rules.splice(i, 1); changed(); draw() } })))
+  }))
+  $('build').replaceChildren(...Object.values(D.build).map(b => E('tr', {}, E('td', { textContent: b.says }), E('td', {}, num(b, 'value')))))
+}
+$('add').onclick = () => { D.rules.push({ id: 'r-' + Date.now().toString(36), says: 'New rule', what: 'tree', to: 'lamp', min: 2, on: true }); changed(); draw() }
+$('save').onclick = async () => { const r = await fetch('/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(D) }).catch(() => 0), ok = r && r.ok; $('msg').className = ok ? 'good' : 'bad'; $('msg').textContent = ok ? 'Saved' : 'Not saved: ' + (r ? (await r.json()).error : 'the editor is closed') }
+Promise.all([fetch('/city/rules.json').then(r => r.json()), fetch('/city/report.json').then(r => r.ok ? r.json() : null)]).then(([a, b]) => { D = a; last = b; draw() })
+</script></html>

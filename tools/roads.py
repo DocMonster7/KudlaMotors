@@ -24,6 +24,7 @@ from shapely.ops import unary_union
 MAIN = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'}
 STEP = 3.0 # metres from place to place along a street
 LANE = 3.4
+WIDENS = 1. # a divider makes the street wider by so much of its width: half on each side
 DIVIDER = .55 # metres, as wide as most of the recorded ones
 EACH = ('w', 'own', 'pair', 'div', 'off', 'open', 'seen') # one value for each place along a street
 
@@ -173,7 +174,7 @@ def divide(S, ways, known):
             o = np.flatnonzero(s['seen'] >= 0)
             if len(o): s['off'] = np.interp(np.arange(m), o, s['off'][o]) * np.exp(-(ni.distance_transform_edt(s['seen'] < 0) / 6) ** 2)
             s['off'] = ni.gaussian_filter1d(s['off'], 2, mode='nearest'); has = ni.binary_closing(np.pad(s['div'] > 0, 20), iterations=10)[20:-20]; x = np.flatnonzero(s['div'] > 0) # short gaps do not make the road narrower
-            full = np.where(has, np.interp(np.arange(m), x, s['div'][x]), 0); s['w'] = s['w'] + np.maximum(ni.gaussian_filter1d(ni.maximum_filter1d(full, 9, mode='nearest'), 2, mode='nearest'), s['div'])
+            full = np.where(has, np.interp(np.arange(m), x, s['div'][x]), 0); s['w'] = s['w'] + WIDENS * np.maximum(ni.gaussian_filter1d(ni.maximum_filter1d(full, 9, mode='nearest'), 2, mode='nearest'), s['div'])
     return dict(told)
 
 
