@@ -22,7 +22,7 @@ func jump() -> void: # to a new vehicle or person: straight behind
 func turn(by: Vector2) -> void: yaw = wrapf(yaw - by.x, -PI, PI); pitch = clampf(pitch + by.y, -0.35, 1.35); _own = true; _idle = 0.0
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn(e.screen_relative * 0.003)
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn(e.screen_relative * 0.003 * Settings.now.mouse / 100.0 * Vector2(1, -1 if Settings.now.upside else 1))
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP: zoom = maxf(0.5, zoom * 0.9)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(2.5, zoom / 0.9)
@@ -59,4 +59,4 @@ func _place(k: float) -> void:
 	if not h.is_empty(): far_off = maxf(0.4, look.distance_to(h.position) - 0.3)
 	global_position = look + back * far_off
 	look_at(look)
-	fov = lerpf(fov, 62 + (clampf(absf(v.speed) - 6, 0, 22) * 0.7 if v else 0.0), k)
+	fov = lerpf(fov, Settings.now.view + (clampf(absf(v.speed) - 6, 0, 22) * 0.7 if v else 0.0), k)

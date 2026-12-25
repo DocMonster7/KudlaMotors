@@ -33,8 +33,16 @@ func _near(p: Vector2) -> Array: # line, corner before it, distance
 			if d < best[2]: best = [i, k - 1, d]
 	return best
 
-func fill() -> void:
-	for i in many:
+func fill() -> void: fit()
+
+## As many people as wanted: more come, or the last ones go.
+func fit() -> void:
+	var fewer := all.size() > many
+	while all.size() > many:
+		var p: Person = all.pop_back(); _way.erase(p); p.remove_from_group("people"); p.queue_free()
+		if p.state == Person.FALL: Person.falling -= 1
+	if fewer and traffic: traffic._gather() # it must not look at those who are gone
+	for i in range(all.size(), many):
 		var l: Array[Vector3] = [Vector3(0, -50, 0), Vector3(0, -50, -1)]
 		var p := Person.make(l, 100 + i); add_child(p); all.append(p); p.ask = _next; p.back = _back; _place(p, true)
 

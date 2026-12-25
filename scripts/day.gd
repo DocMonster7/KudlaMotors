@@ -5,6 +5,7 @@ extends Node3D
 var main: Node
 var sky: Sky3D
 var night := 0.0
+var shadows := true
 var _lamps: Array[OmniLight3D] = []
 var _head := SpotLight3D.new()
 var _t := 0.0
@@ -45,6 +46,7 @@ func _process(dt: float) -> void:
 	var v: Vehicle = main.me
 	_head.visible = night > 0.3 and v != null
 	if _head.visible: _head.light_energy = night * 9.0; _head.global_transform = v.get_global_transform_interpolated().translated_local(Vector3(0, 0.8, -v._half.z - 0.1)).rotated_local(Vector3.RIGHT, -0.13)
+	if sky.sun.shadow_enabled != (shadows and up > 0): sky.sun.shadow_enabled = shadows and up > 0
 	_t -= dt
 	if _t > 0 or not main.city: return
 	_t = 0.4; main.city.night(night); if main.picture: main.picture.night = night
