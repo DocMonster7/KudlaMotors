@@ -1,6 +1,8 @@
 {
  "name": "City taxi",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [3.995, 1.735, 1.52],
+ "size_like": "Maruti Suzuki Dzire (length, width without mirrors, height)",
  "mass_kg": 1150,
  "power_w": 47000,
  "gear_top_speeds_mps": [8.5, 15, 23, 30],
@@ -12,20 +14,20 @@
  "front_area_m2": 1.2,
  "tyre_grip": 0.92,
  "roll_help": 0.45,
- "centre_of_mass": [0, 0.55, 0.2],
+ "centre_of_mass": [0, 0.293, 0.235],
  "spring_hz": 1.45,
  "damping": 0.32,
  "wheels": [
-  { "at": [-0.844, -0.878], "radius": 0.292, "width": 0.437, "part": "wheel-front-left", "steers": true },
-  { "at": [0.844, -0.878], "radius": 0.292, "width": 0.437, "part": "wheel-front-right", "steers": true },
-  { "at": [-0.844, 1.178], "radius": 0.292, "width": 0.437, "part": "wheel-back-left", "handbrake": true, "drives": true },
-  { "at": [0.844, 1.178], "radius": 0.292, "width": 0.437, "part": "wheel-back-right", "handbrake": true, "drives": true }
+  {"at": [-0.714, -1.032], "radius": 0.231, "width": 0.37, "part": "wheel-front-left", "steers": true},
+  {"at": [0.714, -1.032], "radius": 0.231, "width": 0.37, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.714, 1.384], "radius": 0.231, "width": 0.37, "part": "wheel-back-left", "handbrake": true, "drives": true},
+  {"at": [0.714, 1.384], "radius": 0.231, "width": 0.37, "part": "wheel-back-right", "handbrake": true, "drives": true}
  ],
  "solid": [
-  [2.05, 1.28, 3.33, 0, 0.94, 0],
-  [1.82, 1.22, 1.7, 0, 2.21, 0.07]
+  [1.735, 0.683, 3.913, 0.0, 0.501, 0.0],
+  [1.54, 0.651, 1.998, 0.0, 1.179, 0.082]
  ],
- "model": { "file": "res://models/vehicles/taxi.glb"  },
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 1.0  },
+ "model": {"file": "res://models/vehicles/taxi.glb", "scale": [0.8463, 0.5333, 1.175], "wheel_scale": [0.8463, 0.7916, 0.7916]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
  "camera": [5.6, 3.4]
 }

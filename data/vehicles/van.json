@@ -1,6 +1,8 @@
 {
  "name": "Delivery van",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [5.3, 1.9, 2.55],
+ "size_like": "Force Traveller delivery van; length estimated from the ambulance (length, width without mirrors, height)",
  "mass_kg": 1900,
  "power_w": 54000,
  "gear_top_speeds_mps": [6.5, 12, 19, 27],
@@ -12,20 +14,20 @@
  "front_area_m2": 3.0,
  "tyre_grip": 0.88,
  "roll_help": 0.5,
- "centre_of_mass": [0, 0.8, -0.23],
+ "centre_of_mass": [0, 0.586, -0.297],
  "spring_hz": 1.55,
  "damping": 0.36,
  "wheels": [
-  { "at": [-0.981, -1.291], "radius": 0.352, "width": 0.526, "part": "wheel-front-left", "steers": true, "drives": true },
-  { "at": [0.981, -1.291], "radius": 0.352, "width": 0.526, "part": "wheel-front-right", "steers": true, "drives": true },
-  { "at": [-0.981, 1.075], "radius": 0.352, "width": 0.526, "part": "wheel-back-left", "handbrake": true },
-  { "at": [0.981, 1.075], "radius": 0.352, "width": 0.526, "part": "wheel-back-right", "handbrake": true }
+  {"at": [-0.832, -1.669], "radius": 0.343, "width": 0.446, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.832, -1.669], "radius": 0.343, "width": 0.446, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.832, 1.39], "radius": 0.343, "width": 0.446, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.832, 1.39], "radius": 0.343, "width": 0.446, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [2.24, 1.27, 4.02, 0, 0.94, 0],
-  [1.99, 1.86, 3.89, 0, 2.53, 0.0]
+  [1.9, 0.931, 5.197, 0.0, 0.689, 0.0],
+  [1.688, 1.363, 5.029, 0.0, 1.854, 0.0]
  ],
- "model": { "file": "res://models/vehicles/van.glb"  },
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.78  },
+ "model": {"file": "res://models/vehicles/van.glb", "scale": [0.8482, 0.7328, 1.2927], "wheel_scale": [0.8482, 0.9733, 0.9733]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.78},
  "camera": [6.5, 3.9]
 }

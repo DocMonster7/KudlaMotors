@@ -1,6 +1,8 @@
 {
  "name": "Ambulance",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [5.615, 1.9, 2.55],
+ "size_like": "Force Traveller ambulance, 3350 mm wheelbase (length, width without mirrors, height)",
  "mass_kg": 2700,
  "power_w": 96000,
  "gear_top_speeds_mps": [8, 14.5, 23, 33],
@@ -12,20 +14,20 @@
  "front_area_m2": 2.6,
  "tyre_grip": 0.9,
  "roll_help": 0.42,
- "centre_of_mass": [0, 0.85, -0.2],
+ "centre_of_mass": [0, 0.785, -0.225],
  "spring_hz": 1.6,
  "damping": 0.42,
  "wheels": [
-  { "at": [-0.916, -1.61], "radius": 0.393, "width": 0.285, "part": "wheel-front-left", "steers": true },
-  { "at": [0.916, -1.611], "radius": 0.393, "width": 0.285, "part": "wheel-front-right", "steers": true },
-  { "at": [-0.916, 1.116], "radius": 0.393, "width": 0.285, "part": "wheel-back-left", "handbrake": true, "drives": true },
-  { "at": [0.916, 1.114], "radius": 0.393, "width": 0.285, "part": "wheel-back-right", "handbrake": true, "drives": true }
+  {"at": [-0.788, -1.808], "radius": 0.4, "width": 0.245, "part": "wheel-front-left", "steers": true},
+  {"at": [0.788, -1.809], "radius": 0.4, "width": 0.245, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.788, 1.253], "radius": 0.4, "width": 0.245, "part": "wheel-back-left", "handbrake": true, "drives": true},
+  {"at": [0.788, 1.251], "radius": 0.4, "width": 0.245, "part": "wheel-back-right", "handbrake": true, "drives": true}
  ],
  "solid": [
-  [2.21, 0.69, 4.9, 0, 0.64, 0],
-  [1.97, 1.72, 4.8, 0, 1.87, 0.0]
+  [1.9, 0.637, 5.503, 0.0, 0.591, 0.0],
+  [1.694, 1.589, 5.39, 0.0, 1.728, 0.0]
  ],
- "model": { "file": "res://models/vehicles/ambulance.gltf"  },
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.8  },
+ "model": {"file": "res://models/vehicles/ambulance.gltf", "scale": [0.8597, 0.9239, 1.123], "wheel_scale": [0.8597, 1.0186, 1.0186]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.8},
  "camera": [7.8, 3.4]
 }

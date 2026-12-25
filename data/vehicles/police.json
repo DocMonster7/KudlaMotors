@@ -1,6 +1,8 @@
 {
  "name": "Police car",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [3.995, 1.735, 1.52],
+ "size_like": "Maruti Suzuki Dzire (length, width without mirrors, height)",
  "mass_kg": 1350,
  "power_w": 118000,
  "gear_top_speeds_mps": [11, 20, 31, 44],
@@ -12,20 +14,20 @@
  "front_area_m2": 0.7,
  "tyre_grip": 1.06,
  "roll_help": 0.35,
- "centre_of_mass": [0, 0.48, -0.07],
+ "centre_of_mass": [0, 0.384, -0.065],
  "spring_hz": 1.9,
  "damping": 0.48,
  "wheels": [
-  { "at": [-0.806, -1.185], "radius": 0.323, "width": 0.254, "part": "wheel-front-left", "steers": true },
-  { "at": [0.806, -1.187], "radius": 0.323, "width": 0.254, "part": "wheel-front-right", "steers": true },
-  { "at": [-0.806, 0.953], "radius": 0.323, "width": 0.254, "part": "wheel-back-left", "handbrake": true, "drives": true },
-  { "at": [0.806, 0.951], "radius": 0.323, "width": 0.254, "part": "wheel-back-right", "handbrake": true, "drives": true }
+  {"at": [-0.752, -1.101], "radius": 0.278, "width": 0.237, "part": "wheel-front-left", "steers": true},
+  {"at": [0.752, -1.103], "radius": 0.278, "width": 0.237, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.752, 0.885], "radius": 0.278, "width": 0.237, "part": "wheel-back-left", "handbrake": true, "drives": true},
+  {"at": [0.752, 0.884], "radius": 0.278, "width": 0.237, "part": "wheel-back-right", "handbrake": true, "drives": true}
  ],
  "solid": [
-  [1.86, 0.79, 4.21, 0, 0.7, 0],
-  [1.66, 0.75, 2.37, 0, 1.49, 0.21]
+  [1.735, 0.632, 3.911, 0.0, 0.56, 0.0],
+  [1.548, 0.6, 2.202, 0.0, 1.192, 0.195]
  ],
- "model": { "file": "res://models/vehicles/police.gltf"  },
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.88  },
+ "model": {"file": "res://models/vehicles/police.gltf", "scale": [0.9328, 0.8, 0.9291], "wheel_scale": [0.9328, 0.8621, 0.8621]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.88},
  "camera": [6.8, 2.7]
 }

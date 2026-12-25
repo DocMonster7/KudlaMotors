@@ -1,6 +1,8 @@
 {
  "name": "City bus",
  "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
+ "size_m": [9.2, 2.34, 2.91],
+ "size_like": "Tata Starbus, 9 m; height from the 7 m one (length, width without mirrors, height)",
  "mass_kg": 13000,
  "power_w": 84000,
  "gear_top_speeds_mps": [3.2, 5.6, 9.2, 14, 20],
@@ -12,19 +14,19 @@
  "front_area_m2": 4.6,
  "tyre_grip": 0.78,
  "roll_help": 0.25,
- "centre_of_mass": [0, 1.1, 0.1],
+ "centre_of_mass": [0, 1.0, 0.086],
  "spring_hz": 1.35,
  "damping": 0.4,
  "wheels": [
-  { "at": [-1.02, -3.25], "radius": 0.48, "width": 0.28, "part": "wheel-front-left", "steers": true },
-  { "at": [1.02, -3.25], "radius": 0.48, "width": 0.28, "part": "wheel-front-right", "steers": true },
-  { "at": [-0.93, 2.15], "radius": 0.48, "width": 0.5, "part": "wheel-back-left", "handbrake": true, "drives": true },
-  { "at": [0.93, 2.15], "radius": 0.48, "width": 0.5, "part": "wheel-back-right", "handbrake": true, "drives": true }
+  {"at": [-0.994, -2.787], "radius": 0.424, "width": 0.273, "part": "wheel-front-left", "steers": true},
+  {"at": [0.994, -2.787], "radius": 0.424, "width": 0.273, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.907, 1.843], "radius": 0.424, "width": 0.487, "part": "wheel-back-left", "handbrake": true, "drives": true},
+  {"at": [0.907, 1.843], "radius": 0.424, "width": 0.487, "part": "wheel-back-right", "handbrake": true, "drives": true}
  ],
  "solid": [
-  [2.4, 2.4, 10.3, 0, 1.75, 0]
+  [2.34, 2.183, 8.831, 0.0, 1.591, 0.0]
  ],
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 0.55  },
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.55},
  "camera": [13.5, 4.6],
- "model": { "file": "res://models/vehicles/bus.glb"  }
+ "model": {"file": "res://models/vehicles/bus.glb", "scale": [0.975, 0.9094, 0.8574], "wheel_scale": [0.975, 0.883, 0.883]}
 }

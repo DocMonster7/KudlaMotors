@@ -1,6 +1,8 @@
 {
  "name": "Old hatchback",
  "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "size_m": [3.335, 1.44, 1.405],
+ "size_like": "Maruti 800 (length, width without mirrors, height)",
  "mass_kg": 950,
  "power_w": 40000,
  "gear_top_speeds_mps": [8, 14.5, 22, 31],
@@ -12,20 +14,20 @@
  "front_area_m2": 0.72,
  "tyre_grip": 0.92,
  "roll_help": 0.3,
- "centre_of_mass": [0, 0.5, -0.16],
+ "centre_of_mass": [0, 0.401, -0.14],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  { "at": [-0.837, -1.075], "radius": 0.336, "width": 0.264, "part": "wheel-front-left", "steers": true, "drives": true },
-  { "at": [0.837, -1.078], "radius": 0.336, "width": 0.264, "part": "wheel-front-right", "steers": true, "drives": true },
-  { "at": [-0.837, 1.008], "radius": 0.336, "width": 0.264, "part": "wheel-back-left", "handbrake": true },
-  { "at": [0.837, 1.005], "radius": 0.336, "width": 0.264, "part": "wheel-back-right", "handbrake": true }
+  {"at": [-0.624, -0.943], "radius": 0.282, "width": 0.197, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.624, -0.946], "radius": 0.282, "width": 0.197, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.624, 0.885], "radius": 0.282, "width": 0.197, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.624, 0.882], "radius": 0.282, "width": 0.197, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [1.93, 0.72, 3.72, 0, 0.66, 0],
-  [1.71, 0.68, 2.36, 0, 1.39, 0.38]
+  [1.44, 0.578, 3.265, 0.0, 0.53, 0.0],
+  [1.276, 0.546, 2.071, 0.0, 1.116, 0.334]
  ],
- "model": { "file": "res://models/vehicles/hatchback.gltf"  },
- "sound": { "file": "res://sounds/engine.ogg", "pitch": 1.05  },
+ "model": {"file": "res://models/vehicles/hatchback.gltf", "scale": [0.7461, 0.8029, 0.8776], "wheel_scale": [0.7461, 0.8394, 0.8394]},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.05},
  "camera": [6.1, 2.6]
 }
