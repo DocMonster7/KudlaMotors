@@ -200,7 +200,7 @@ func palms() -> void:
 		places[PALMS[i % 11]].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.85, 1.15)), at))
 		post(at, 0.2)
 	var s := Shader.new()
-	s.code = "shader_type spatial; render_mode cull_disabled, diffuse_toon, specular_disabled; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; float t=TIME*1.3+w.x*.3+w.z*.2; float k=VERTEX.y*VERTEX.y*.0012; VERTEX.x+=sin(t)*k; VERTEX.z+=sin(t*.8+1.)*k*.6; VERTEX.y+=sin(t*1.9+VERTEX.x*1.5)*.02*length(VERTEX.xz)*step(2.,VERTEX.y); } void fragment(){ ALBEDO=COLOR.rgb; }"
+	s.code = "shader_type spatial; render_mode cull_disabled, diffuse_lambert, specular_disabled; void vertex(){ vec3 w=(MODEL_MATRIX*vec4(0.,0.,0.,1.)).xyz; float t=TIME*1.3+w.x*.3+w.z*.2; float k=VERTEX.y*VERTEX.y*.0012; VERTEX.x+=sin(t)*k; VERTEX.z+=sin(t*.8+1.)*k*.6; VERTEX.y+=sin(t*1.9+VERTEX.x*1.5)*.02*length(VERTEX.xz)*step(2.,VERTEX.y); } void fragment(){ ALBEDO=COLOR.rgb; }"
 	var m := ShaderMaterial.new()
 	m.shader = s
 	for id in places:

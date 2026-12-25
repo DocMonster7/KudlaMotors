@@ -67,7 +67,20 @@ func height(x: float, z: float) -> float:
 	var k := j * _gw + i
 	if u >= w: return _h[k] + u * (_h[k + 1] - _h[k]) + w * (_h[k + _gw + 1] - _h[k + 1])
 	return _h[k] + w * (_h[k + _gw] - _h[k]) + u * (_h[k + _gw + 1] - _h[k + _gw])
-func night(k: float) -> void: _mats.house.set_shader_parameter("night", k)
+func night(k: float) -> void: for m: String in LIT: _mats[m].set_shader_parameter("night", k)
+
+const LIT := ["ground", "house", "plain", "paint"]
+## The light of all street lamps on the ground, one point for every 2 m, for city_light.gdshaderinc.
+func _light_map() -> void:
+	var w := int(_n.x * _ch / 2); var h := int(_n.y * _ch / 2); var top := _y0 + _n.y * _ch; var b := PackedByteArray(); b.resize(w * h)
+	for sq: Vector2i in _in: for q: Array in _in[sq].get("lamps", []):
+		var turn := deg_to_rad(q[2]); var reach := 1.6 if int(q[3]) == 0 else 0.0
+		var x: float = (q[0] + sin(turn) * reach - _x0) / 2.0 - 0.5; var y: float = (top - q[1] + cos(turn) * reach) / 2.0 - 0.5
+		for j in range(maxi(0, int(y) - 7), mini(h, int(y) + 9)): for i in range(maxi(0, int(x) - 7), mini(w, int(x) + 9)):
+			var d: float = ((i - x) * (i - x) + (j - y) * (j - y)) / 64.0
+			if d < 1.0: b[j * w + i] = mini(255, b[j * w + i] + int(190.0 * (1.0 - d) * (1.0 - d)))
+	var t := ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_R8, b))
+	for m: String in LIT: _mats[m].set_shader_parameter("lamp_map", t); _mats[m].set_shader_parameter("lamp_area", Vector4(_x0, -top, w * 2, h * 2))
 ## Street lamps not farther than this, the nearest first.
 func lamps_near(p: Vector3, far: float) -> Array:
 	var l := []; var sq := _square(p)
@@ -87,10 +100,12 @@ func _ready() -> void:
 	var f := ShaderMaterial.new()
 	f.shader = load("res://scripts/facade.gdshader"); f.set_shader_parameter("signs", load("res://models/city/signs.png"))
 	var paint := ShaderMaterial.new() # lines on the road: drawn a hair nearer to the eye, so that they never flicker
-	paint.shader = Shader.new(); paint.shader.code = "shader_type spatial; render_mode diffuse_toon, specular_disabled, shadows_disabled; void vertex(){ POSITION = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 0.997, 1.0); } void fragment(){ ALBEDO = vec3(0.80, 0.78, 0.70); }"
+	paint.shader = Shader.new(); paint.shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled, shadows_disabled;\n#include \"res://scripts/city_light.gdshaderinc\"\nvarying vec3 world; void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; POSITION = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 0.997, 1.0); } void fragment(){ ALBEDO = vec3(0.80, 0.78, 0.70); EMISSION = ALBEDO * lamp_light(world, vec3(0.0, 1.0, 0.0), 0.0); }"
+	var street := ShaderMaterial.new(); street.shader = load("res://scripts/street.gdshader")
 	var wire := StandardMaterial3D.new()
 	wire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; wire.albedo_color = Color("26262a")
-	_mats = { "ground": g, "house": f, "paint": paint, "wire": wire, "plain": Style.painted(), "leaf": Style.sways() }
+	_mats = { "ground": g, "house": f, "paint": paint, "wire": wire, "plain": street, "leaf": Style.sways() }
+	_light_map()
 	_meshes = { "far_palm": _far_palm(), "far_tree": _far_tree() }
 	for id in PALMS: _meshes[id] = Track.first_mesh("palms/" + id)
 	for id in LEAFY: _meshes[id] = Track.first_mesh("nature/" + id)
