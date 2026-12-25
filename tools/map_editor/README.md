@@ -21,6 +21,14 @@ It opens in your browser at `http://127.0.0.1:8765`. Only Python is needed, and 
 
 The grey streets with a dark middle line are the main road measured by Mangalore OSS. They cannot be changed here.
 
+## What lies underneath
+
+| Layer | From |
+| --- | --- |
+| openstreetmap | areas and names of schools, hospitals, parks, parking and so on, made by `tools/make_places.py` out of the [Geofabrik file for South India](https://download.geofabrik.de/asia/india/) |
+| contours | the ground as the game has it: a thin line every 2 m, a thick one every 10 m, in metres above the sea |
+| satellite | only if you have a tile package (`.tpkx`) of your own: start once with `--picture <file>`. It is read where it lies, only on your computer, for checking against. It is never copied, and its place is remembered in `build/`, which git ignores |
+
 ## Which pictures
 
 Yours, or ones whose licence allows open data to be drawn from them. **Not Google, Esri or Bing.** For streets and outlines of houses, the [OpenStreetMap editor](https://www.openstreetmap.org/edit) may show Bing and Esri; what you correct there comes into the game with the next map data. Pictures stay in your browser and never go into the repository.
