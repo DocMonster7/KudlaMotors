@@ -80,9 +80,10 @@ func step(at: float) -> void:
 	ms = lerpf(ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.1)
 
 ## Vehicles on one metre of this lane.
-func thick(lane: int) -> float: var s := of[lane]; return n[s] / lanes_in[s] / _long[s]
+## (A section that one drives through in less than a step holds its vehicles for the whole step: so many are not there at one time.)
+func thick(lane: int) -> float: var s := of[lane]; return n[s] / lanes_in[s] / maxf(_long[s], _v[s] * d.step)
 ## Vehicles that come along this lane in one second.
-func coming(lane: int) -> float: return thick(lane) * _v[of[lane]]
+func coming(lane: int) -> float: var s := of[lane]; return minf(thick(lane) * _v[s], _cap[s] / 3600.0 / lanes_in[s]) # more than fit through do not come
 ## How many of those on this lane go on into that one.
 func share(lane: int, next: int) -> float: var t: int = _turn.get(Vector2i(of[lane], of[next]), -1); return _share[t] / lanes_in[of[next]] if t >= 0 else 0.0
 func total() -> int:

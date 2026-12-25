@@ -1,7 +1,7 @@
 extends Node3D
 ## The game: Mangaluru with traffic and people, or the test track (T, or --track). Walk, run, get in, drive, get out. 1 to 0 put you straight into a vehicle.
 ## For checks: godot -- --vehicle=car --drive --seconds=8 --shot=/path/picture.png --at=x,z --info
-const FLEET := ["auto", "car", "bus", "lorry", "taxi", "coupe", "hatchback", "sedan", "police", "ambulance", "van", "tanker", "bike", "scooter"] ## parked at the start
+const FLEET := ["auto", "car", "bus", "lorry", "taxi", "coupe", "hatchback", "sedan", "police", "ambulance", "van", "tanker", "bike", "scooter", "bus-express", "bus-state"] ## parked at the start
 var fleet: Array = FLEET ## only one car while the game shows roads only: something of the right size to judge them by
 static var track_next := false ## T changes between the city and the test track
 var cars := {}
@@ -78,7 +78,7 @@ func _ready() -> void:
 		if "traffic" in city.hidden: traffic.many = 0
 		traffic.now = traffic.flow.day_of(str(args.get("date", Day.FIRST))) * 24 + float(args.get("hour", 9.5))
 		if args.has("cars"): traffic.many = int(args.cars)
-		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; add_child(crowd)
+		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; traffic.crowd = crowd; add_child(crowd); add_child(Street.new(city, traffic))
 		if empty: crowd.many = 0
 		if args.has("people"): crowd.many = int(args.people)
 		traffic.fill(); crowd.fill()
@@ -114,7 +114,7 @@ func _park() -> void:
 	for k: Array in l:
 		var i: int = k[1]; var p := traffic.lanes[i]; var s := 12.0
 		while s < p.long - 9 and _homes.size() < fleet.size():
-			var long: float = 12.5 if fleet[_homes.size()] == "bus" else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
+			var long: float = 13.0 if fleet[_homes.size()].begins_with("bus") else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var side := Vector2(d.y, -d.x); var out := 1.0
 			while out < 11.0 and city.edge(q.x + side.x * out, q.y + side.y * out) < 1.75: out += 0.25
 			var at := q + side * out
@@ -133,7 +133,7 @@ func _free_at(at: Vector2, d: Vector2, long: float) -> bool: ## beside the stree
 	return true
 
 func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parked in their way
-	for l: Array in city.walks: for i in range(0, l.size() - 3, 2):
+	for l: Array in city.walks.slice(0, city.footpaths): for i in range(0, l.size() - 3, 2):
 		if Geometry2D.get_closest_point_to_segment(at, Vector2(l[i], -l[i + 1]), Vector2(l[i + 2], -l[i + 3])).distance_to(at) < 2.6: return true
 	return false
 

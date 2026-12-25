@@ -25,10 +25,14 @@ func _run() -> void:
 	for p: Person in get_nodes_in_group("people"):
 		if p != m.player: fell += p.falls
 		if p.falls: who += " %d at %.0f %.0f" % [p.falls, p.where().x, p.where().z]
-	var long := worst.keys().filter(func(c: Traffic.Car) -> bool: return worst[c] > 60); var name_ := a[0] if a else "start"
+	var long := worst.keys().filter(func(c: Traffic.Car) -> bool: return worst[c] > 120); # IRC:93-1985, 22.2: 120 s is the longest delay drivers accept
+	var name_ := a[0] if a else "start"
 	print("Traffic at ", name_)
 	ok(few > 0.6 * t.goal, "at least %d vehicles on the road, %d belong there on %s" % [few, t.goal, m.day.date(t.flow) if m.day else "this day"])
-	ok(sum / n > 3.0, "average %.0f km/h, %.0f %% of the time standing" % [sum / n * 3.6, 100.0 * still / n])
+	var full := 0.0; var here := Vector2(me._base.origin.x, me._base.origin.z) # near lights that get more than they can let through a queue is right: then it only has to keep moving
+	for s: Dictionary in t.signals.all: if s.works and s.arms[0].end.distance_to(here) < 150: full = maxf(full, t.signals.load_of(s))
+	if full > 0.9: print("       the lights here get %.0f %% of what they can let through" % (full * 100.0))
+	ok(sum / n > (3.0 if full < 0.9 else 1.1), "average %.0f km/h, %.0f %% of the time standing" % [sum / n * 3.6, 100.0 * still / n])
 	ok(t.passed > mins * t.goal * 0.5, "%d junctions crossed" % t.passed)
 	ok(long.is_empty(), "longest wait %.0f s" % most)
 	for c in long.slice(0, 5): print("       ", why[c])

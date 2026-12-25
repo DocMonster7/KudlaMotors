@@ -258,7 +258,7 @@ def surface(S, X):
         if not some: continue
         zone = unary_union([Point(x[2]).buffer(x[4] + float(np.median(S[x[0]]['w'])) / 2 + r + 5) for x in some]); shapely.prepare(zone); more += [p for p in polys(close(g.intersection(zone.buffer(30)), r).difference(g)) if p.area < most and zone.intersects(p)]
     g = unary_union([every] + [p.buffer(.03) for p in more]); g = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).buffer(-2).area > 12]) for p in polys(close(g, 1.5))]) # no slivers of grass
-    return g.buffer(-1.5, quad_segs=6).buffer(1.5, quad_segs=6), big
+    return g.buffer(-1.4, quad_segs=6).buffer(1.4, quad_segs=6), big # 1.4, not 1.5: streets are 3 m wide at least and would be gone
 
 
 def calm(k, short=14):
@@ -271,21 +271,28 @@ def calm(k, short=14):
 
 
 def lines(S, X, road):
+    """The marks of IRC:35-2015 (Code of practice for road markings), Tables 4.3 and 6: a centre line on streets of 5.5 m and more, 3 m and 6 m apart; 30 m before a junction 6 m and 3 m apart, the last 15 m through, because nobody
+    may overtake at a junction (Driving Regulations 2017, 14); a double line through between two lanes each way; lane lines 3 m and 6 m, near a junction 3 m and 3 m; give way lines where a small street comes to a big one."""
     out = []; made = Counter(); stop = defaultdict(list); shapely.prepare(road)
     for i, j, q, s, h, sin, t in X:
         a, b = S[i], S[j]; ends_here = min(t, b['line'].length - t) < 4; mine = min(s, a['line'].length - s) < 4
         if (a['main'] and b['main']) or (not a['main'] and (b['main'] or mine or not ends_here)): stop[i].append((s, h / max(sin, .45) + 2.5))
     order = sorted(range(len(S)), key=lambda i: (-S[i]['main'], -float(np.median(S[i]['w'])))); rank = {i: k for k, i in enumerate(order)}; T = STRtree([s['road'] for s in S])
-    def paint(l, full, u, v):
+    def paint(l, full, u, v, mid=False):
         if full: at = np.arange(u, v - .5, 4.); e = np.minimum(at + 4, v)
-        else: at = np.arange(math.ceil(u / 7.5) * 7.5, v - 1.5, 7.5); e = np.minimum(at + 3, v)
+        else:
+            far, near_ = (6., 15.) if mid else (3., 0.); at, e = [], []; x = u # m is how long the mark is, g the gap
+            while x < v - 1:
+                d = min(x - u, v - x); m, g = (4., 0.) if mid and d < 15 and v - u > 45 else ((6., 3.) if mid else (3., 3.)) if d < 45 and v - u > 45 else (3., 6.)
+                at.append(x); e.append(min(x + m, v)); x += m + g
+            at, e = np.array(at), np.array(e)
         if not len(at): return
         p, q = shapely.get_coordinates(shapely.line_interpolate_point(l, at)), shapely.get_coordinates(shapely.line_interpolate_point(l, e)); ok = shapely.contains_xy(road, p[:, 0], p[:, 1]) & shapely.contains_xy(road, q[:, 0], q[:, 1])
         out.extend(np.round(np.c_[p, q][ok], 2).tolist()); made['through' if full else 'broken'] += int((e - at)[ok].sum())
     for i, s in enumerate(S):
         c, w, l = s['c'], s['w'], s['line']; far = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]
         if far[-1] < 14: continue
-        ok = w >= 5
+        ok = w >= 5.4
         for x, r in stop[i]: ok &= abs(far - x) > r
         for j in T.query(l, predicate='intersects'):
             if rank[int(j)] < rank[i]: ok &= ~shapely.contains_xy(S[j]['road'].buffer(-.4), c[:, 0], c[:, 1]) # there the lines of the bigger road are painted
@@ -304,11 +311,29 @@ def lines(S, X, road):
             if not free.all():
                 for a, b in runs(free):
                     if b - a < 4: continue
-                    for f, full in ([(0, m > 101)] if m >= 100 else []) + [(g * t / (m - 100), False) for t in range(1, m - 100) for g in (1, -1)]: q = LineString(c[u + a:u + b] + n[u + a:u + b] * (w[u + a:u + b] * f / 2)[:, None]); paint(q, full, 0, q.length)
+                    for f, full, x in rows_(m): q = LineString(c[u + a:u + b] + n[u + a:u + b] * (w[u + a:u + b] * f / 2 + x)[:, None]); paint(q, full, 0, q.length, f == 0 and m >= 100)
                 continue
-            rows = [(2 * t / m - 1, False) for t in range(1, m)] if m < 100 else [(0, m > 101)] + [(g * t / (m - 100), False) for t in range(1, m - 100) for g in (1, -1)]
-            for f, full in rows: q = LineString(c[u:v] + n[u:v] * (w[u:v] * f / 2)[:, None]); paint(q, full, 0, q.length)
+            for f, full, x in rows_(m): q = LineString(c[u:v] + n[u:v] * (w[u:v] * f / 2 + x)[:, None]); paint(q, full, 0, q.length, f == 0 and m >= 100)
+    for i, j, q, s, h, sin, t in X: # give way: two broken lines, 0.2 m wide, 0.3 m apart, across the half on which one comes
+        a, b = S[i], S[j]
+        if a['main'] or not b['main'] or sin < .5: continue
+        l = a['line']; far = np.linspace(0, l.length, len(a['w']))
+        for g in (1, -1): # comes along the line, or against it
+            x = s - g * (h / sin + 1.0)
+            if not 3 < x < l.length - 3 or abs(x - (0 if g > 0 else l.length)) < 12: continue
+            k = int(np.clip(round(x / l.length * (len(a['w']) - 1)), 0, len(a['w']) - 1)); wide = a['w'][k]
+            if wide < 5.4 or (a['one'][k] and g < 0): continue
+            for r in (0, .5):
+                p0, p1 = (np.array(l.interpolate(np.clip(x - g * r + o, 0, l.length)).coords[0]) for o in (-.5, .5)); d = (p1 - p0) / max(np.hypot(*(p1 - p0)), 1e-6) * g; side = np.array([-d[1], d[0]]); p = (p0 + p1) / 2; f0, f1 = (-wide / 2 + .25 if a['one'][k] else .15), wide / 2 - .25
+                for f in np.arange(f0, f1 - .3, .9):
+                    u, v = p + side * f, p + side * min(f + .6, f1)
+                    if road.contains(LineString([u, v])): out.append([*np.round([*u, *v], 2).tolist(), .1]); made['give way'] += 1
     return out, dict(made)
+
+
+def rows_(m): # where the lines go: part of the half width, through or broken, metres beside that
+    if m < 100: return [(2 * t / m - 1, False, 0) for t in range(1, m)]
+    return ([(0, True, .13), (0, True, -.13)] if m > 101 else [(0, False, 0)]) + [(g * t / (m - 100), False, 0) for t in range(1, m - 100) for g in (1, -1)]
 
 
 def build(ways, up, say=print, known=()):

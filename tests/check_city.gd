@@ -61,8 +61,14 @@ func _run() -> void:
 	m.get_in(tv); ok(m.me == tv and not tv.towed and tv.driven and not m.traffic.cars.any(func(k: Traffic.Car) -> bool: return k.v == tv), "takes over a %s from the traffic" % tv.spec.name)
 	var a := tv.global_position; await hold(["gas"], 3.0); ok(tv.global_position.distance_to(a) > 2.0, "and drives it"); await hold(["back"], 1.0); tv.linear_velocity = Vector3.ZERO; await wait(0.1); m.get_out()
 	# build mode
-	await tap(KEY_B); var b: Builder = m.builder; ok(b.on, "B opens build mode"); var at := b.cell(feet()) + Vector2i(3, 0)
+	await tap(KEY_B); var b: Builder = m.builder; ok(b.on, "B opens build mode"); var at := b.cell(feet()) + Vector2i(3, 0); var first := at
+	var over := func(c: Vector2i) -> Dictionary: var q := b._place(c); return space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3(0, 40, 0), q - Vector3(0, 2, 0), Vehicle.LAYER_WORLD))
+	for k in 80: # the taxi stops anywhere: take a cell where nothing stands yet
+		var spot := first + Vector2i(k % 9, k / 9); var o: Dictionary = over.call(spot)
+		if not o or absf(o.position.y - b._place(spot).y) < 0.6: at = spot; break
+	if at != first: print("       cell %s is taken, builds at %s" % [first, at])
 	b.build(at, 0, 1); await wait(0.2); var p := b._place(at); var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 40, 0), p - Vector3(0, 2, 0), Vehicle.LAYER_WORLD))
+	if not hit or hit.collider.get_parent() != b: print("       count %d, cell %s, ray meets %s" % [b.count(), at, hit.collider.get_path() if hit else "nothing"])
 	ok(b.count() == 1 and hit and hit.collider.get_parent() == b, "a house is built and solid"); b.save_all(); b.demolish(at); ok(b.count() == 0, "taken away"); b.load_all(); ok(b.count() == 1, "and comes back from the file")
 	for i in b.pieces().size(): b.build(at + Vector2i(i % 6, i / 6 + 20), i, i % 4)
 	ok(b.count() == b.pieces().size() + 1, "all %d pieces can be built" % b.pieces().size()); await tap(KEY_B); ok(not b.on and m.cam.current, "B closes it"); DirAccess.remove_absolute(ProjectSettings.globalize_path(b.file))

@@ -167,6 +167,7 @@ for mm, c, s in R['rain']['steps']: less[rain >= mm] = c; slow[rain >= mm] = s
 
 # ---------- the same steps run in the game: scripts/flow.gd
 hold = np.maximum(long * mean(beside) / R['road']['room']['moving'], np.maximum(cap / 3600 * STEP * 3, 2.))
+hold = np.maximum(hold, 1.1 * cap / 3600 * long * (1 / v0 + 1 / 5)) # room for as many as were counted there: a queue runs back at 5 m/s, and with less room fewer would get through than the road can carry
 @nb.njit(cache=True, fastmath=True, nogil=True)
 def run(n, wait, hrs, level, lean, less, slow, S0, S1, E0, E1, u0, u1, first, TB, v0, cap, hold, long, step, keep):
     L = len(n); T = len(TB); share = np.zeros(T); quit = np.zeros(L); send = np.zeros(L); ask = np.zeros(L); went = np.zeros(T); per = int(3600 / step); out = np.zeros((len(hrs), 3, L), np.float32)

@@ -32,6 +32,8 @@ var _base := Transform3D.IDENTITY
 var ask := Callable() ## who says where to go next; without it they walk round their line
 var on_road := false ## crosses a street: the traffic waits
 var waits := false ## told to stand still
+var _round: Array[Vector3] = [] ## the way round a vehicle that stands on the crossing
+var through: Vehicle ## the bus they get on or off: not in the way
 var _near: Array[Vehicle] = [] ## vehicles close enough to matter, looked up a few times a second
 var _in_way := false
 var _tick := randi() % 30 ## not all of them work in the same step
@@ -54,7 +56,8 @@ const CLOTH := ["e4572e", "2a9d8f", "f4f1e8", "e9c46a", "6d597a", "3f7fbf", "d14
 const LEGS := ["3d5a80", "2b2d42", "8d7b68", "264653", "4a4e69", "1f1f24", "a9b4c2"]
 
 ## The same number gives the same person every time.
-static func make(points: Array[Vector3], number: int, p: Person = null) -> Person:
+## who: student and hospital wear what one wears there.
+static func make(points: Array[Vector3], number: int, p: Person = null, who := "") -> Person:
 	if not p: p = Person.new()
 	p.line = points
 	var r := RandomNumberGenerator.new()
@@ -63,10 +66,10 @@ static func make(points: Array[Vector3], number: int, p: Person = null) -> Perso
 	p.pace = r.randf_range(0.9, 1.45)
 	var skin: String = pick.call(SKIN)
 	var hair: String = pick.call(HAIR)
-	var top: String = pick.call(["T Shirt", "T Shirt", "Dress Shirt", "Long Sleeve", "Sweater", "Tank Top"])
-	var legs: String = pick.call(["Long", "Long", "Long", "Shorts", "Short Skirt", "Long Skirt"])
+	var top: String = pick.call(["T Shirt", "T Shirt", "Dress Shirt", "Long Sleeve", "Sweater", "Tank Top"] if who == "" else ["Dress Shirt"] if who == "student" else ["T Shirt", "Long Sleeve"])
+	var legs: String = pick.call(["Long", "Long", "Long", "Shorts", "Short Skirt", "Long Skirt"] if who == "" else ["Long", "Long", "Long Skirt"] if who == "student" else ["Long"])
 	var skirt := legs.contains("Skirt")
-	var wear := { "Shirt_" + top: pick.call(CLOTH), "Pants_" + legs: pick.call(LEGS), "Shoes_" + pick.call(["Boots", "Loafers", "Loafers"]): pick.call(["3a2a20", "1f1f24", "e8e4da", "7a3b2e"]),
+	var wear := { "Shirt_" + top: "f7f7f2" if who == "student" or (who and top == "Long Sleeve") else "3a9a94" if who else pick.call(CLOTH), "Pants_" + legs: "26304f" if who == "student" else "3a9a94" if who else pick.call(LEGS), "Shoes_" + pick.call(["Boots", "Loafers", "Loafers"]): pick.call(["3a2a20", "1f1f24", "e8e4da", "7a3b2e"]),
 		"Base_Head": skin, "Base_Ears": skin, "Base_Nose": skin, "body_rest": skin, "eye_white": "ffffff", "eye_dark": "1a1412", "brow": hair, "mouth": "7a3030",
 		"Hair_" + pick.call(["Bob", "Bun", "Ponytail", "Wavy", "Layered", "Locs"] if skirt else ["Bob", "Crew", "Crew", "Curly", "Fringe", "Shag", "Spiked", "Wavy", "Locs", "Ponytail"]): hair }
 	# skin that no cloth covers
@@ -164,23 +167,33 @@ func _look_round(dir: Vector3) -> void:
 	_near.clear(); _in_way = waits
 	var at := _base.origin
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"): if v.visible and v.global_position.distance_squared_to(at) < 196.0: _near.append(v)
-	for v in _near: if v.about_to_hit(at + dir * 0.5 + Vector3(0, 0.6, 0), 0.0): _in_way = true
+	for v in _near: if v != through and v.about_to_hit(at + dir * 0.5 + Vector3(0, 0.6, 0), 0.0): _in_way = true
 	if is_instance_valid(player) and player.visible and player.state == WALK and player.where().distance_to(where() + dir * 0.5) < 0.55: _in_way = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.9, 0), at + Vector3(0, -3, 0), Vehicle.LAYER_WORLD))
 	_floor = hit.position.y if not hit.is_empty() else NAN
 
+## Somebody stands on the crossing: walks round the nearer end of that vehicle.
+func _go_round() -> void:
+	for v in _near:
+		if not is_instance_valid(v) or absf(v.speed) > 0.4 or not v.about_to_hit(_base.origin + (line[_goal] - _base.origin).normalized() * 0.5 + Vector3(0, 0.6, 0), 0.0): continue
+		var q := v.to_local(_base.origin); var goal := v.to_local(line[_goal]); var h := v.half(); var z := (h.z + 0.75) * (1.0 if q.z > 0 else -1.0)
+		if absf(q.x) < h.x: return # already in front of it or behind it
+		_round = [v.to_global(Vector3(signf(q.x) * maxf(absf(q.x), h.x + 0.6), q.y, z)), v.to_global(Vector3(signf(goal.x) * (h.x + 0.6), q.y, z))]; return
+
 func _walk(dt: float) -> void:
 	_tick += 1
-	var to := line[_goal] - _base.origin
+	var to := (line[_goal] if _round.is_empty() else _round[0]) - _base.origin
 	to.y = 0
 	if _tick % 15 == 0: _look_round(to.normalized())
 	for v in _near: if is_instance_valid(v) and absf(v.speed) > 1.2 and (on_road or not v.towed) and v.about_to_hit(_base.origin + Vector3(0, 0.6, 0)): fall(); return
+	if to.length() < 0.15 and not _round.is_empty(): _round.pop_front(); return
 	if to.length() < 0.15:
 		if ask.is_valid(): ask.call(self)
 		else: _goal = (_goal + 1) % line.size()
 		return
 	_held = _held + dt if _in_way and not waits else 0.0
-	if _held > 4.0 and back.is_valid(): _held = 0.0; back.call(self)
+	if on_road and _held > 1.0 and _held < 1.0 + dt * 1.5: _go_round()
+	if _held > 4.0 and back.is_valid(): _held = 0.0; _round.clear(); back.call(self)
 	if not _in_way:
 		var dir := to.normalized()
 		_base.origin += dir * pace * dt
@@ -192,7 +205,7 @@ func _walk(dt: float) -> void:
 func _far() -> bool: return is_instance_valid(player) and player._base.origin.distance_squared_to(_base.origin) > 1600.0
 
 ## Somewhere else, at once, on their feet.
-func move_to(at: Vector3) -> void: _base.origin = at; _near.clear(); _in_way = false; waits = false; on_road = false; _floor = NAN; _show(pose(_base, "walk", _phase))
+func move_to(at: Vector3) -> void: _round.clear(); _base.origin = at; _near.clear(); _in_way = false; waits = false; on_road = false; _floor = NAN; _show(pose(_base, "walk", _phase))
 
 static var _sitters := {}
 ## Somebody who only sits: in an auto or on a bike of the traffic. Eight looks, no thinking.

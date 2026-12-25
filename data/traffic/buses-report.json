@@ -1,0 +1,298 @@
+{
+ "about": "Made by tools/buses.py",
+ "buses_a_day_counted_and_here": {
+  "Kudmul Ranga Rao Road": [
+   3689,
+   3689
+  ],
+  "Bunts Hostel Road": [
+   4573,
+   4573
+  ],
+  "KS Rao Road, City Point": [
+   201,
+   0
+  ],
+  "KS Rao Road": [
+   104,
+   0
+  ],
+  "Mother Theresa Road": [
+   750,
+   750
+  ],
+  "Sturrock Road": [
+   289,
+   0
+  ]
+ },
+ "lines": {
+  "C1a": [
+   "Kunjathbel",
+   982,
+   6.5
+  ],
+  "C1b": [
+   "Kunjathbel",
+   982,
+   4.7
+  ],
+  "C2a": [
+   "Shaktinagri",
+   106,
+   2.8
+  ],
+  "C2b": [
+   "Shaktinagri",
+   106,
+   3.2
+  ],
+  "C3a": [
+   "Talapadi",
+   325,
+   2.7
+  ],
+  "C3b": [
+   "Talapadi",
+   325,
+   4.9
+  ],
+  "C4a": [
+   "Adyaar",
+   750,
+   2.9
+  ],
+  "C4b": [
+   "Adyaar",
+   750,
+   3.0
+  ],
+  "C5a": [
+   "Urva Stores",
+   180,
+   2.9
+  ],
+  "C5b": [
+   "Urva Stores",
+   180,
+   3.5
+  ],
+  "C6a": [
+   "Mangaladevu",
+   200,
+   1.8
+  ],
+  "C6b": [
+   "Mangaladevu",
+   200,
+   2.0
+  ],
+  "C7a": [
+   "Bondell",
+   85,
+   4.0
+  ],
+  "C7b": [
+   "Bondell",
+   85,
+   4.4
+  ],
+  "E1a": [
+   "Udipi - Manipala",
+   327,
+   6.5
+  ],
+  "E1b": [
+   "Udipi - Manipala",
+   327,
+   4.7
+  ],
+  "E2a": [
+   "Moodbidari - Karkal",
+   42,
+   2.8
+  ],
+  "E2b": [
+   "Moodbidari - Karkal",
+   42,
+   3.2
+  ],
+  "E3a": [
+   "B C Rode - Puttoor",
+   93,
+   2.7
+  ],
+  "E3b": [
+   "B C Rode - Puttoor",
+   93,
+   4.9
+  ],
+  "E4a": [
+   "Kinnigolu - Kateelu",
+   109,
+   6.5
+  ],
+  "E4b": [
+   "Kinnigolu - Kateelu",
+   109,
+   4.7
+  ],
+  "S1a": [
+   "Bengalooru",
+   360,
+   3.1
+  ],
+  "S1b": [
+   "Bengalooru",
+   360,
+   3.2
+  ],
+  "S2a": [
+   "Udipi - Kundapur",
+   110,
+   3.1
+  ],
+  "S2b": [
+   "Udipi - Kundapur",
+   110,
+   1.1
+  ],
+  "S3a": [
+   "State Bank",
+   65,
+   4.1
+  ],
+  "S3b": [
+   "State Bank",
+   65,
+   3.7
+  ]
+ },
+ "stops": 37,
+ "passengers_on_a_school_day": {
+  "student": 22833,
+  "hospital": 2839,
+  "visitor": 4381,
+  "other": 185119,
+  "through": 104586
+ },
+ "year": {
+  "passengers": {
+   "student": 4681719,
+   "hospital": 963425,
+   "visitor": 1394170,
+   "other": 59768214,
+   "through": 33762497
+  },
+  "day_kinds": {
+   "weekday": {
+    "days": 244,
+    "passengers": 307160,
+    "average_load": 27.0
+   },
+   "Saturday": {
+    "days": 49,
+    "passengers": 264843,
+    "average_load": 24.0
+   },
+   "Sunday": {
+    "days": 48,
+    "passengers": 173956,
+    "average_load": 18.0
+   },
+   "holiday": {
+    "days": 24,
+    "passengers": 178995,
+    "average_load": 18.5
+   }
+  },
+  "overfull_percent_by_hour_weekday": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   12.2,
+   6.5,
+   0.3,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.1,
+   4.8,
+   1.5,
+   0.4,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "people_crossing_12_to_13": [
+  [
+   "PVS",
+   "mg_in",
+   4772,
+   704
+  ],
+  [
+   "PVS",
+   "krr_in",
+   4024,
+   410
+  ],
+  [
+   "PVS",
+   "ksr_in",
+   5706,
+   475
+  ],
+  [
+   "Bunts",
+   "kadri_in",
+   3501,
+   822
+  ],
+  [
+   "Bunts",
+   "jy_in",
+   3571,
+   408
+  ],
+  [
+   "Bunts",
+   "pvs_in",
+   4156,
+   584
+  ],
+  [
+   "Jyoti",
+   "bh_in",
+   3379,
+   260
+  ],
+  [
+   "Jyoti",
+   "bal_in",
+   3541,
+   546
+  ],
+  [
+   "Jyoti",
+   "ham_out",
+   2423,
+   139
+  ],
+  [
+   "Jyoti",
+   "lhh_in",
+   2403,
+   471
+  ]
+ ]
+}
