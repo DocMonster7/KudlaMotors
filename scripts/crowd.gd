@@ -1,16 +1,29 @@
 class_name Crowd
 extends Node3D
-## People on the footpaths near the player. They walk along the lines of data/city, and some cross where there is a zebra crossing.
+## People near the player: as many as the hour, the day and the rain bring to these streets (scripts/buses.gd, from people counted at the junctions), never more than the setting allows.
+## They walk on footpaths and beside the kerb, cross where there is a zebra crossing, and wait at the bus stops; when a bus stands there some get on and others get off.
 const REACH := 115.0
 var city: City
 var traffic: Traffic
 var who: Player
-var many := 34
+var many := 34 ## at most
+var goal := 0 ## so many belong here now
+var real := 0.0 ## so many there would be without a limit
+var boarded := 0
+var left_bus := 0
 var crossed := 0
 var all: Array[Person] = []
 var _way := {} ## person -> line, corner, direction, side
 var _zebra := {} ## line -> where one can cross: [corner, from, to, line there, corner there]
 var _lines: Array[PackedVector2Array] = []
+var on_zebra := {} ## crossing -> who walks on it
+var given := {} ## crossing -> when a driver last stood there for somebody
+var _since := {} ## crossing -> since when drivers have stood there without a gap
+var _wait := {} ## person -> [stop, seconds until they come out of the bus, the bus]
+var _spots := [] ## stop -> places where one waits, from the sign backwards
+var _pool: Array[Person] = []
+var _due := 0.0
+var _made := 0
 var _r := RandomNumberGenerator.new()
 
 func _init(c: City) -> void:
@@ -18,11 +31,31 @@ func _init(c: City) -> void:
 	for l: Array in c.walks:
 		var q := PackedVector2Array()
 		for i in range(0, l.size(), 2): q.append(Vector2(l[i], -l[i + 1]))
-		_lines.append(q)
-	for z: Array in c.zebra:
+		_open(q)
+	for n: int in c.zebra.size():
+		var z: Array = c.zebra[n]
 		var a := _near(Vector2(z[0], -z[1])); var b := _near(Vector2(z[2], -z[3]))
 		if a[2] < 6 and b[2] < 6 and (a[0] != b[0] or a[1] != b[1]):
-			_zebra.get_or_add(a[0], []).append([a[1], Vector2(z[0], -z[1]), Vector2(z[2], -z[3]), b[0], b[1]]); _zebra.get_or_add(b[0], []).append([b[1], Vector2(z[2], -z[3]), Vector2(z[0], -z[1]), a[0], a[1]])
+			_zebra.get_or_add(a[0], []).append([a[1], Vector2(z[0], -z[1]), Vector2(z[2], -z[3]), b[0], b[1], n]); _zebra.get_or_add(b[0], []).append([b[1], Vector2(z[2], -z[3]), Vector2(z[0], -z[1]), a[0], a[1], n])
+
+## Only where there is room: some houses reach over a recorded footpath. Each free stretch is a line of its own.
+func _open(l: PackedVector2Array) -> void:
+	var run := PackedVector2Array()
+	for i in l.size() - 1:
+		var n := maxi(1, ceili(l[i].distance_to(l[i + 1])))
+		for k in n + int(i == l.size() - 2):
+			var p := l[i].lerp(l[i + 1], float(k) / n)
+			if city.edge(p.x, p.y, 1) > 0.45:
+				if k == 0 or k == n or run.is_empty() or city.edge(l[i].x, l[i].y, 1) <= 0.45: run.append(p)
+				elif run.size() > 1 and _straight(run[-2], run[-1], p): run[-1] = p
+				else: run.append(p)
+			else: _keep(run); run = PackedVector2Array()
+	_keep(run)
+func _straight(a: Vector2, b: Vector2, c: Vector2) -> bool: return absf((b - a).angle_to(c - b)) < 0.01
+func _keep(run: PackedVector2Array) -> void:
+	var long := 0.0
+	for i in run.size() - 1: long += run[i].distance_to(run[i + 1])
+	if long > 5.0: _lines.append(run)
 
 func _near(p: Vector2) -> Array: # line, corner before it, distance
 	var best := [-1, 0, INF]
@@ -33,21 +66,89 @@ func _near(p: Vector2) -> Array: # line, corner before it, distance
 			if d < best[2]: best = [i, k - 1, d]
 	return best
 
-func fill() -> void: fit()
+func fill() -> void:
+	for z: Array in traffic.buses.stops: # they wait in a row behind the sign, beside the road
+		var p := traffic.lanes[int(z[0])]; var l: Array[Vector3] = []
+		for i in 60: # where the shops stand at the road there is no room beside it: then at the very edge, but never where the bus drives
+			if l.size() >= 16: break
+			var s := maxf(float(z[1]) - 0.8 - (i / 2) * 0.75, 1.0); var q := traffic._point(p, s); var way := (q - traffic._point(p, s - 0.8)).normalized(); var left := Vector2(way.y, -way.x); var f := q
+			for k in 60:
+				if city.edge(f.x, f.y) > 0.55 + (i % 2) * 0.6: break
+				var next := f + left * 0.2
+				if city.edge(next.x, next.y, 1) < 0.27: break
+				f = next
+			if city.edge(f.x, f.y) > -0.45 and city.edge(f.x, f.y, 1) > 0.2 and f.distance_to(q) > 1.7 and l.all(func(o: Vector3) -> bool: return Vector2(o.x, o.z).distance_to(f) > 0.5): l.append(Vector3(f.x, city.height(f.x, f.y) + City.KERB, f.y))
+		_spots.append(l)
+	_plan(); fit()
+
+## How many people belong here now, and how many of them wait for a bus.
+func _plan() -> void:
+	var at := _at(); var h := traffic.now; var kind := traffic.buses.day_kind(traffic.flow, h); var rain := traffic.flow.rain(h); real = 0.0; _need.clear()
+	for i in range(-1, 2): for j in range(-1, 2): # streets within reach, by squares of 128 m
+		var q := Vector2i(floori((at.x + i * 100.0 - city._x0) / 128.0), floori((-at.z + j * 100.0 - city._y0) / 128.0)); real += traffic.buses.walkers(q, h, kind, rain) * _length(at) / 9.0
+	for z in _spots.size():
+		if _spots[z].is_empty() or _spots[z][0].distance_to(at) > REACH: continue
+		var n := mini(roundi(traffic.buses.waiting(z, h, kind)), _spots[z].size()); _need[z] = n; real += n
+	goal = mini(many, roundi(real))
+var _need := {}
+func _at() -> Vector3: return who.where() if not who.vehicle else who.vehicle.global_position
+var _len := 0.0; var _len_at := Vector3.INF
+func _length(at: Vector3) -> float: # metres of street within reach, from the lanes: a street has one or two each way
+	if at.distance_to(_len_at) > 30.0:
+		_len_at = at; _len = 0.0; var seen := {}
+		for i: int in traffic.lanes.size():
+			var l: Array = traffic.info[i]; var p := traffic.lanes[i]; var key := Vector2i(mini(int(l[0]), int(l[1])), maxi(int(l[0]), int(l[1])))
+			if not seen.has(key) and p.p[p.p.size() / 2].distance_to(Vector2(at.x, at.z)) < REACH: seen[key] = true; _len += p.long
+	return _len
 
 ## As many people as wanted: more come, or the last ones go.
 func fit() -> void:
-	var fewer := all.size() > many
-	while all.size() > many:
-		var p: Person = all.pop_back(); _way.erase(p); p.remove_from_group("people"); p.queue_free()
-		if p.state == Person.FALL: Person.falling -= 1
-	if fewer and traffic: traffic._gather() # it must not look at those who are gone
-	for i in range(all.size(), many):
-		var l: Array[Vector3] = [Vector3(0, -50, 0), Vector3(0, -50, -1)]
-		var p := Person.make(l, 100 + i); add_child(p); all.append(p); p.ask = _next; p.back = _back; _place(p, true)
+	var was := goal; if traffic and not _spots.is_empty(): _plan()
+	while all.size() > goal: _gone(all[-1])
+	if was > goal: traffic._gather() # it must not look at those who are gone
+	for go in goal: if all.size() < goal: _come(true)
+
+func _gone(p: Person) -> void:
+	for z in on_zebra: on_zebra[z].erase(p)
+	all.erase(p); _way.erase(p); _wait.erase(p); p.hide(); p.remove_from_group("people"); traffic.forget(p)
+	if p.state != Person.WALK: Person.falling -= int(p.state == Person.FALL); p.queue_free(); return
+	p.process_mode = Node.PROCESS_MODE_DISABLED; _pool.append(p)
+func _new(role := "") -> Person:
+	for p in _pool: if p.get_meta("role") == role: _pool.erase(p); p.process_mode = Node.PROCESS_MODE_INHERIT; p.add_to_group("people"); p.state = Person.WALK; p.waits = false; p.on_road = false; p.through = null; all.append(p); return p
+	if _pool.size() > 12: _pool.pop_front().queue_free()
+	var l: Array[Vector3] = [Vector3(0, -50, 0), Vector3(0, -50, -1)]
+	var p := Person.make(l, 100 + _made, null, role); _made += 1; p.set_meta("role", role); add_child(p); all.append(p); p.ask = _next; p.back = _back; return p
+
+## One more: at a stop where somebody is missing, else on the way.
+func _come(first := false) -> void:
+	var at := _at(); var cam := get_viewport().get_camera_3d()
+	for z: int in _need:
+		var here := _wait.values().filter(func(w: Array) -> bool: return w[0] == z and w[2] == null).size()
+		if here >= _need[z]: continue
+		var kind := traffic.buses.day_kind(traffic.flow, traffic.now); var p := _new(traffic.buses.who(z, traffic.now, kind, _r.randf())); var s := _free_spot(z)
+		if first or not cam or not cam.is_position_in_frustum(s + Vector3.UP) or s.distance_to(at) > 70: p.show(); p.move_to(s); _stand(p, z, s); return
+		_gone(p)
+	_place(_new(), first)
+func _free_spot(z: int) -> Vector3:
+	var l: Array = _spots[z]
+	for s: Vector3 in l: if not _wait.keys().any(func(p: Person) -> bool: return _wait[p][0] == z and Vector2(p.line[1].x, p.line[1].z).distance_to(Vector2(s.x, s.z)) < 0.4): return s
+	return l[_r.randi() % l.size()]
+func _stand(p: Person, z: int, s: Vector3) -> void: # looks at the road, waits
+	_way.erase(p); _wait[p] = [z, 0.0, null]; p.line[1] = s; p._goal = 1; p.waits = p._base.origin.distance_to(s) < 0.5
+	if p.waits: var q := traffic._point(traffic.lanes[int(traffic.buses.stops[z][0])], traffic.buses.stops[z][1]); p._turn_to(Vector3(q.x, 0, q.y))
+
+## A bus stands at this stop: some get on, some get off.
+func bus(z: int, c: Traffic.Car, on: float, off: float) -> void:
+	var door := c.v.global_transform * Vector3(-c.half - 0.5, 0, -c.v.half().z + 1.1); door.y = city.height(door.x, door.z) + City.KERB
+	var n := _whole(on); for p: Person in _wait.keys(): if n > 0 and _wait[p][0] == z and _wait[p][2] == null and p.state == Person.WALK: n -= 1; _wait[p][2] = c; p.waits = false; p.through = c.v; p.line[1] = door
+	n = mini(_whole(off), many - all.size() + 2)
+	for i in n: _out.append([z, 1.0 + i * 1.6, door, c])
+var _out := []
+func _whole(x: float) -> int: return int(x) + int(_r.randf() < x - int(x)) # 2.3 people are two, and in three of ten cases three
 
 func _place(p: Person, first := false) -> void:
-	var at := who.where() if not who.vehicle else who.vehicle.global_position; var o := Vector2(at.x, at.z); var cam := get_viewport().get_camera_3d()
+	var at := _at(); var o := Vector2(at.x, at.z); var cam := get_viewport().get_camera_3d()
+	for z in on_zebra: on_zebra[z].erase(p)
 	for go in 60:
 		var i := _r.randi() % _lines.size(); var l := _lines[i]
 		if go < 55 and l[l.size() / 2].distance_to(o) > REACH + 60: continue
@@ -70,20 +171,36 @@ func _back(p: Person) -> void: # something stands in the way and stays there: th
 	elif w[4].is_empty(): w[2] = -w[2]; w[1] = clampi(w[1] + w[2], 0, _lines[w[0]].size() - 1); _aim(p)
 	p._in_way = false
 
+## [metres from the first end of the crossing, 1 if they walk away from it and -1 if towards it]
+func along(p: Person, z: int) -> Array:
+	var q: Array = city.zebra[z]; var a := Vector2(q[0], -q[1]); var d := (Vector2(q[2], -q[3]) - a).normalized(); var w := p.where(); var to: Vector3 = p.line[1]
+	return [(Vector2(w.x, w.z) - a).dot(d), 1.0 if (Vector2(to.x, to.z) - Vector2(w.x, w.z)).dot(d) > 0 else -1.0]
+## Somebody has stood there for people long enough: those who come now let them go.
+func _their_turn(z: int) -> bool:
+	if traffic._t - given.get(z, -99.0) > 1.0: _since.erase(z); return false
+	if not _since.has(z): _since[z] = traffic._t
+	return traffic._t - _since[z] > 4.0
+
 func _next(p: Person) -> void: # has come to a corner of its line
+	if _wait.has(p):
+		var b: Array = _wait[p]
+		if b[2] != null: boarded += 1; _gone(p) # through the door
+		else: _stand(p, b[0], p.line[1])
+		return
 	if not _way.has(p): return
 	var w: Array = _way[p]
 	if not w[4].is_empty(): # on a crossing
 		var q: Array = w[4]
 		if q[0] == 0: # at the kerb: looks first
 			q[2] += 1
-			if not traffic.clear(q[1][1], q[1][2]) and q[2] < 1200: p._in_way = true; return
-			p.on_road = true; q[0] = 1; p.line[1] = q[1][2]; crossed += 1; return
-		p.on_road = false; w[4] = []; w[0] = q[1][3]; w[1] = q[1][4]; w[2] = 1 if _r.randf() < 0.5 else -1; _aim(p); return
+			if (_their_turn(q[3]) or not traffic.may_walk(q[3])) and q[2] < 7200: p._in_way = true; return
+			if not traffic.clear(q[1][1], q[1][2], 6.2 if q[2] < 240 else 3.0) and q[2] < 1200: p._in_way = true; return # after a while a shorter gap will do, and the drivers must stop
+			p.on_road = true; q[0] = 1; p.line[1] = q[1][2]; crossed += 1; on_zebra.get_or_add(q[3], []).append(p); return
+		p.on_road = false; on_zebra[q[3]].erase(p); w[4] = []; w[0] = q[1][3]; w[1] = q[1][4]; w[2] = 1 if _r.randf() < 0.5 else -1; _aim(p); return
 	for z: Array in _zebra.get(w[0], []):
 		if absi(z[0] - w[1]) <= 1 and _lines[w[0]][w[1]].distance_to(z[1]) < 14 and _r.randf() < 0.6:
 			var a: Vector2 = z[1].move_toward(z[2], -0.7); var b: Vector2 = z[2].move_toward(z[1], -0.9)
-			w[4] = [0, [0, Vector3(a.x, city.height(a.x, a.y), a.y), Vector3(b.x, city.height(b.x, b.y), b.y), z[3], z[4]], 0]; p.line[1] = w[4][1][1]; return
+			w[4] = [0, [0, Vector3(a.x, city.height(a.x, a.y), a.y), Vector3(b.x, city.height(b.x, b.y), b.y), z[3], z[4]], 0, z[5]]; p.line[1] = w[4][1][1]; return
 	var l := _lines[w[0]]; w[1] += w[2]
 	if w[1] < 0 or w[1] >= l.size():
 		if l[0].distance_to(l[-1]) < 1.0: w[1] = 1 if w[2] > 0 else l.size() - 2
@@ -91,6 +208,21 @@ func _next(p: Person) -> void: # has come to a corner of its line
 	w[1] = clampi(w[1], 0, l.size() - 1); _aim(p)
 
 func _physics_process(_dt: float) -> void: # one each step: is it too far away?
+	_due -= _dt; var at := _at()
+	for o: Array in _out.duplicate():
+		o[1] -= _dt
+		if o[1] > 0: continue
+		_out.erase(o); if not is_instance_valid(o[3].v) or o[3].dwell <= 0 or all.size() >= many + 2: continue
+		var q := _new(traffic.buses.who(o[0], traffic.now, traffic.kind, _r.randf())); var w := _near(Vector2(o[2].x, o[2].z)); left_bus += 1; if w[0] < 0 or w[2] > 7: _gone(q); continue # no footpath and no way beside the kerb here
+		q.show(); q.move_to(o[2]); _way[q] = [w[0], w[1] + 1, 1 if _r.randf() < 0.5 else -1, _r.randf_range(0.05, 0.42), []]; _aim(q); q.through = o[3].v
+	for p: Person in _wait.keys(): if _wait[p][2] != null and (_wait[p][2].dwell <= 0 or _wait[p][2].state != Traffic.DRIVE): p.through = null; _stand(p, _wait[p][0], _free_spot(_wait[p][0])); p.waits = p._base.origin.distance_to(p.line[1]) < 0.5 # it has gone without them
+	if _due < 0:
+		_due = 0.5; _plan()
+		if all.size() < goal: _come()
+		elif all.size() > goal + 1: for p in all: if p.state == Person.WALK and p.where().distance_to(at) > 45 and not (get_viewport().get_camera_3d() and get_viewport().get_camera_3d().is_position_in_frustum(p.where())): _gone(p); break
 	if all.is_empty(): return
-	var p := all[Engine.get_physics_frames() % all.size()]; var at := who.where() if not who.vehicle else who.vehicle.global_position
+	var p := all[Engine.get_physics_frames() % all.size()]
+	if _wait.has(p):
+		if p.where().distance_to(at) > REACH + 25: _gone(p)
+		return
 	if p.state == Person.WALK and (not p.visible or p.where().distance_to(at) > REACH + 25): _place(p)

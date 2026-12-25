@@ -1,0 +1,1108 @@
+{
+ "about": "Buses and people on foot. \"how\": counted, reported, paper, code, estimated or assumed. tools/buses.py makes data/city/buses.json from this. The names of places are parodies, like all names in the game.",
+ "counts": {
+  "how": "counted",
+  "source": "Mangaluru Smart City Limited, project report Smart Road Package 4, 2018, Tables 4-3 and \"0-4\"",
+  "is": "buses and minibuses in 24 hours, both directions, 2018",
+  "day": {
+   "Kudmul Ranga Rao Road": 3689,
+   "Bunts Hostel Road": 4573,
+   "KS Rao Road, City Point": 201,
+   "KS Rao Road": 104,
+   "Mother Theresa Road": 750,
+   "Sturrock Road": 289
+  }
+ },
+ "fleet": {
+  "how": "reported",
+  "note": "320 private buses in the city (Deccan Herald, https://www.deccanherald.com/india/karnataka/fit-private-buses-in-mangaluru-with-gps-within-15-days-dc-923749.html). One owner: five buses, 19 trips a day each (https://daijiworld.com/news/newsDisplay?newsID=1307493). KSRTC, Mangaluru division: 550 services a day, about 120,000 passengers a day in the whole division (https://www.deccanherald.com/amp/story/india%2Fkarnataka%2Fksrtc-gets-new-fleet-of-premium-buses-connecting-mangaluru-and-bengaluru-3650888). About 542 departures a day from the KSRTC stand (https://askbengaluru.com/ksrtc-bus-timings/mangaluru/)."
+ },
+ "points": {
+  "state_bank": [
+   -800,
+   -1487
+  ],
+  "hampankatta": [
+   -165,
+   -740
+  ],
+  "jyoti": [
+   385,
+   -300
+  ],
+  "bunts": [
+   340,
+   80
+  ],
+  "pvs": [
+   -325,
+   8
+  ],
+  "lalbagh": [
+   -655,
+   1062
+  ],
+  "ladyhill": [
+   -1040,
+   1380
+  ],
+  "ksrtc": [
+   -424,
+   1097
+  ],
+  "kuloor": [
+   -1003,
+   1826
+  ],
+  "highway_ne": [
+   1234,
+   1820
+  ],
+  "nanthur": [
+   1120,
+   410
+  ],
+  "kankanady": [
+   1225,
+   -394
+  ],
+  "highway_se": [
+   1240,
+   -1480
+  ],
+  "south": [
+   350,
+   -1795
+  ],
+  "jeppu": [
+   350,
+   -1795
+  ],
+  "urwa": [
+   -1300,
+   1490
+  ],
+  "falnir": [
+   243,
+   -872
+  ],
+  "carstreet": [
+   -909,
+   -626
+  ],
+  "sturrock": [
+   258,
+   -1137
+  ],
+  "bendoor": [
+   1167,
+   -53
+  ]
+ },
+ "lines": {
+  "how": "estimated",
+  "source": "Destinations: Mangalore OSS, data/dk-bus (lists of 2015 to 2023, 239 city routes). Many routes that share their streets are one line here. \"day\" is the first guess, trips one way each day; the counts change it. Streets of the express and state buses: assumed.",
+  "list": [
+   {
+    "id": "C1",
+    "kind": "city",
+    "dest": "Kunjathbel",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "pvs",
+     "lalbagh",
+     "ladyhill",
+     "kuloor"
+    ],
+    "day": 900
+   },
+   {
+    "id": "C2",
+    "kind": "city",
+    "dest": "Shaktinagri",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "nanthur"
+    ],
+    "day": 500
+   },
+   {
+    "id": "C3",
+    "kind": "city",
+    "dest": "Talapadi",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "kankanady"
+    ],
+    "day": 700
+   },
+   {
+    "id": "C4",
+    "kind": "city",
+    "dest": "Adyaar",
+    "via": [
+     "state_bank",
+     "falnir",
+     "highway_se"
+    ],
+    "day": 350
+   },
+   {
+    "id": "C5",
+    "kind": "city",
+    "dest": "Urva Stores",
+    "via": [
+     "state_bank",
+     "carstreet",
+     "urwa"
+    ],
+    "day": 180
+   },
+   {
+    "id": "C6",
+    "kind": "city",
+    "dest": "Mangaladevu",
+    "via": [
+     "state_bank",
+     "jeppu"
+    ],
+    "day": 200
+   },
+   {
+    "id": "C7",
+    "kind": "city",
+    "dest": "Bondell",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "highway_ne"
+    ],
+    "day": 400
+   },
+   {
+    "id": "E1",
+    "kind": "express",
+    "dest": "Udipi - Manipala",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "pvs",
+     "lalbagh",
+     "ladyhill",
+     "kuloor"
+    ],
+    "day": 300
+   },
+   {
+    "id": "E2",
+    "kind": "express",
+    "dest": "Moodbidari - Karkal",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "nanthur"
+    ],
+    "day": 200
+   },
+   {
+    "id": "E3",
+    "kind": "express",
+    "dest": "B C Rode - Puttoor",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "kankanady"
+    ],
+    "day": 200
+   },
+   {
+    "id": "E4",
+    "kind": "express",
+    "dest": "Kinnigolu - Kateelu",
+    "via": [
+     "state_bank",
+     "hampankatta",
+     "jyoti",
+     "bunts",
+     "pvs",
+     "lalbagh",
+     "ladyhill",
+     "kuloor"
+    ],
+    "day": 100
+   },
+   {
+    "id": "S1",
+    "kind": "state",
+    "dest": "Bengalooru",
+    "via": [
+     "ksrtc",
+     "lalbagh",
+     "pvs",
+     "bunts",
+     "jyoti",
+     "kankanady"
+    ],
+    "day": 330
+   },
+   {
+    "id": "S2",
+    "kind": "state",
+    "dest": "Udipi - Kundapur",
+    "via": [
+     "ksrtc",
+     "lalbagh",
+     "ladyhill",
+     "kuloor"
+    ],
+    "day": 110
+   },
+   {
+    "id": "S3",
+    "kind": "state",
+    "dest": "State Bank",
+    "via": [
+     "ksrtc",
+     "lalbagh",
+     "pvs",
+     "bunts",
+     "jyoti",
+     "hampankatta",
+     "state_bank"
+    ],
+    "day": 60
+   }
+  ]
+ },
+ "avoid": {
+  "how": "counted",
+  "note": "KS Rao Road between Hampankatta and PVS: only 104 to 201 of about 4,500 buses a day go there; Sturrock Road 289",
+  "boxes": [
+   [
+    -520,
+    -720,
+    -300,
+    -60
+   ],
+   [
+    235,
+    -1300,
+    285,
+    -980
+   ]
+  ],
+  "times": 8
+ },
+ "kinds": {
+  "city": {
+   "vehicle": "bus",
+   "seats": 35,
+   "full": 55,
+   "first": 5.5,
+   "last": 22.0,
+   "stops": 1,
+   "speed": 16
+  },
+  "express": {
+   "vehicle": "bus-express",
+   "seats": 45,
+   "full": 60,
+   "first": 5.0,
+   "last": 21.5,
+   "stops": 3,
+   "speed": 19
+  },
+  "state": {
+   "vehicle": "bus-state",
+   "seats": 50,
+   "full": 70,
+   "first": 4.5,
+   "last": 23.0,
+   "stops": 3,
+   "speed": 19
+  },
+  "how": "assumed: seats, first and last bus, km/h with stops. \"stops\": at every, or every third stop"
+ },
+ "by_hour": {
+  "how": "assumed",
+  "share": [
+   0,
+   0,
+   0,
+   0,
+   0.4,
+   2,
+   5,
+   7,
+   7.5,
+   7.5,
+   7,
+   6.5,
+   6,
+   6,
+   6,
+   6.5,
+   7,
+   7.5,
+   7.5,
+   6,
+   4.5,
+   3,
+   1.6,
+   0.5
+  ],
+  "Saturday": 0.95,
+  "Sunday": 0.75,
+  "holiday": 0.75
+ },
+ "stops": {
+  "how": "mapped",
+  "source": "OpenStreetMap (© contributors, ODbL) and Mangalore OSS (bus shelters). No stop is invented; where none is recorded no bus stops.",
+  "at": [
+   [
+    -1050,
+    1386
+   ],
+   [
+    115,
+    -1371
+   ],
+   [
+    -924,
+    -1456
+   ],
+   [
+    -411,
+    -982
+   ],
+   [
+    -287,
+    -780
+   ],
+   [
+    -177,
+    -746
+   ],
+   [
+    -178,
+    -904
+   ],
+   [
+    -79,
+    -722
+   ],
+   [
+    -1052,
+    -612
+   ],
+   [
+    -547,
+    -1299
+   ],
+   [
+    -1279,
+    57
+   ],
+   [
+    -1239,
+    804
+   ],
+   [
+    283,
+    1038
+   ],
+   [
+    274,
+    1016
+   ],
+   [
+    38,
+    -469
+   ],
+   [
+    638,
+    -303
+   ],
+   [
+    381,
+    -276
+   ],
+   [
+    383,
+    -266
+   ],
+   [
+    483,
+    -325
+   ],
+   [
+    415,
+    -231
+   ],
+   [
+    418,
+    -219
+   ],
+   [
+    471,
+    -331
+   ],
+   [
+    -643,
+    965
+   ],
+   [
+    -592,
+    676
+   ],
+   [
+    -417,
+    267
+   ],
+   [
+    357,
+    125
+   ],
+   [
+    -354,
+    -604
+   ],
+   [
+    36,
+    -460
+   ],
+   [
+    52,
+    -460
+   ]
+  ]
+ },
+ "dwell": {
+  "how": "paper",
+  "note": "5 s and 2 s for each passenger getting on, 1.4 s getting off, two doors, at most 40 s. Range of a study in Kolkata: 1.2 to 2 s on, 0.75 to 1.75 s off.",
+  "fixed": 5,
+  "on": 2.0,
+  "off": 1.4,
+  "most": 40
+ },
+ "groups": {
+  "student": {
+   "how": "44.7 % of pupils come by bus: asked, 150 pupils in Mangaluru, 2017 (Indian Journal of Community Health, https://iapsmupuk.org/journal/index.php/IJCH/article/download/724/724). Half of them in school buses: assumed. Pupils: Mangalore OSS, data/school-bell-timing (mostly assumed there). Colleges: places from OpenStreetMap, 1,000 students each and 55 % by bus are assumed.",
+   "bus": 0.447,
+   "public": 0.5,
+   "college": 1000,
+   "college_bus": 0.55,
+   "schools": [
+    [
+     9,
+     -163,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     89,
+     -93,
+     900,
+     "08:00",
+     "",
+     "assumed"
+    ],
+    [
+     -254,
+     -252,
+     1600,
+     "",
+     "",
+     "published"
+    ],
+    [
+     -1111,
+     1488,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -665,
+     -196,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -704,
+     -61,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -670,
+     -235,
+     900,
+     "08:00",
+     "14:15",
+     "assumed"
+    ],
+    [
+     -1068,
+     944,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -291,
+     366,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -457,
+     250,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -601,
+     90,
+     900,
+     "08:00",
+     "13:50",
+     "assumed"
+    ],
+    [
+     -616,
+     88,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -726,
+     53,
+     650,
+     "",
+     "",
+     "published"
+    ],
+    [
+     -215,
+     33,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -140,
+     -794,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -104,
+     -825,
+     900,
+     "07:50",
+     "14:30",
+     "assumed"
+    ],
+    [
+     -458,
+     -813,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -1034,
+     -642,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -1077,
+     -460,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -1067,
+     -476,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -991,
+     -2077,
+     1357,
+     "08:30",
+     "15:30",
+     "published"
+    ],
+    [
+     -951,
+     -2060,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -981,
+     -1872,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -909,
+     -1824,
+     700,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     157,
+     -2171,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     78,
+     -1501,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     1185,
+     -1648,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     1259,
+     -102,
+     900,
+     "08:00",
+     "14:20",
+     "assumed"
+    ],
+    [
+     1009,
+     517,
+     250,
+     "09:45",
+     "16:30",
+     "assumed"
+    ],
+    [
+     256,
+     861,
+     2155,
+     "07:50",
+     "14:20",
+     "published"
+    ],
+    [
+     -1021,
+     1451,
+     900,
+     "",
+     "",
+     "assumed"
+    ],
+    [
+     -918,
+     1624,
+     900,
+     "",
+     "",
+     "assumed"
+    ]
+   ],
+   "schools_is": "x, y, pupils, start, end, how the number is known",
+   "colleges": [
+    [
+     276,
+     -1953
+    ],
+    [
+     86,
+     137
+    ],
+    [
+     -552,
+     651
+    ],
+    [
+     1082,
+     1682
+    ],
+    [
+     -416,
+     404
+    ],
+    [
+     -120,
+     -675
+    ],
+    [
+     -526,
+     -1254
+    ],
+    [
+     -401,
+     358
+    ],
+    [
+     -395,
+     248
+    ],
+    [
+     -454,
+     238
+    ],
+    [
+     -100,
+     -161
+    ],
+    [
+     227,
+     -187
+    ],
+    [
+     377,
+     159
+    ]
+   ]
+  },
+  "hospital": {
+   "how": "Wenlock: 1,088 beds in use, reported (https://daijiworld.com/news/newsDisplay?newsID=1326651), 1,000 to 1,100 outpatients a day. All other sizes, staff for each bed, shifts and the share that goes by bus: assumed.",
+   "beds_else": 150,
+   "staff_per_bed": 1.6,
+   "bus": 0.45,
+   "shifts": [
+    [
+     7,
+     0.45
+    ],
+    [
+     13,
+     0.3
+    ],
+    [
+     19,
+     0.25
+    ]
+   ],
+   "long_h": 7,
+   "visitors_per_bed": 1.6,
+   "visitors_bus": 0.5,
+   "at": [
+    [
+     -394,
+     -992,
+     "hospital 1",
+     1088
+    ],
+    [
+     -833,
+     -1270,
+     "hospital 2",
+     null
+    ],
+    [
+     371,
+     -458,
+     "hospital 3",
+     null
+    ],
+    [
+     1042,
+     -1047,
+     "hospital 4",
+     null
+    ],
+    [
+     993,
+     -911,
+     "hospital 5",
+     null
+    ],
+    [
+     544,
+     -863,
+     "hospital 6",
+     null
+    ],
+    [
+     1210,
+     -334,
+     "hospital 7",
+     null
+    ],
+    [
+     881,
+     415,
+     "hospital 8",
+     null
+    ],
+    [
+     912,
+     480,
+     "hospital 9",
+     null
+    ],
+    [
+     325,
+     16,
+     "hospital 10",
+     null
+    ],
+    [
+     338,
+     -867,
+     "hospital 11",
+     null
+    ],
+    [
+     -598,
+     -1650,
+     "hospital 12",
+     null
+    ],
+    [
+     1073,
+     -185,
+     "hospital 13",
+     null
+    ],
+    [
+     230,
+     424,
+     "hospital 14",
+     null
+    ]
+   ]
+  },
+  "other": {
+   "how": "assumed: everybody else, so many that the counted buses carry 28 people on average. By hour: to work and shops, and home.",
+   "average_load": 28,
+   "through": 14,
+   "through_is": "of these so many ride through the whole centre, from State Bank or the KSRTC stand to beyond the map or back",
+   "to": [
+    0,
+    0,
+    0,
+    0,
+    0.2,
+    1.5,
+    4,
+    8,
+    14,
+    15,
+    11,
+    8,
+    6,
+    5,
+    5,
+    5,
+    5,
+    4,
+    3,
+    2,
+    1,
+    0.6,
+    0.2,
+    0
+   ],
+   "from": [
+    0,
+    0,
+    0,
+    0,
+    0.1,
+    0.5,
+    1,
+    2,
+    3,
+    3,
+    5,
+    7,
+    8,
+    8,
+    6,
+    7,
+    10,
+    14,
+    13,
+    8,
+    4,
+    2,
+    0.8,
+    0.2
+   ],
+   "outside": 3.0
+  }
+ },
+ "walk": {
+  "how": "counted",
+  "source": "Mangaluru Smart City Limited, project report Smart Road Package 4, 2018, Tables 4-3 and \"0-4\". The report prints P x V x V for the busiest hour (12 to 13) of each arm; with the counted vehicles V this gives the people who cross, P.",
+  "pv2": [
+   [
+    "PVS",
+    "mg_in",
+    "mg_out",
+    160.39
+   ],
+   [
+    "PVS",
+    "krr_in",
+    "krr_out",
+    66.37
+   ],
+   [
+    "PVS",
+    "ksr_in",
+    "ksr_out",
+    154.66
+   ],
+   [
+    "Bunts",
+    "kadri_in",
+    "kadri_out",
+    100.82
+   ],
+   [
+    "Bunts",
+    "jy_in",
+    "jy_out",
+    52.03
+   ],
+   [
+    "Bunts",
+    "pvs_in",
+    "pvs_out",
+    100.93
+   ],
+   [
+    "Jyoti",
+    "bh_in",
+    "bh_out",
+    29.73
+   ],
+   [
+    "Jyoti",
+    "bal_in",
+    "bal_out",
+    68.42
+   ],
+   [
+    "Jyoti",
+    "ham_out",
+    null,
+    8.15
+   ],
+   [
+    "Jyoti",
+    "lhh_in",
+    null,
+    27.22
+   ]
+  ],
+  "speed": 1.15,
+  "speed_how": "paper: 1.0 to 1.15 m/s, the middle of people crossing in Indian cities; IRC 103 and IRC 93 use 1.2",
+  "gap_s": 6.2,
+  "gap_how": "paper: people in India start to cross when the next vehicle is 6.2 s away on average (https://www.sciencedirect.com/science/article/abs/pii/S0022437514001169)",
+  "by_hour": [
+   1,
+   0.5,
+   0.5,
+   0.5,
+   2,
+   8,
+   22,
+   45,
+   75,
+   90,
+   95,
+   98,
+   100,
+   92,
+   80,
+   78,
+   85,
+   98,
+   105,
+   95,
+   70,
+   40,
+   18,
+   5
+  ],
+  "by_hour_how": "assumed, 100 = the counted hour from 12 to 13",
+  "Saturday": 0.95,
+  "Sunday": 0.6,
+  "holiday": 0.6,
+  "rain": [
+   [
+    0.3,
+    0.75
+   ],
+   [
+    2.5,
+    0.4
+   ],
+   [
+    7.5,
+    0.25
+   ]
+  ],
+  "other_streets": "assumed: as many for each floor area around as at the counted places"
+ }
+}

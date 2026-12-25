@@ -19,7 +19,7 @@ from PIL import Image
 from rasterio.warp import transform as warp
 csv.field_size_limit(10 ** 8); warnings.filterwarnings('ignore'); REPO, WORK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data/city'); L = REPO + '/data/mangaluru-3d/layers/'
 LO, LA, MX, MY = 74.8450592, 12.87586, 108530, 110620
-HIDDEN = ['trees', 'poles', 'walls', 'stops', 'zebra', 'people'] # made and kept in the files, but not shown in the game yet. Also possible: 'houses', 'lamps', 'dividers', 'kerbs', 'dash'
+HIDDEN = ['trees', 'poles', 'walls'] # made and kept in the files, but not shown in the game yet. Also possible: 'houses', 'lamps', 'dividers', 'kerbs', 'dash'
 X0, Y0, NX, NY, CH, GR = -1408, -2240, 21, 33, 128, 4 # corner, chunks, size of a chunk, step of the height grid
 X1, Y1 = X0 + NX * CH, Y0 + NY * CH; AREA = box(X0, Y0, X1, Y1); rng = np.random.default_rng(7)
 SH = {'osm': (1.5, 3.0), 'google': (-4.0, -0.5), 'gps': (2.33, 1.94), 'project': (0, 0), 'trees': (-4.7, -3.9)} # each source is moved onto the frame of Mangalore OSS (measured in the map work)
@@ -438,6 +438,16 @@ for p in polys(FP):
 walk = [q for l, _ in walked for q in lines(l.intersection(FP.buffer(-.25))) if q.length > 12]; say('footpath ha', round(FP.area / 1e4, 2), 'triangles', nt, 'walking lines', len(walk), 'km', round(sum(l.length for l in walk) / 1000, 1))
 zebra = [[round(v, 2) for c in (l.coords[0], l.coords[-1]) for v in c] + [f['properties'].get('width_m') or 3] for f in layer('crossings-and-dividers') if f['properties']['kind'] in ('zebra-crossing', 'raised-crossing') for l in [line(f)] if 4 < l.length < 30] + [[round(v, 2) for c in g['coordinates'] for v in P(c)] + [q.get('width_m') or 3] for q, g in cor('crossing', 'add')]
 
+def across(z): # a recorded crossing goes from edge to edge of the street as it is now; a stripe every metre
+    a, b = np.array(z[:2]), np.array(z[2:4]); m, d = (a + b) / 2, (b - a) / max(np.hypot(*(b - a)), 1e-6); g = [q for q in lines(LineString([m - d * 24, m + d * 24]).intersection(ROAD)) if q.distance(Point(m)) < 2.5]
+    if not g: return None
+    c = min(g, key=lambda q: q.distance(Point(m))).coords; n = math.dist(c[0], c[-1]); return [round(v, 2) for v in (*c[0], *c[-1])] + [z[4]] if 3.5 < n < 32 else None
+told = len(zebra); zebra = [z for z in map(across, zebra) if z]; same_ = []
+for z in zebra: # the same crossing is in two lists
+    if all(math.dist(((z[0] + z[2]) / 2, (z[1] + z[3]) / 2), ((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)) > 6 for q in same_): same_.append(z)
+zebra = same_; ZB = unary_union([LineString([z[:2], z[2:4]]).buffer(z[4] / 2 + .3, cap_style='flat') for z in zebra]); say('zebra crossings', len(zebra), 'recorded', told)
+marks = [q for q in marks if not ZB.intersects(LineString([q[:2], q[2:4]]))]
+
 # ================= the net the traffic drives on
 deg = Counter(); 
 for w in ways:
@@ -448,7 +458,7 @@ for w in ways:
     for i in range(1, len(w['ids'])):
         if deg[w['ids'][i]] > 2 or i == len(w['ids']) - 1:
             g = w['c'][w['at'][a]:w['at'][i] + 1]; ids = (w['ids'][a], w['ids'][i])
-            if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': local(w, g), 'one': w['one'], 'k': w['k'], 'n': w['n']}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
+            if LineString(g).length > 1 and all(AREA.buffer(-12).contains(Point(c)) for c in g): edges.append({'a': ids[0], 'b': ids[1], 'g': g, 'w': local(w, g), 'one': w['one'], 'k': w['k'], 'n': w['n'], 'ring': bool(w['ring'])}); at_node[ids[0]] = g[0]; at_node[ids[1]] = g[-1]
             a = i
 edges = [e for e in edges if e['k'] != 'service']
 while True: # what one cannot get out of again is left out
@@ -480,6 +490,18 @@ for e in sorted(edges, key=lambda e: LineString(e['g']).length):
     if a == b or LineString(e['g']).length > 24: continue
     q = np.array([at_node[n] for n in mem[a] + mem[b]])
     if np.hypot(*(q.max(0) - q.min(0))) < 46: up_c[b] = a; mem[a] += mem.pop(b)
+# and big streets that cross so close together that hardly a car fits between them: PVS is one junction, not three
+wide_ = defaultdict(list)
+for e in edges:
+    for n in (e['a'], e['b']): wide_[n].append((e['w'] / 2, id(e)))
+joined_ = 0
+for e in sorted(edges, key=lambda e: LineString(e['g']).length):
+    a, b = root(e['a']), root(e['b']); need = sum(max([w for w, i in wide_[n] if i != id(e)], default=0) + 1.2 for n in (e['a'], e['b'])) + 11; q = np.array([at_node[n] for n in mem[a] + mem[b]])
+    if a != b and 24 < LineString(e['g']).length < min(need, 48) and np.hypot(*(q.max(0) - q.min(0))) < 72: up_c[b] = a; mem[a] += mem.pop(b); joined_ += 1
+for x, y, far_, name_, _ in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'traffic', 'rules.json')))['signals']['at']: # one set of lights is one junction
+    r_ = sorted({root(n) for n in ids if math.dist(at_node[n], (x, y)) < far_}, key=str)
+    for b in r_[1:]: up_c[b] = r_[0]; mem[r_[0]] += mem.pop(b); joined_ += 1
+say('junctions of big streets joined', joined_)
 span = [e for e in edges if root(e['a']) != root(e['b']) or LineString(e['g']).length > 60]; J = {n: i for i, n in enumerate(sorted({root(e['a']) for e in span} | {root(e['b']) for e in span}))}; arms = defaultdict(list)
 for i, e in enumerate(span): arms[root(e['a'])].append(i); arms[root(e['b'])].append(i)
 def beside_line(g, off): # a line moved to the right by off
@@ -493,12 +515,41 @@ def exact(d, g, near_=2.2): # the raster knows the edge to 0.25 m; close to it t
     pt = shapely.points(x, y); (i, _), e = t.query_nearest(pt, return_distance=True, all_matches=False); f = np.empty(len(pt)); f[i] = e; out[r, c] = f * np.where(shapely.contains_xy(g, x, y), -1, 1)
     return out
 ED = exact(edge_of(ROAD), ROAD); ed = lambda x, y: ni.map_coordinates(ED, [Y1 - np.asarray(y) - .5, np.asarray(x) - X0 - .5], order=1, mode='nearest')
+shapely.prepare(FP)
+# where nobody recorded a footpath people walk beside the kerb of the big streets, 0.7 m behind it, where there is room
+side_ = []
+for k in kerbs:
+    if k.length < 12: continue
+    s_ = np.linspace(0, k.length, max(3, int(k.length / 2) + 1)); c = shapely.get_coordinates(shapely.line_interpolate_point(k, s_)); d = np.gradient(c, axis=0); d /= np.hypot(*d.T)[:, None].clip(1e-6); c = c + np.c_[d[:, 1], -d[:, 0]] * (KERB + .7)
+    pt = shapely.points(c); free = ed(*c.T) > KERB + .3; free[np.unique(ALLB.query(pt, predicate='dwithin', distance=.45)[0])] = False; free &= ~shapely.dwithin(FP, pt, .4) if not FP.is_empty else True
+    for run in np.split(np.arange(len(c)), np.nonzero(np.diff(free.astype(int)))[0] + 1): # each stretch with room
+        if free[run[0]] and len(run) > 7: side_.append(LineString(c[run]))
+say('ways beside the kerb', len(side_), 'km', round(sum(q.length for q in side_) / 1000, 1))
 def on_street(l, room=1.55): # a lane is pushed back until there is street on both sides of it
     if l.length < 4: return l
     c = np.array([l.interpolate(s).coords[0] for s in np.linspace(0, l.length, max(3, int(l.length / 3)))])
-    for _ in range(6):
+    for _ in range(18):
         d = ed(*c.T); q = np.c_[ed(c[:, 0] + 1, c[:, 1]) - ed(c[:, 0] - 1, c[:, 1]), ed(c[:, 0], c[:, 1] + 1) - ed(c[:, 0], c[:, 1] - 1)]; c -= q / np.maximum(np.hypot(*q.T), .3)[:, None] * np.clip(d + room, 0, .6)[:, None]; c[1:-1] = c[1:-1] * .7 + (c[:-2] + c[2:]) * .15
+    if ed(*c.T).max() > .5: c = around(c, room) # an island lies in the middle of it: goes round it
     return LineString(c).simplify(.05)
+def around(c, room): # the shortest way over the road from the first to the last point, 1 m squares, dearer near the edge
+    import heapq
+    x0, y0 = np.floor(c.min(0)) - 25; nx, ny = (np.ceil(np.ptp(c, axis=0)) + 50).astype(int); gx_, gy_ = np.meshgrid(x0 + np.arange(nx), y0 + np.arange(ny), indexing='ij'); d = ed(gx_.ravel(), gy_.ravel()).reshape(nx, ny); cost = 1 + 6 * np.clip(d + room + .6, 0, 9) ** 2 + 200 * (d > -.8)
+    near = lambda p: tuple(int(v) for v in np.unravel_index(np.argmin(np.hypot(gx_ - p[0], gy_ - p[1]) + 50 * (d > -room)), d.shape)); a, b = near(c[0]), near(c[-1]); best = {a: 0.}; came = {}; q = [(0., a)]
+    while q:
+        g, u = heapq.heappop(q)
+        if u == b: break
+        if g > best[u]: continue
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                v = (u[0] + i, u[1] + j)
+                if (i or j) and 0 <= v[0] < nx and 0 <= v[1] < ny and (w := g + math.hypot(i, j) * cost[v]) < best.get(v, 1e9): best[v] = w; came[v] = u; heapq.heappush(q, (w, v))
+    p = [b]
+    while p[-1] in came: p.append(came[p[-1]])
+    p = np.array([(x0 + i, y0 + j) for i, j in p[::-1]], float)
+    if len(p) < 4: return c
+    for _ in range(4): p[1:-1] = p[1:-1] * .5 + (p[:-2] + p[2:]) * .25
+    return p
 for i, e in enumerate(span):
     g0 = LineString(e['g']); cut = []
     for n in (e['a'], e['b']): o = [span[j]['w'] / 2 for j in arms[root(n)] if j != i]; cut.append(min((max(o) + 1.2) if len(o) > 1 else 1.0, g0.length * .36))
@@ -508,7 +559,7 @@ for i, e in enumerate(span):
             two = [on_street(beside_line(g, off)) for off in o]
             if min(two[0].interpolate(t, True).distance(two[1]) for t in np.linspace(.1, .9, 25)) < 2.85: o = [0] if e['one'] else [-min(e['w'] / 4, 3.4)]
         for q, off in enumerate(o):
-            lane.append({'g': on_street(beside_line(g, off)), 'c': (c0, c1), 'e': i, 'back': back, 'q': q, 'n': len(o), 'a': J[root(e['b' if back else 'a'])], 'b': J[root(e['a' if back else 'b'])], 'r': RANK.get(e['k'].replace('_link', ''), 3), 'w': e['w'], 'one': int(e['one']), 'name': e['n']})
+            lane.append({'g': on_street(beside_line(g, off)), 'c': (c0, c1), 'e': i, 'back': back, 'q': q, 'n': len(o), 'a': J[root(e['b' if back else 'a'])], 'b': J[root(e['a' if back else 'b'])], 'r': RANK.get(e['k'].replace('_link', ''), 3), 'w': e['w'], 'one': int(e['one']), 'name': e['n'], 'ring': int(e.get('ring', False))})
 arm = defaultdict(list) # where two lanes of different streets come together, both end before they touch
 for i, l in enumerate(lane): arm[l['a']].append(i); arm[l['b']].append(i)
 for i, l in enumerate(lane):
@@ -544,7 +595,7 @@ for l in lane: l['to'] = [t for t in l['to'] if t[0] not in shut] or l['to']
 bad = [i for i, l in enumerate(lane) if not l['to']]; CALL = json.load(open(os.path.join(os.path.dirname(OUT), 'names.json')))['streets']; new = sorted({l['name'] for l in lane} - set(CALL) - {''}); new and say('NO NAME FOR THE GAME YET in data/names.json:', new)
 for l in lane: l['name'] = CALL.get(l['name'], '')
 NAMES = sorted({l['name'] for l in lane})
-net = {'names': NAMES, 'lanes': [[l['a'], l['b'], l['r'], round(l['w'], 1), l['one'], NAMES.index(l['name']), l['e'], l['to'], [round(v, 2) for c in l['g'].coords for v in c], int(i in shut)] for i, l in enumerate(lane)]}
+net = {'names': NAMES, 'lanes': [[l['a'], l['b'], l['r'], round(l['w'], 1), l['one'], NAMES.index(l['name']), l['e'], l['to'], [round(v, 2) for c in l['g'].coords for v in c], int(i in shut), l['ring']] for i, l in enumerate(lane)]}
 say('traffic: lanes', len(lane), 'km', round(sum(l['g'].length for l in lane) / 1000, 1), 'junctions', len(J), 'turns', sum(len(l['to']) for l in lane), 'dead ends', len(bad), 'shortest lane', round(min(l['g'].length for l in lane), 1))
 dash = []; left = [] # lines on the road: only those that somebody saw and wrote down
 for f in layer('street-things'):
@@ -621,7 +672,7 @@ for (c, w, k, _), l in zip(DIV, middle):
     n = max(1, round(l.length / V_['lamp_every']))
     for s_ in (np.arange(n) + .5) * l.length / n:
         q = l.interpolate(s_); a, b = l.interpolate(max(0, s_ - 1)), l.interpolate(min(l.length, s_ + 1))
-        if AREA.contains(q) and T.query((q.x, q.y))[0] > 18: lamps.append([q.x, q.y, round(math.degrees(math.atan2(b.y - a.y, -(b.x - a.x)))) % 360, 1])
+        if AREA.contains(q) and T.query((q.x, q.y))[0] > 18 and not ZB.dwithin(q, .3): lamps.append([q.x, q.y, round(math.degrees(math.atan2(b.y - a.y, -(b.x - a.x)))) % 360, 1])
 say('street lamps recorded', n_lamp, dict(moved_), 'by rule on dividers', len(lamps) - n_lamp)
 T = cKDTree(np.array([l[:2] for l in lamps]))
 poles = []; wires = []
@@ -634,7 +685,7 @@ for i in range(n_pole):
 walls = [[round((p := f['properties']).get('height_m') or 1.5, 2), max(.18, p.get('thickness_m') or .25), ['wall', 'rail', 'gate', 'fence'].index(p['kind']), [round(v, 2) for c in l.coords for v in c]] for f in layer('walls') for l in [line(f)] if AREA.contains(l) and l.length > 1]
 divider = [] # [width, height, 0 kerb 1 planted 2 steel, corners, 1 painted black and yellow]
 for (c, w, k, _), l in zip(DIV, middle):
-    p = seen_[k][2] if k >= 0 else {}; l = l.intersection(AREA)
+    p = seen_[k][2] if k >= 0 else {}; l = l.intersection(AREA).difference(ZB) # open where people cross
     for l in [q for g in lines(l) for q in pieces(g.simplify(.04))]: divider.append([round(w, 2), p.get('height_m') or (.3 if p.get('kind') == 'divider-planted' else .4), {'divider-planted': 1, 'divider-steel': 2}.get(p.get('kind'), 0), [round(v, 2) for c in l.simplify(.04).coords for v in c], int(p.get('paint', 'black and yellow') != 'plain')])
 kerb = []
 for k in kerbs:
@@ -677,9 +728,12 @@ for k, x, y, _ in trees:
         if ed([q.x], [q.y])[0] > 2.6 and not len(ALLB.query(q, predicate='dwithin', distance=.7)): plants.append([int(rng.choice(6, p=[.16, .08, .16, .24, .3, .06])), r1(q.x), r1(q.y), r2(rng.uniform(.7, 1.25))])
 say('plants', len(plants))
 signals = [[*map(r2, P(f['geometry']['coordinates'])), f['properties'].get('faces_deg') or -1, int(f['properties']['kind'] == 'blinker')] for f in layer('poles') if f['properties']['kind'] in ('traffic-signal', 'blinker')] + [[*map(r2, P(g['coordinates'])), q.get('faces_deg', -1), 0] for q, g in cor('signal', 'add')]; say('signals', len(signals))
+# police barricades where somebody saw one (Mangalore OSS, drawing code of the places; pictures of 2025): x, y, degrees. One that would stand in a lane or in a house is left out
+SEEN_ = [(309.5, 81.6, 83), (193.1, 64.1, 7), (195.2, 64.6, 119), (192.2, 64.9, 110), (-670.2, -1205.6, 262), (-246.6, -70.5, 118), (-256.1, -81.9, 100), (-353.6, -4, 54), (-337.8, -10.4, 86), (-340.6, -27, 29)]
+LN_ = unary_union([l['g'].buffer(1.9) for l in lane]); bars_ = [[x, y, a] for x, y, a in SEEN_ if not LN_.contains(Point(x, y)) and not len(ALLB.query(Point(x, y), predicate='dwithin', distance=.5))]; say('barricades', len(bars_), 'recorded', len(SEEN_))
 flat_ = lambda q: [round(v, 2) for c in q.coords for v in c]; line_ = lambda v: LineString(list(zip(v[::2], v[1::2])))
 walls = [[*w[:3], flat_(q), *w[4:]] for w in walls for q in pieces(line_(w[3]))]; kerb = [flat_(q) for k in kerb for q in pieces(line_(k))] # each piece in its own square, like the dividers
-D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'stops': stops, 'kerbs': kerb})
+D('things', {'signals': signals, 'plants': plants, 'kit': kit, 'trees': [[k, r1(x), r1(y), r2(s)] for k, x, y, s in trees], 'lamps': [[r2(x), r2(y), int(a), k] for x, y, a, k in lamps], 'poles': [[r2(x), r2(y), k] for x, y, k in poles], 'wires': wires, 'walls': walls, 'dividers': divider, 'zebra': zebra, 'dash': dash, 'walk': [[r2(v) for c in l.simplify(.1).coords for v in c] for l in walk], 'side': [[r2(v) for c in l.simplify(.15).coords for v in c] for l in side_], 'barricades': bars_, 'stops': stops, 'kerbs': kerb})
 D('city', {'hidden': HIDDEN, 'kerb_m': KERB, 'about': 'Made by tools/make_city.py. © OpenStreetMap contributors; Mangalore OSS contributors; outlines and heights: Google Open Buildings; ground: GEM-15 v1.1, made by Google, CC BY 4.0, joined with the measured road; tree heights: Meta and WRI. This folder is under the Open Database Licence 1.0', 'zero': [LO, LA], 'x0': X0, 'y0': Y0, 'chunks': [NX, NY], 'chunk_m': CH, 'grid_m': GR, 'grid': [len(gx), len(gy)]})
 for f in sorted(os.listdir(OUT)): say('  ', f, os.path.getsize(f'{OUT}/{f}') // 1024, 'KB')
 D('streets', {'about': 'For tools/map_editor: the streets before they are joined and moved onto the measured road. [id, class, name, width, one-way, corners, width corrected by hand]. main: the measured road [corners, metres to the left, to the right, 1 if the width is measured and not estimated]', 'streets': RAW, 'main': [[[r2(v) for c in l.coords for v in c], r2(a), r2(b), int(p.get('basis_width') == 'measured')] for l, a, b, p in up], 'kit': KIT})

@@ -6,24 +6,96 @@
   "source": "Mangaluru Smart City Limited, Detailed Project Report, Smart Road Package 4 (counted February to August 2018), https://web.archive.org/web/20240330195417/https://mangalurusmartcity.net/contents/7422050.06416051-255728.240512292.pdf",
   "note": "Vehicles in 24 hours. The turning counts of the three junctions add up to the printed totals. Two counts of one road differ by up to 25 %, so the model cannot come closer than that everywhere.",
   "legs": {
-   "mg_in": [-331.3, 93.4, 169],
-   "mg_out": [-344.4, 97.6, 348],
-   "ksr_in": [-386.7, -17.4, 57],
-   "ksr_out": [-440.0, -68.3, 231],
-   "krr_in": [-181.4, 0.5, 278],
-   "krr_out": [-182.0, 7.4, 98],
-   "pvs_in": [263.3, 61.6, 61],
-   "pvs_out": [266.2, 55.4, 241],
-   "kadri_out": [357.3, 115.4, 54],
-   "kadri_in": [356.7, 105.1, 234],
-   "jy_in": [351.4, 3.3, 344],
-   "jy_out": [382.1, -62.6, 161],
-   "bh_in": [394.3, -271.8, 201],
-   "bh_out": [379, -297, 13],
-   "bal_in": [421.8, -363.1, 253],
-   "bal_out": [545.8, -307.4, 75],
-   "lhh_in": [326.7, -385.2, 64],
-   "ham_out": [325.6, -424.5, 223]
+   "mg_in": [
+    -331.3,
+    93.4,
+    169
+   ],
+   "mg_out": [
+    -344.4,
+    97.6,
+    348
+   ],
+   "ksr_in": [
+    -386.7,
+    -17.4,
+    57
+   ],
+   "ksr_out": [
+    -440.0,
+    -68.3,
+    231
+   ],
+   "krr_in": [
+    -181.4,
+    0.5,
+    278
+   ],
+   "krr_out": [
+    -182.0,
+    7.4,
+    98
+   ],
+   "pvs_in": [
+    263.3,
+    61.6,
+    61
+   ],
+   "pvs_out": [
+    266.2,
+    55.4,
+    241
+   ],
+   "kadri_out": [
+    357.3,
+    115.4,
+    54
+   ],
+   "kadri_in": [
+    356.7,
+    105.1,
+    234
+   ],
+   "jy_in": [
+    351.4,
+    3.3,
+    344
+   ],
+   "jy_out": [
+    382.1,
+    -62.6,
+    161
+   ],
+   "bh_in": [
+    394.3,
+    -271.8,
+    201
+   ],
+   "bh_out": [
+    379,
+    -297,
+    13
+   ],
+   "bal_in": [
+    421.8,
+    -363.1,
+    253
+   ],
+   "bal_out": [
+    545.8,
+    -307.4,
+    75
+   ],
+   "lhh_in": [
+    326.7,
+    -385.2,
+    64
+   ],
+   "ham_out": [
+    325.6,
+    -424.5,
+    223
+   ]
   },
   "turns": [
    {
@@ -146,54 +218,102 @@
     "id": "Kudmul Ranga Rao Road",
     "day": 46214,
     "at": [
-     [-33, -4.7, 271],
-     [-33, 2.1, 91]
+     [
+      -33,
+      -4.7,
+      271
+     ],
+     [
+      -33,
+      2.1,
+      91
+     ]
     ]
    },
    {
     "id": "Bunts Hostel Road",
     "day": 57539,
     "at": [
-     [351.4, 3.3, 344],
-     [382.1, -62.6, 161]
+     [
+      351.4,
+      3.3,
+      344
+     ],
+     [
+      382.1,
+      -62.6,
+      161
+     ]
     ]
    },
    {
     "id": "KS Rao Road, City Point",
     "day": 30033,
     "at": [
-     [-470, -217.4, 124],
-     [-481.3, -217.5, 305]
+     [
+      -470,
+      -217.4,
+      124
+     ],
+     [
+      -481.3,
+      -217.5,
+      305
+     ]
     ]
    },
    {
     "id": "KS Rao Road",
     "day": 16339,
     "at": [
-     [-333.4, -725.9, 179],
-     [-339.1, -726.9, 359]
+     [
+      -333.4,
+      -725.9,
+      179
+     ],
+     [
+      -339.1,
+      -726.9,
+      359
+     ]
     ]
    },
    {
     "id": "Mother Theresa Road",
     "day": 30647,
     "at": [
-     [243, -872, 89]
+     [
+      243,
+      -872,
+      89
+     ]
     ]
    },
    {
     "id": "Sturrock Road",
     "day": 17198,
     "at": [
-     [259.7, -1136.8, 183],
-     [255.5, -1136.2, 3]
+     [
+      259.7,
+      -1136.8,
+      183
+     ],
+     [
+      255.5,
+      -1136.2,
+      3
+     ]
     ]
    },
    {
     "id": "Maidan Road",
     "day": 20950,
     "at": [
-     [-561, -1335, 195]
+     [
+      -561,
+      -1335,
+      195
+     ]
     ],
     "note": "only the busiest hour was printed (1,969); a day is worked out with the average share of the busiest hour, 9.4 %"
    }
@@ -210,13 +330,63 @@
  },
  "hours": {
   "how": "counted",
-  "share": [0.38, 0.18, 0.14, 0.28, 0.63, 1.2, 2.24, 3.9, 5.92, 7.3, 7.46, 7.4, 7.22, 6.67, 6.66, 6.81, 6.85, 6.95, 6.47, 5.53, 4.33, 2.91, 1.71, 0.87],
+  "share": [
+   0.38,
+   0.18,
+   0.14,
+   0.28,
+   0.63,
+   1.2,
+   2.24,
+   3.9,
+   5.92,
+   7.3,
+   7.46,
+   7.4,
+   7.22,
+   6.67,
+   6.66,
+   6.81,
+   6.85,
+   6.95,
+   6.47,
+   5.53,
+   4.33,
+   2.91,
+   1.71,
+   0.87
+  ],
   "source": "Mangaluru Smart City Limited, Detailed Project Report, Smart Road Package 4 (counted February to August 2018), https://web.archive.org/web/20240330195417/https://mangalurusmartcity.net/contents/7422050.06416051-255728.240512292.pdf, Figure 4-1, read from the curves of seven roads and checked against the printed daily totals. Neighbouring hours are averaged, because some curves jump between two hours, which looks like a fault of the counting."
  },
  "tide": {
   "how": "assumed",
   "strength": 0.45,
-  "by_hour": [0, 0, 0, 0, 0.2, 0.4, 0.7, 0.9, 1, 1, 0.6, 0.25, 0, -0.15, -0.15, -0.3, -0.6, -0.9, -1, -0.9, -0.7, -0.5, -0.3, -0.1],
+  "by_hour": [
+   0,
+   0,
+   0,
+   0,
+   0.2,
+   0.4,
+   0.7,
+   0.9,
+   1,
+   1,
+   0.6,
+   0.25,
+   0,
+   -0.15,
+   -0.15,
+   -0.3,
+   -0.6,
+   -0.9,
+   -1,
+   -0.9,
+   -0.7,
+   -0.5,
+   -0.3,
+   -0.1
+  ],
   "why": "In the morning more people drive towards shops, offices and schools, in the evening more drive home. The counts do not say how much more."
  },
  "weekday": {
@@ -238,15 +408,39 @@
  },
  "month": {
   "how": "paper",
-  "factor": [1.03, 1.07, 1.04, 0.98, 1.02, 1.0, 0.94, 0.94, 0.94, 0.98, 1.02, 1.05],
+  "factor": [
+   1.03,
+   1.07,
+   1.04,
+   0.98,
+   1.02,
+   1.0,
+   0.94,
+   0.94,
+   0.94,
+   0.98,
+   1.02,
+   1.05
+  ],
   "strength": 0.5,
   "source": "Chakraborty and Chakroborty 2017, Table 3, 21 counting places on Indian highways. Half as strong here, because the Mangaluru report says that seasons matter little on city roads."
  },
  "day_of_month": {
   "how": "assumed",
-  "first": [1, 7, 1.04],
-  "last": [24, 31, 0.97],
-  "hours": [10, 21],
+  "first": [
+   1,
+   7,
+   1.04
+  ],
+  "last": [
+   24,
+   31,
+   0.97
+  ],
+  "hours": [
+   10,
+   21
+  ],
   "source": "No traffic count was found. That activity follows the day of pay: Berniell, How often to get paid? (https://economia.uniandes.edu.co, seminar paper). The size is our guess."
  },
  "school": {
@@ -262,16 +456,53 @@
   },
   "why": "Share of the traffic of that hour that is gone when schools are closed.",
   "closed": [
-   ["2025-04-11", "2025-05-28", "summer, usual dates of the state, not confirmed"],
-   ["2025-09-20", "2025-10-06", "Dasara, https://newskarnataka.com/mangaluru/mangaluru-schools-to-begin-dasara-holidays-from-september-20/11092025/"],
-   ["2025-07-25", "2025-07-25", "rain holiday, https://news.careers360.com/dakshina-kannada-rain-holiday-schools-anganwadi-pu-colleges-remain-closed-on-july-25"]
+   [
+    "2025-04-11",
+    "2025-05-28",
+    "summer, usual dates of the state, not confirmed"
+   ],
+   [
+    "2025-09-20",
+    "2025-10-06",
+    "Dasara, https://newskarnataka.com/mangaluru/mangaluru-schools-to-begin-dasara-holidays-from-september-20/11092025/"
+   ],
+   [
+    "2025-07-25",
+    "2025-07-25",
+    "rain holiday, https://news.careers360.com/dakshina-kannada-rain-holiday-schools-anganwadi-pu-colleges-remain-closed-on-july-25"
+   ]
   ]
  },
  "holidays": {
   "how": "official",
   "source": "Government of Karnataka, DPAR 16 HHL 2024, https://cag.gov.in/uploads/media/Karnataka-State-Holidays-2025-067764409e26023-56493682.pdf",
   "note": "Second and fourth Saturdays are free for offices too (0.94 of a Saturday, assumed).",
-  "days": ["2025-01-14", "2025-01-26", "2025-02-26", "2025-03-30", "2025-03-31", "2025-04-10", "2025-04-14", "2025-04-18", "2025-04-30", "2025-05-01", "2025-06-07", "2025-07-06", "2025-08-15", "2025-08-27", "2025-09-05", "2025-09-21", "2025-10-01", "2025-10-02", "2025-10-07", "2025-10-20", "2025-10-22", "2025-11-01", "2025-11-08", "2025-12-25"]
+  "days": [
+   "2025-01-14",
+   "2025-01-26",
+   "2025-02-26",
+   "2025-03-30",
+   "2025-03-31",
+   "2025-04-10",
+   "2025-04-14",
+   "2025-04-18",
+   "2025-04-30",
+   "2025-05-01",
+   "2025-06-07",
+   "2025-07-06",
+   "2025-08-15",
+   "2025-08-27",
+   "2025-09-05",
+   "2025-09-21",
+   "2025-10-01",
+   "2025-10-02",
+   "2025-10-07",
+   "2025-10-20",
+   "2025-10-22",
+   "2025-11-01",
+   "2025-11-08",
+   "2025-12-25"
+  ]
  },
  "busy": {
   "how": "assumed",
@@ -284,7 +515,10 @@
    "2025-12-24": 1.12,
    "2025-12-31": 1.1
   },
-  "hours": [16, 23],
+  "hours": [
+   16,
+   23
+  ],
   "why": "Evenings before large festivals and the Dasara procession. Uber saw 20 to 30 % longer trips in Delhi before Diwali; the size here is our guess."
  },
  "chance": {
@@ -295,9 +529,21 @@
  "rain": {
   "how": "paper",
   "steps": [
-   [0.3, 0.97, 0.97],
-   [2.5, 0.9, 0.93],
-   [10, 0.8, 0.88]
+   [
+    0.3,
+    0.97,
+    0.97
+   ],
+   [
+    2.5,
+    0.9,
+    0.93
+   ],
+   [
+    10,
+    0.8,
+    0.88
+   ]
   ],
   "note": "From so many mm in an hour on: share of the capacity, share of the speed that is left.",
   "source": "Studies of Malaysian roads: the number of vehicles stays the same, 2 to 32 % less fits through, speed 3 to 14 % lower. Rain of every hour of 2025: Open-Meteo, ERA5 (CC BY 4.0), https://open-meteo.com"
@@ -308,7 +554,12 @@
   "why": "Passenger car units an hour for each metre of road. In their busiest hour the counted roads carried 356 (Kudmul Ranga Rao Road), 405 (Bunts Hostel Road) and about 480 (MG Road). The Indian design numbers (IRC:106-1990) give 306, less than what was really counted.",
   "busiest_hour": 0.094,
   "units_per_vehicle": 1.18,
-  "speed": [11.5, 10.5, 9, 6.5],
+  "speed": [
+   11.5,
+   10.5,
+   9,
+   6.5
+  ],
   "speed_how": "assumed",
   "room": {
    "moving": 5.2,
@@ -373,46 +624,170 @@
   }
  },
  "signals": {
-  "how": "which ones work: reported; seconds: assumed",
+  "how": "which ones work: reported; the length of a round: IRC:93-1985",
   "source": "Working in September 2025: PVS, Lalbagh, Hampankatta (https://newskarnataka.com/karnataka/mangaluru/trial-run-of-new-traffic-signals-in-mangaluru-creates-chaos-at-key-junctions/16092025). Bunts Hostel, Balmatta and Ambedkar Circle: tried on 15 September 2025, switched off after two hours because of jams (https://www.daijiworld.com/news/newsDisplay?newsID=1292482). The one in the north-east: OpenStreetMap. Karavali Circle works too, but we do not know which junction of the map it is.",
-  "green": 20,
   "least": 10,
-  "most": 40,
   "amber": 3,
   "all_red": 1,
-  "by_day": [6, 22],
-  "why": "One arm after the other has green, the longer the more vehicles come from there; green is on average 20 seconds for each arm (the only number in a report, for another junction). At night amber blinks. Both are guesses. Change them here.",
-  "at": [
-   [-320, 8, 38, "PVS", 1],
-   [-655, 1062, 40, "Lalbagh", 1],
-   [-341, -705, 30, "Hampankatta", 1],
-   [980, 1646, 48, "north-east", 1],
-   [330, 92, 40, "Bunts Hostel", 0],
-   [386, -372, 40, "Ambedkar Circle", 0]
+  "by_day": [
+   6,
+   22
   ],
-  "at_is": "x, y, how far around, name, works"
+  "why": "Opposite arms have green together, then the others; where only two arms are known, one after the other. The length of a round follows the formula of IRC:93-1985 (Webster): (1.5 L + 5) / (1 - Y), in steps of 5 s, at most 120 s. L is the time lost at each change, Y the sum of coming vehicles / what a lane can let through. Green is shared by the vehicles that come. saturation: 525 cars an hour for each metre of width (IRC:93), 3.5 m a lane, a mixed vehicle counted as 0.85 of a car (estimated): 0.6 vehicles a second. At night amber blinks: a guess.",
+  "at": [
+   [
+    -320,
+    8,
+    38,
+    "PVS",
+    1
+   ],
+   [
+    -655,
+    1062,
+    40,
+    "Lalbagh",
+    1
+   ],
+   [
+    -341,
+    -705,
+    30,
+    "Hampankatta",
+    1
+   ],
+   [
+    980,
+    1646,
+    48,
+    "north-east",
+    1
+   ],
+   [
+    330,
+    92,
+    40,
+    "Bunts Hostel",
+    0
+   ],
+   [
+    386,
+    -372,
+    40,
+    "Ambedkar Circle",
+    0
+   ]
+  ],
+  "at_is": "x, y, how far around, name, works",
+  "cycle": 120,
+  "saturation": 0.6
  },
  "gates": {
   "how": "estimated",
   "note": "Where streets leave the map: x, y, vehicles a day in and out before the fit to the counts. The size of the road gives the first guess.",
   "at": [
-   [-1003, 1826, 14000, "north, towards Kuloor"],
-   [-395, 1830, 12000, "Kavoor"],
-   [1234, 1820, 36000, "north-east, towards the highway"],
-   [640, 1770, 9000, "north"],
-   [1120, 410, 30000, "east, towards Nanthur"],
-   [1250, 361, 3000, "east"],
-   [1167, -53, 16000, "Bendoor"],
-   [1225, -394, 16000, "Kankanady"],
-   [960, -380, 12000, "Balmatta, south-east"],
-   [1235, -1005, 14000, "Kankanady, south"],
-   [1240, -1480, 14000, "south-east, towards the highway"],
-   [350, -1795, 7000, "south"],
-   [-700, -1640, 16000, "State Bank"],
-   [-1205, -1860, 7000, "old port"],
-   [-1370, -610, 5000, "west"],
-   [-1300, 1490, 6000, "north-west"],
-   [-866, -1623, 6000, "port road"]
+   [
+    -1003,
+    1826,
+    14000,
+    "north, towards Kuloor"
+   ],
+   [
+    -395,
+    1830,
+    12000,
+    "Kavoor"
+   ],
+   [
+    1234,
+    1820,
+    36000,
+    "north-east, towards the highway"
+   ],
+   [
+    640,
+    1770,
+    9000,
+    "north"
+   ],
+   [
+    1120,
+    410,
+    30000,
+    "east, towards Nanthur"
+   ],
+   [
+    1250,
+    361,
+    3000,
+    "east"
+   ],
+   [
+    1167,
+    -53,
+    16000,
+    "Bendoor"
+   ],
+   [
+    1225,
+    -394,
+    16000,
+    "Kankanady"
+   ],
+   [
+    960,
+    -380,
+    12000,
+    "Balmatta, south-east"
+   ],
+   [
+    1235,
+    -1005,
+    14000,
+    "Kankanady, south"
+   ],
+   [
+    1240,
+    -1480,
+    14000,
+    "south-east, towards the highway"
+   ],
+   [
+    350,
+    -1795,
+    7000,
+    "south"
+   ],
+   [
+    -700,
+    -1640,
+    16000,
+    "State Bank"
+   ],
+   [
+    -1205,
+    -1860,
+    7000,
+    "old port"
+   ],
+   [
+    -1370,
+    -610,
+    5000,
+    "west"
+   ],
+   [
+    -1300,
+    1490,
+    6000,
+    "north-west"
+   ],
+   [
+    -866,
+    -1623,
+    6000,
+    "port road"
+   ]
   ]
  },
  "inside": {

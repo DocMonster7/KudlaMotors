@@ -18,7 +18,9 @@ static var it: City
 var who: Node3D ## the squares are chosen around this
 var info: Dictionary
 var net: Dictionary
-var walks: Array
+var walks: Array ## lines along which people walk: first the recorded footpaths, then the ways beside the kerb of big streets
+var footpaths := 0 ## so many of them are footpaths
+var barricades: Array
 var zebra: Array
 var hidden: Array = [] ## what the game does not show yet, see HIDDEN in tools/make_city.py. godot -- --everything shows it all
 var bare := false ## nobody walks yet, and only one car to take
@@ -57,7 +59,7 @@ func _init() -> void:
 	var img := Image.new(); img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin")); img.convert(Image.FORMAT_RGB8); _paint = img.get_data(); _pw = img.get_width(); _img = img
 	_houses = {} if "houses" in hidden else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
 	var t := _json("things")
-	walks = t.walk; zebra = t.zebra
+	walks = t.walk + t.side; footpaths = t.walk.size(); zebra = t.zebra; barricades = t.barricades
 	for k in ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs"]:
 		if k in hidden or (k == "kit" and "houses" in hidden): continue
 		for q: Array in t[k]:
@@ -274,7 +276,7 @@ func _make_base(sq: Vector2i) -> Dictionary:
 	var foot := Soup.new()
 	foot.now("footpath"); _footpath(foot, sq, o, false); foot.now("kerb"); _kerbs(foot, sq, o); foot.now("divider"); _dividers(foot, sq, o)
 	var paint := Soup.new()
-	for q: Array in _in.get(sq, {}).get("dash", []): _strip(paint, Vector2(q[0], -q[1]), Vector2(q[2], -q[3]), 0.07, o)
+	for q: Array in _in.get(sq, {}).get("dash", []): _strip(paint, Vector2(q[0], -q[1]), Vector2(q[2], -q[3]), q[4] if q.size() > 4 else 0.06, o)
 	for q: Array in _in.get(sq, {}).get("zebra", []):
 		var p0 := Vector2(q[0], -q[1]); var p1 := Vector2(q[2], -q[3]); var d := (p1 - p0).normalized(); var s: Vector2 = d.orthogonal() * float(q[4]) * 0.5
 		for i in int(p0.distance_to(p1) / 1.0): var m := p0 + d * (i + 0.5); _strip(paint, m - s, m + s, 0.26, o)

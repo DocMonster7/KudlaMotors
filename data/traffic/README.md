@@ -13,6 +13,31 @@ After a change: `uv run tools/traffic.py`. It takes about 45 seconds and writes 
 
 **What nobody knows:** speeds, real counts on Sundays and on the days after pay day, how the rain changes traffic in an Indian city, counts after 2018, the seconds of the traffic lights. A count of one hour at any road would help: add it under `counts`, with its date and the place.
 
+## Buses and people on foot
+
+`buses.json` holds what is known about them, again with **how** for each part. After a change: `uv run tools/buses.py` (after `tools/traffic.py`). It writes `data/city/buses.json` for the game and `buses-report.json` here.
+
+1. **Lines.** City, express and state buses drive along 14 lines. Which street a line takes is estimated; how many buses drive there is counted (2018). Their destinations have invented names.
+2. **Passengers.** Pupils and students, hospital workers, visitors and everybody else, hour by hour. Only a small part of this is counted. Most of it is assumed, so take the totals as an order of size, not as a fact.
+3. **People on foot.** Counted at noon at PVS, Bunts Hostel and Jyoti, spread over the other streets by the floor area of the houses beside them.
+4. **In the game** a bus follows its line, stops in its box, and people get on and off.
+
+## The law the traffic follows
+
+| Rule | From | In the game |
+| --- | --- | --- |
+| Keep left | Driving Regulations 2017 | everybody |
+| Red: stop. A left turn on red is allowed after giving way | 12 | at the four junctions with working lights |
+| The bigger road first; roads alike: whoever comes from the right | 9, 15 | junctions without lights |
+| Whoever is in the roundabout first | 10 | roundabouts |
+| Do not enter a junction that is blocked | 9 | everybody |
+| Stop for people on a crossing | 39 | zebra crossings |
+| No overtaking at a junction | 14 | the centre line is drawn through there |
+| Centre line, lane lines, stop line, give way line, bus box | IRC:35-2015 | drawn on the road |
+| Green in turn, a round of 120 s at most | IRC:93-1985 | `scripts/signals.gd` |
+
+Police barricades stand only where Mangalore OSS recorded one.
+
 | Source | What for |
 | --- | --- |
 | Mangaluru Smart City Limited, project report Smart Road Package 4, 2018 | counts, hours of the day, kinds of vehicles |
@@ -22,3 +47,7 @@ After a change: `uv run tools/traffic.py`. It takes about 45 seconds and writes 
 | News Karnataka and Daijiworld, September 2025 | which traffic lights work |
 | [Open-Meteo](https://open-meteo.com), ERA5, Copernicus Climate Change Service (CC BY 4.0) | rain of every hour of 2025, `rain-2025.json` |
 | arXiv 2105.13907 | the way to simulate a whole city in seconds |
+| IRC:35-2015, IRC:93-1985, IRC:103-2012 | road marks, traffic lights, people on foot |
+| Motor Vehicles (Driving) Regulations 2017 | who goes first |
+| Indian Journal of Community Health 2017 | how pupils of Mangaluru get to school |
+| OpenStreetMap contributors (ODbL) | bus stops, colleges, hospitals |

@@ -17,9 +17,10 @@
 
 - **The middle of Mangaluru, about 2.7 by 4.2 km,** made from open map data: 190 km of streets and lanes with names close to the real ones (98 km of them have traffic), hills, 20,343 buildings, 22,000 trees, street lamps, poles, walls.
 - **The traffic of a whole year.** A model of every road runs beside the game: how much drives where depends on the hour, the weekday, holidays, school, the month and the rain of 2025. It is fitted to counts of seven roads and three junctions of the real city. `N` goes on by an hour, `Shift+N` by a day.
-- **Vehicles** keep left, follow each other as measured in Chennai, stop at the traffic lights that really work (four junctions), give way elsewhere, go round obstacles and honk. Hit a car and it is knocked away with real physics, then drives on.
-- **People** who walk on the footpaths and cross the street. They fall, get up and walk on. No gore.
-- **18 kinds of vehicles,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
+- **Vehicles follow Indian traffic law:** keep left, stop on red, turn left on red after giving way, the bigger road and whoever comes from the right first, the roundabout first, stop for people on a crossing. They follow each other as measured in Chennai. Four junctions have working lights. Hit a car and it is knocked away.
+- **Buses:** city, express and state buses on 14 lines, as many as were counted in 2018. They stop at the bus stops, where pupils, hospital workers and others wait, get on and get off.
+- **People** walk on footpaths and beside the kerb, more at noon than at night, fewer in the rain, and cross at the zebra crossings. They fall, get up and walk on. No gore.
+- **20 kinds of vehicles in their real size,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and headlights come on.
 - **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
 - A **test track** to try the vehicles.
