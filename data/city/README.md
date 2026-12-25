@@ -12,4 +12,6 @@ Made by `tools/make_city.py` from open data. **Licence: [Open Database Licence (
 
 **Changed:** outlines made simpler, sources moved onto each other, gaps filled. **Invented or estimated:** many heights of buildings, colours, styles, which houses have shops, plants under the trees, trees in the south where nobody measured any.
 
+`streets.json` is only for the [map editor](../../tools/map_editor/README.md). What is corrected by hand stands in `data/corrections.geojson`, under the same licence.
+
 `buildings.json`, `footpaths.json`, `net.json` (lanes and junctions), `things.json`, `heights.bin` (ground, 4 m grid), `ground.bin` (a picture with the distance to the next street, house and water), `city.json`. Metres; x east, y north; zero is 12.87586 N, 74.8450592 E.
