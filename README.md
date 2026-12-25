@@ -79,7 +79,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | Map data into game data | `tools/make_city.py`. **When the map grows, run it again (one minute) and the game grows with it** |
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
 
-Plans: [ROADMAP.md](ROADMAP.md).
+Plans: [ROADMAP.md](ROADMAP.md). Rules and how to add something: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence and credits
 
