@@ -18,6 +18,7 @@ class Path: ## a lane, or the turn from one lane into another
 		for i in range(1, p.size()): long += p[i - 1].distance_to(p[i]); at.append(long)
 
 class Car:
+	var fresh := 0 ## steps until it is solid
 	var v: Vehicle
 	var path: Path
 	var next := -1 ## the lane it will go to
@@ -123,8 +124,8 @@ func _spawn(first: bool) -> void:
 		var id: String = ids[_r.rand_weighted(w)]; var c := Car.new()
 		var spare: Array = _pool.get(id, [])
 		if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
-		else: c.v = spare.pop_back(); c.v.show(); c.v.collision_layer = Vehicle.LAYER_VEHICLE
-		c.v.tow(); c.v.ridden_by(_r.randi() % 8)
+		else: c.v = spare.pop_back(); c.v.show()
+		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8)
 		c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0; _on[i].append(c); cars.append(c); _choose(c); _pose(c, 0.0)
 		return
 
@@ -141,7 +142,7 @@ func _drop(c: Car, keep := false) -> void: # keep: it is no longer ours, but sta
 	_why.erase(c)
 	cars.erase(c); _leave(c)
 	if keep: return
-	c.v.tow(); c.v.hide(); c.v.collision_layer = 0; c.v.speed = 0.0; c.v.position.y = -500; _pool.get_or_add(c.v.id, []).append(c.v)
+	c.v.tow(); c.v.hide(); c.v.solid(false); c.v.speed = 0.0; c.v.position.y = -500; _pool.get_or_add(c.v.id, []).append(c.v)
 func _leave(c: Car) -> void:
 	if c.path and c.path.lane >= 0: _on[c.path.lane].erase(c)
 	for j in _in: _in[j].erase(c)
@@ -158,6 +159,9 @@ func _knock(c: Car) -> void:
 
 func _physics_process(_dt: float) -> void: # just before something with real physics touches one of ours, that one becomes real too
 	for c in cars:
+		if c.fresh > 0: # solid only once it stands in its place: on the way there it would throw whatever it touches through the air
+			c.fresh -= 1
+			if c.fresh == 0: c.v.solid(true)
 		if c.state == LOOSE or not c.near: continue
 		for t: Array in _things: if t[3] is Vehicle and t[3] != c.v and t[2] > 0.5 and t[3].touches(c.v, 0.06 + (t[2] + c.v.speed) * 0.017): _knock(c); break
 
