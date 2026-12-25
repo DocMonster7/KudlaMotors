@@ -81,6 +81,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | Map data into game data | `tools/make_city.py`. **When the map grows, run it again (one minute) and the game grows with it** |
 | **Map editor**: put streets, houses, trees and heights right from above | `python3 tools/map_editor/serve.py`, [how it works](tools/map_editor/README.md) |
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
+| Rules for streets, houses and trees | `uv run tests/check_rules.py`, after every build of the city |
 
 Plans: [ROADMAP.md](ROADMAP.md).
 

@@ -48,10 +48,10 @@ func _init() -> void:
 	_h.resize(raw.size() / 2)
 	for i in _h.size(): _h[i] = raw.decode_s16(i * 2) * 0.01
 	bare = info.get("only_roads", false)
-	_houses = {} if bare else _json("buildings"); _foot = {} if bare else _json("footpaths"); net = _json("net")
+	_houses = {} if bare else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
 	var t := _json("things")
 	walks = t.walk; zebra = t.zebra
-	for k in ["dash"] if bare else ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers"]:
+	for k in ["dash", "dividers", "lamps", "kerbs"] if bare else ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs"]:
 		for q: Array in t[k]:
 			var p := Vector2(q[1], q[2]) if k in ["trees", "kit"] else Vector2(q[3][0], q[3][1]) if k in ["walls", "dividers"] else Vector2(q[0], q[1])
 			_put(_square(Vector3(p.x, 0, -p.y)), k, q)
@@ -78,7 +78,7 @@ func _light_map() -> void:
 	var w := int(_n.x * _ch / 2); var h := int(_n.y * _ch / 2); var top := _y0 + _n.y * _ch; var b := PackedByteArray(); b.resize(w * h)
 	for sq: Vector2i in _in: for q: Array in _in[sq].get("lamps", []):
 		var turn := deg_to_rad(q[2]); var reach := 1.6 if int(q[3]) == 0 else 0.0
-		var x: float = (q[0] + sin(turn) * reach - _x0) / 2.0 - 0.5; var y: float = (top - q[1] + cos(turn) * reach) / 2.0 - 0.5
+		var x: float = (q[0] + sin(turn) * reach - _x0) / 2.0 - 0.5; var y: float = (top - q[1] - cos(turn) * reach) / 2.0 - 0.5
 		for j in range(maxi(0, int(y) - 7), mini(h, int(y) + 9)): for i in range(maxi(0, int(x) - 7), mini(w, int(x) + 9)):
 			var d: float = ((i - x) * (i - x) + (j - y) * (j - y)) / 64.0
 			if d < 1.0: b[j * w + i] = mini(255, b[j * w + i] + int(190.0 * (1.0 - d) * (1.0 - d)))
@@ -251,7 +251,7 @@ func _make_base(sq: Vector2i) -> Dictionary:
 	var house := Soup.new()
 	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): _house(house, b, o)
 	var foot := Soup.new()
-	_footpath(foot, sq, o, false)
+	_footpath(foot, sq, o, false); _kerbs(foot, sq, o); _dividers(foot, sq, o)
 	var paint := Soup.new()
 	for q: Array in _in.get(sq, {}).get("dash", []): _strip(paint, Vector2(q[0], -q[1]), Vector2(q[2], -q[3]), 0.07, o)
 	for q: Array in _in.get(sq, {}).get("zebra", []):
@@ -366,11 +366,12 @@ func _make_more(sq: Vector2i) -> Dictionary:
 		for i in range(0, l.size() - 2, 2):
 			var a := on_ground(l[i], -l[i + 1]) - o; var b := on_ground(l[i + 2], -l[i + 3]) - o; var n := maxi(1, ceili(a.distance_to(b) / 6.0))
 			for k in n: _fence(s, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), q[0], q[1], col, kind != 0, o)
-	for q: Array in here.get("dividers", []):
-		var l: Array = q[3]
-		for i in range(0, l.size() - 2, 2):
-			var a := on_ground(l[i], -l[i + 1]) - o; var b := on_ground(l[i + 2], -l[i + 3]) - o; var n := maxi(1, roundi(a.distance_to(b) / 1.5))
-			for k in n: _fence(s, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), q[1], q[0], Color("e8c547") if (i / 2 + k) % 2 else Color("2f2f33"), false, o)
+	var hard := Soup.new(); _kerbs(hard, sq, o); _dividers(hard, sq, o); s.solid.append_array(hard.solid) # they are drawn with the ground, so that one sees them from afar
+	for q: Array in here.get("dividers", []): # plants in the wide ones
+		if int(q[2]) == 1 and q[0] >= 0.9:
+			for i in range(0, q[3].size() - 2, 2):
+				var a := Vector2(q[3][i], -q[3][i + 1]); var b := Vector2(q[3][i + 2], -q[3][i + 3]); var n := maxi(1, roundi(a.distance_to(b) / 1.8))
+				for k in n: var c := a.lerp(b, (k + 0.5) / n); r.seed = int(c.x * 13 + c.y * 29); _place(many, SHRUBS[r.randi() % 3], on_ground(c.x, c.y) + Vector3(0, q[1] - 0.05, 0) - o, r.randf() * TAU, Vector3.ONE * 0.7 * SHRUB_SIZE[0])
 	var wires := PackedVector3Array()
 	for w: Array in here.get("wires", []):
 		var a := on_ground(w[0][0], -w[0][1]) - o; var b := on_ground(w[1][0], -w[1][1]) - o; var sag := a.distance_to(b) * 0.03
@@ -379,6 +380,32 @@ func _make_more(sq: Vector2i) -> Dictionary:
 	var lines := []
 	if not wires.is_empty(): lines.resize(Mesh.ARRAY_MAX); lines[Mesh.ARRAY_VERTEX] = wires
 	return { "meshes": [["plain", s.arrays(), 0, true], ["wire", lines, 160, false]], "many": many, "solid": s.solid }
+
+## The stone along the big streets: 0.2 m wide, outside the edge. The street lies to the left of its line.
+func _kerbs(s: Soup, sq: Vector2i, o: Vector3) -> void:
+	var top := Color("bdb8ab"); var side := Color("a39e92"); var up := Vector3(0, 0.15, 0); var low := Vector3(0, -0.15, 0)
+	for l: Array in _in.get(sq, {}).get("kerbs", []):
+		var p := PackedVector2Array()
+		for i in range(0, l.size(), 2):
+			var c := Vector2(l[i], -l[i + 1])
+			if p.size(): var a := p[-1]; var n := ceili(a.distance_to(c) / 5.0); for k in range(1, n): p.append(a.lerp(c, float(k) / n))
+			p.append(c)
+		var n := p.size(); var ins := PackedVector3Array(); var out := PackedVector3Array()
+		for i in n:
+			var d := (p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]).normalized(); var q := p[i] + Vector2(-d.y, d.x) * 0.2
+			ins.append(on_ground(p[i].x, p[i].y) - o); out.append(on_ground(q.x, q.y) - o)
+		for i in n - 1:
+			var j := i + 1; var y0 := Vector3(0, maxf(0, ins[i].y - out[i].y), 0); var y1 := Vector3(0, maxf(0, ins[j].y - out[j].y), 0)
+			s.quad(ins[j] + low, ins[j] + up, ins[i] + up, ins[i] + low, side, true); s.quad(ins[j] + up, out[j] + up + y1, out[i] + up + y0, ins[i] + up, top, true); s.quad(out[i] + low, out[i] + up + y0, out[j] + up + y1, out[j] + low, side, true)
+
+func _dividers(s: Soup, sq: Vector2i, o: Vector3) -> void:
+	for q: Array in _in.get(sq, {}).get("dividers", []):
+		var l: Array = q[3]; var far := 0.0; var plain := Color("c4beb0")
+		for i in range(0, l.size() - 2, 2):
+			var a := on_ground(l[i], -l[i + 1]) - o; var b := on_ground(l[i + 2], -l[i + 3]) - o; var n := maxi(1, roundi(a.distance_to(b) / 1.5))
+			for k in n:
+				var col := plain if not int(q[4]) else Color("e8c547") if int(far / 1.5 + 0.5) % 2 else Color("2f2f33"); far += a.distance_to(b) / n
+				_fence(s, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), q[1], q[0], Color("8f979c") if int(q[2]) == 2 else col, int(q[2]) == 2, o)
 
 func _fence(s: Soup, a: Vector3, b: Vector3, high: float, thick: float, col: Color, open: bool, o: Vector3) -> void:
 	a.y = height(a.x + o.x, a.z + o.z) - 0.1; b.y = height(b.x + o.x, b.z + o.z) - 0.1

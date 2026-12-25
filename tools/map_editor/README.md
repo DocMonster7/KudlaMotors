@@ -21,6 +21,21 @@ It opens in your browser at `http://127.0.0.1:8765`. Only Python is needed, and 
 
 The grey streets with a dark middle line are the main road measured by Mangalore OSS. They cannot be changed here.
 
+## Overlaps
+
+Key `O`. Shows, street by street, the houses and trees that stood in the way of a street or its kerb. The streets where most was cut come first. One answer counts for the whole street:
+
+| Key | Answer |
+| --- | --- |
+| `1` | The street is right: cut the houses |
+| `2` | The street is too wide: opens Widths at this place |
+| `3` | Put the trees 1 m beside the kerb, where there is room |
+| `4` | Leave the trees out |
+| `D` | Take away one whole house. Click it first |
+| `→` `←` | Next street, back |
+
+At the end of the panel two buttons answer for all streets that are left. Until you decide, houses stay cut and trees stay away. After "Build the city" the game shows it.
+
 ## Widths of the streets
 
 Key `W`. The editor goes from place to place along the streets, about every 120 m, and shows the live satellite map of Esri with the edges that the game has now.

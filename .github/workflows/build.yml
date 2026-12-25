@@ -27,6 +27,9 @@ jobs:
       - name: Get Godot
         run: |
           curl -sSfLo g.zip "$FROM/$EDITOR.zip" && echo "$EDITOR_SUM  g.zip" | sha512sum -c && unzip -q g.zip -d "$RUNNER_TEMP" && rm g.zip
+      - name: Rules for streets, houses and trees
+        if: matrix.part == 'city'
+        run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q numpy==2.4.0 pillow==12.0.0 scipy==1.16.3 && "$RUNNER_TEMP/v/bin/python" tests/check_rules.py
       - name: Check
         run: GODOT="$RUNNER_TEMP/$EDITOR" JOBS=4 LIMIT=600 tests/run.sh ${{ matrix.part }}
   build:
