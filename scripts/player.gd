@@ -106,7 +106,7 @@ func get_in(v: Vehicle) -> void:
 	_v = Vector3.ZERO
 	visible = v.spec.has("seat") # only in an open one is the driver seen
 
-func _leave() -> void: vehicle.gas = 0.0; vehicle.turn = 0.0; vehicle.handbrake = true; vehicle.driven = false; vehicle = null; visible = true
+func _leave() -> void: vehicle.gas = 0.0; vehicle.turn = 0.0; vehicle.handbrake = true; vehicle.driven = false; vehicle.lit(false, false); vehicle = null; visible = true
 
 ## Steps out beside the vehicle where there is room. Not while it moves.
 func get_out() -> bool:

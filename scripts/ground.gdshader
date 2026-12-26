@@ -18,7 +18,7 @@ void fragment() {
 	vec3 grass = mix(vec3(0.20, 0.42, 0.10), vec3(0.33, 0.50, 0.13), step(0.52, big * 0.7 + mid * 0.3));
 	vec3 earth = mix(vec3(0.47, 0.27, 0.14), vec3(0.55, 0.34, 0.18), step(0.5, mid));
 	vec3 tar = mix(vec3(0.085, 0.088, 0.10), vec3(0.105, 0.108, 0.12), step(0.55, big * 0.6 + mid * 0.4));
-	vec3 col = mix(earth, grass, smoothstep(0.0, 0.25, d.g - 1.0 - mid * 1.6));
+	vec3 col = mix(earth, grass, smoothstep(0.0, 0.25, d.g - 2.0 - mid * 1.6));
 	col = mix(earth, col, smoothstep(0.0, 0.2, d.r - 0.35 - mid * 0.25)); // a narrow strip of earth beside the street
 	tar = mix(tar, vec3(0.24, 0.17, 0.12), 0.28 * smoothstep(-0.7, 0.0, d.r + mid * 0.5 - 0.25));
 	vec2 slab = abs(fract(world.xz * 2.0) - 0.5);

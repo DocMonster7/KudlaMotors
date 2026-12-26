@@ -68,6 +68,32 @@ static func look(which: String, picture: String) -> ShaderMaterial:
 	if not _looks.has(which): var k := ShaderMaterial.new(); k.shader = load("res://scripts/vehicle.gdshader"); k.set_shader_parameter("picture", load(picture)); _looks[which] = k
 	return _looks[which]
 
+## How dark it is, for the lamps of all vehicles: 0 day, 1 night.
+static func night(k: float) -> void:
+	_dark = k > 0.02; if _glow_look: _glow_look.set_shader_parameter("night", k)
+## Its own lamps: somebody drives it, it brakes.
+func lit(on: bool, brakes: bool) -> void:
+	var l := Vector2(float(on and _dark), float(brakes))
+	if l == _lit: return
+	_lit = l
+	if _glow: _glow.set_instance_shader_parameter("lamps", l); _glow.visible = l != Vector2.ZERO
+var _lit := Vector2.ZERO
+var _glow: MeshInstance3D
+static var _dark := false
+static var _glow_look: ShaderMaterial
+static var _glows := {}
+func _build_lamps() -> void:
+	if not spec.has("lamps"): return
+	if not _glow_look: _glow_look = ShaderMaterial.new(); _glow_look.shader = load("res://scripts/lamps.gdshader")
+	if not _glows.has(id):
+		var t := SurfaceTool.new(); t.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for q: Array in spec.lamps: # [x, y, z, width, height, 1 in front or 0 behind]
+			var out := 1.0 if q[5] < 0.5 else -1.0; var w := Vector2(q[3], q[4]); var all := w + Vector2.ONE * 0.36
+			for k: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				t.set_normal(Vector3(0, 0, out)); t.set_uv((k + Vector2.ONE) / 2); t.set_uv2(w / all); t.set_color(Color(q[5], 0, 0)); t.add_vertex(Vector3(q[0] + out * k.x * all.x / 2, q[1] + k.y * all.y / 2, q[2]))
+		_glows[id] = t.commit()
+	_glow = MeshInstance3D.new(); _glow.mesh = _glows[id]; _glow.material_override = _glow_look; _glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _glow.visibility_range_end = 260; _glow.visible = false; _look.add_child(_glow)
+
 static func _tool(by: Dictionary, k: Material) -> SurfaceTool:
 	if not by.has(k): by[k] = SurfaceTool.new(); by[k].begin(Mesh.PRIMITIVE_TRIANGLES)
 	return by[k]
@@ -110,6 +136,7 @@ func _build() -> void:
 	_build_wheels()
 	for q: Array in spec.get("plates", []): # [x, y, z, width, height, turned round the upright axis, tipped back, in two rows]
 		var m := Register.plate(Vector2(q[3], q[4]), q[7]); m.transform = plate_at(q); _look.add_child(m); _plates.append(m)
+	_build_lamps()
 	register()
 	_engine = _sound(spec.sound.file)
 	_skid = _sound("res://sounds/skid.ogg")
@@ -237,6 +264,7 @@ func _physics_process(dt: float) -> void:
 		elif speed > -4.0: push = gas * pull(0, absf(speed)) * 0.7
 	elif absf(speed) < 0.35: brake = 1.0 # a foot on the brake: it does not roll away by itself
 	else: push = -signf(speed) * mass * (0.35 + 0.02 * absf(speed))
+	if driven: lit(true, brake > 0.05)
 	if spec.has("leans") and up.y > 0.35: # the rider keeps it upright, unless it is knocked over
 		var tilt := up.cross(Vector3.UP).dot(ahead)
 		apply_torque(ahead * (tilt * 90.0 - angular_velocity.dot(ahead) * 9.0) * mass * 0.1)

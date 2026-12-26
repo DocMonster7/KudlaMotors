@@ -55,10 +55,10 @@ func _process(dt: float) -> void:
 	if main.traffic: main.traffic.now = now(main.traffic.flow)
 	var v: Vehicle = main.me
 	_head.visible = night > 0.3 and v != null
-	if _head.visible: _head.light_energy = night * 9.0; _head.global_transform = v.get_global_transform_interpolated().translated_local(Vector3(0, 0.8, -v._half.z - 0.1)).rotated_local(Vector3.RIGHT, -0.13)
+	if _head.visible: _head.light_energy = night * 14.0; _head.global_transform = v.get_global_transform_interpolated().translated_local(Vector3(0, 1.7, -v._half.z + 0.6)).rotated_local(Vector3.RIGHT, -0.2)
 	if sky.sun.shadow_enabled != (shadows and up > 0): sky.sun.shadow_enabled = shadows and up > 0
 	_t -= dt
 	if _t > 0 or not main.city: return
-	_t = 0.4; main.city.night(night); if main.picture: main.picture.night = night
+	_t = 0.4; main.city.night(night); Vehicle.night(night); if main.picture: main.picture.night = night
 	var at: Vector3 = v.global_position if v else main.player.where(); var l: Array = main.city.lamps_near(at, 60.0) if night > 0.3 else []
 	for i in _lamps.size(): _lamps[i].visible = i < l.size(); if i < l.size(): _lamps[i].position = l[i] + Vector3(0, 5.6, 0); _lamps[i].light_energy = night * 1.6

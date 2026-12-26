@@ -59,12 +59,15 @@ func _post(a: Dictionary) -> void: # on the left, behind the edge of the street
 	for i: int in a.lanes: # the stop line: 0.2 m wide in towns (IRC:35-2015, 6.1)
 		var l := _t.lanes[i]; var far := l.long - _t.line(i); var at := _t._point(l, far); var w := (at - _t._point(l, far - 1.0)).normalized(); var s := Soup.new(); var o := _t.city.on_ground(at.x, at.y); _t.city._strip(s, at - w.orthogonal() * 1.6, at + w.orthogonal() * 1.6, 0.1, o)
 		var m := MeshInstance3D.new(); var q := ArrayMesh.new(); q.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays()); m.mesh = q; m.material_override = _t.city._mats["paint"]; m.position = o; m.visibility_range_end = 200; add_child(m)
-	for k in 3: var b := SphereMesh.new(); b.radius = 0.13; b.height = 0.2; b.radial_segments = 12; b.rings = 6; a.lamps.append(add.call(b, Vector3(0, 3.92 - k * 0.32, 0.12).rotated(Vector3.UP, PI), _dark))
+	for k in 3: var b := SphereMesh.new(); b.radius = 0.13; b.height = 0.2; b.radial_segments = 12; b.rings = 6; a.lamps.append(add.call(b, Vector3(0, 3.92 - k * 0.32, 0.12), _dark))
 
 ## Must whoever comes along this lane stop at its end?
 func red(lane: int) -> bool:
 	if not by_day or not _arm.has(lane): return false
 	var q: Array = _arm[lane]; var s := all[q[0]]; return s.now != s.phase[q[1]] or s.state > 0
+
+## Seconds since the light of this lane last changed.
+func age(lane: int) -> float: return all[_arm[lane][0]].age
 
 func _shares(s: Dictionary) -> PackedFloat32Array:
 	var y := PackedFloat32Array(); y.resize(s.phases)

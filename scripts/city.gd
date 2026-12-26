@@ -396,7 +396,7 @@ func _make_more(sq: Vector2i) -> Dictionary:
 		if kind == 0: _place(many, PALMS[r.randi() % 5], at, r.randf() * TAU, Vector3.ONE * k * 1.05)
 		elif kind == 5: _place(many, "young-05", at, r.randf() * TAU, Vector3.ONE * 0.7)
 		else: var wide := 1.7 if kind == 3 else 1.15; _place(many, LEAFY[3 if kind == 3 else r.randi() % 3], at, r.randf() * TAU, Vector3(k * wide, k * (1.25 if kind == 3 else 1.05), k * wide))
-	for q: Array in here.get("plants", []): r.seed = int(q[1] * 13 + q[2] * 29); _place(many, SHRUBS[int(q[0])], on_ground(q[1], -q[2]) - o, r.randf() * TAU, Vector3.ONE * q[3] * SHRUB_SIZE[int(q[0])])
+	for q: Array in [] if "trees" in hidden else here.get("plants", []): r.seed = int(q[1] * 13 + q[2] * 29); _place(many, SHRUBS[int(q[0])], on_ground(q[1], -q[2]) - o, r.randf() * TAU, Vector3.ONE * q[3] * SHRUB_SIZE[int(q[0])])
 	for q: Array in here.get("lamps", []): # the arm reaches out along +z of the model
 		var at := on_ground(q[0], -q[1]) - o + Vector3(0, 0.05, 0)
 		_place(many, ["lamp-arm", "lamp-double", "lamp-ball"][int(q[3])], at, PI - deg_to_rad(q[2]), Vector3.ONE); s.stake(at, 0.09, 5.0)

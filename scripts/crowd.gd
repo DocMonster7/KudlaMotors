@@ -183,6 +183,11 @@ func _their_turn(z: int) -> bool:
 	if not _since.has(z): _since[z] = traffic._t
 	return traffic._t - _since[z] > 4.0
 
+func _kerb(p: Vector2, from: Vector2) -> Vector2: # one waits beside the road, not on it, wherever the crossing was recorded to end
+	var d := (p - from).normalized() * 0.3
+	for i in 12: if city.edge(p.x, p.y) > 0.3: break; p += d
+	return p
+
 func _next(p: Person) -> void: # has come to a corner of its line
 	if _wait.has(p):
 		var b: Array = _wait[p]
@@ -201,7 +206,7 @@ func _next(p: Person) -> void: # has come to a corner of its line
 		p.on_road = false; on_zebra[q[3]].erase(p); w[4] = []; w[0] = q[1][3]; w[1] = q[1][4]; w[2] = 1 if _r.randf() < 0.5 else -1; _aim(p); return
 	for z: Array in _zebra.get(w[0], []):
 		if absi(z[0] - w[1]) <= 1 and _lines[w[0]][w[1]].distance_to(z[1]) < 14 and _r.randf() < 0.6:
-			var a: Vector2 = z[1].move_toward(z[2], -0.7); var b: Vector2 = z[2].move_toward(z[1], -0.9)
+			var a := _kerb(z[1].move_toward(z[2], -0.7), z[2]); var b := _kerb(z[2].move_toward(z[1], -0.9), z[1])
 			w[4] = [0, [0, Vector3(a.x, city.height(a.x, a.y), a.y), Vector3(b.x, city.height(b.x, b.y), b.y), z[3], z[4]], 0, z[5]]; p.line[1] = w[4][1][1]; return
 	var l := _lines[w[0]]; w[1] += w[2]
 	if w[1] < 0 or w[1] >= l.size():

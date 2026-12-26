@@ -23,6 +23,8 @@ func _run() -> void:
 		if not f.ends_with(".json"): continue
 		var id := f.get_basename(); var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/vehicles/" + f))
 		if not kinds.has(id) or not spec.get("plates") or not spec.get("make") or not spec.get("type"): ok(false, "%s: in the list %d times, %d plates" % [id, kinds.get(id, 0), spec.get("plates", []).size()])
+		var l: Array = spec.get("lamps", []); var front := l.filter(func(q: Array) -> bool: return q[5] == 1).size()
+		if front == 0 or front == l.size(): ok(false, "%s: %d lamps in front, %d behind" % [id, front, l.size() - front])
 	# in the running city
 	var m: Node = load("res://main.tscn").instantiate(); root.add_child(m); await process_frame
 	m.running = true; City.busy = 1.0
