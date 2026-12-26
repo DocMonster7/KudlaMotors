@@ -26,7 +26,8 @@ S = {
  "van":       dict(file="han66st_-_pickup_car_free", front="-x", pick=1, size=(4.40, 1.69, 2.15), like="mini lorry with a box"),
  "truck":     dict(file="lct_3000_95_-_low_poly_model", front="+x", size=(5.99, 2.10, 2.86), like="box lorry of 7 tonnes"),
  "ambulance": dict(file="japanese_ambulance_van", front="-y", size=(5.38, 1.88, 2.49), like="ambulance with a high roof"),
- "police":    dict(file="han66st_-_indonesian_police_car_free", front="-y", pick=1, size=(4.30, 1.81, 1.70), like="SUV of about 2010")}
+ "police":    dict(file="han66st_-_indonesian_police_car_free", front="-y", pick=1, size=(4.30, 1.81, 1.70), like="SUV of about 2010"),
+ "bus": dict(own="bus", front="-y", size=(9.2, 2.34, 3.0), like="city bus with the engine in front"), "bus-express": dict(own="bus-express", front="-y", size=(10.8, 2.45, 3.3), like="express bus"), "bus-state": dict(own="bus-state", front="-y", size=(11.0, 2.5, 3.2), like="bus of the state")} # made by tools/make_vehicles.py
 PAINT = re.compile(r"^(body|body_paint|color|Kiri10_bodymat|Urban10_bodymat|lct3000_Bodymat|Body)(\.\d+)?$") # flat materials that are paint
 OTHER = {("hatchback", "grill"): (.004, .004, .005)} # a badge that is part of the grille: made dark
 DROP = re.compile(r"Numberplates|Carbadges|numplate")
@@ -35,7 +36,7 @@ def srgb(c): c = np.clip(np.asarray(c, float), 0, 1); return np.where(c <= .0031
 
 def read(f):
     """All triangles: corners (n,3,3), uv (n,3,2), normals (n,3,3), material number."""
-    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=str(SRC / (f + ".glb"))); bpy.context.view_layer.update()
+    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=str(f)); bpy.context.view_layer.update()
     P, U, N, M, mats = [], [], [], [], []
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         me = o.data; me.calc_loop_triangles(); w = np.array(o.matrix_world); v = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ w[:3, :3].T + w[:3, 3]
@@ -135,7 +136,7 @@ def measure(id, q, P):
     return P, H, k, isl, box, groups
 
 def make(id, q):
-    P, U, N, M, mats = read(q["file"]); turn = {"-y": 0, "+x": -90, "+y": 180, "-x": 90}[q["front"]]; a = math.radians(turn); R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); P = P @ R.T; N = N @ R.T
+    P, U, N, M, mats = read(ROOT / "build/own" / (q["own"] + ".glb") if "own" in q else SRC / (q["file"] + ".glb")); turn = {"-y": 0, "+x": -90, "+y": 180, "-x": 90}[q["front"]]; a = math.radians(turn); R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); P = P @ R.T; N = N @ R.T
     keep = np.array([not DROP.search(mats[m][0]) for m in M]); P, U, N, M = P[keep], U[keep], N[keep], M[keep]
     if "pick" in q: # two side by side: cut where the widest gap is
         isl = islands(P); c = np.array([P[isl == i][..., 0].mean() for i in range(isl.max() + 1)]); lo = P[..., 0].min(1); hi = P[..., 0].max(1); best = None
@@ -144,7 +145,7 @@ def make(id, q):
             if best is None or n < best[0] or (n == best[0] and abs(x - (lo.min() + hi.max()) / 2) < abs(best[1] - (lo.min() + hi.max()) / 2)): best = (n, x)
         k = (c[isl] > best[1]) == bool(q["pick"]); P, U, N, M = P[k], U[k], N[k], M[k]
     for turn in range(3): # some stand a little askew in their file: turned until the left wheels are in line
-        P, H, k, isl, box, groups = measure(id, q, P); left = sorted([(g[0] + g[1]) / 2 for g in groups if (g[0] + g[1])[0] > .2], key=lambda m: m[1])
+        P, H, k, isl, box, groups = measure(id, q, P); left = sorted([np.array([g[1][0], (g[0][1] + g[1][1]) / 2]) for g in groups if (g[0] + g[1])[0] > .2], key=lambda m: m[1]) # their outer sides: double wheels are wider
         a = math.atan2(left[-1][0] - left[0][0], left[-1][1] - left[0][1]) if len(left) > 1 and id != "auto" else 0
         if abs(a) < .003: break
         R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); P = P @ R.T; N = N @ R.T

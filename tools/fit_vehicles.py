@@ -8,7 +8,7 @@ NAMES = {"hatchback": ("Hondo", "Breo", "Small hatchback"), "compact": ("Renolt"
  "scooter": ("Hondo", "Vareo", "Scooter"), "bike": ("Hiro", "Splendid", "Motorbike"), "lorry": ("Mahendro", "Bolaro Pickup", "Mini lorry"), "van": ("Mahendro", "Bolaro Box", "Delivery van"), "truck": ("Eyeshare", "Pro 3000", "Box lorry"),
  "ambulance": ("Farce", "Travellor", "Ambulance"), "police": ("Maroti", "Vitaro", "Police car"), "bus": ("Ashoka Layland", "Wiking", "City bus"), "bus-express": ("Ashoka Layland", "Cheeta", "Express bus"), "bus-state": ("Tatta", "Starbuzz", "State bus")}
 FROM = {"mpv": "wagon", "truck": "tanker"} # new kinds drive like these
-CAMERA = {"mpv": [7.2, 2.9], "truck": [9.6, 3.9], "van": [7.0, 3.2], "lorry": [6.8, 2.9]}
+CAMERA = {"mpv": [7.2, 2.9], "truck": [9.6, 3.9], "van": [7.0, 3.2], "lorry": [6.8, 2.9], "bus": [12.6, 4.6], "bus-express": [14.2, 4.9], "bus-state": [14.4, 4.9]}
 MASS = {"mpv": (1800, 100000), "truck": (5500, 92000), "compact": (1250, 77000), "car": (1050, 65000), "lorry": (1500, 47000)} # kg, watts, about as the real kind
 def text(d):
     out = []

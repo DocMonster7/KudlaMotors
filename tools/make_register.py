@@ -21,8 +21,8 @@ KINDS = {"scooter": (900, "private", 12), "bike": (900, "private", 1), "auto": (
 HOME = [("KA19", 74), ("KA70", 7), ("KA21", 5), ("KA20", 7), ("KA05", 4), ("KL14", 3)]
 # paints one sees on the roads, in a hundred. ESTIMATED
 PAINT = {"car": [("Pearl white", "f2f2ef", 38), ("Silver", "9ba1a7", 18), ("Granite grey", "5d6166", 15), ("Black", "1d1f22", 8), ("Red", "8c1c1f", 8), ("Blue", "1f3a63", 7), ("Brown", "6b4a33", 3), ("Mustard", "c9a227", 1), ("Green", "3f5b4a", 2)],
-         "two": [("Black", "1c1d20", 38), ("Red", "7d1a1c", 20), ("Blue", "1f3a63", 14), ("Grey", "5d6166", 14), ("White", "e8e8e4", 10), ("Green", "37503f", 4)], "work": [("White", "e9e6dc", 45), ("Ochre", "c08a2b", 20), ("Blue", "39597a", 20), ("Red", "8c1c1f", 15)]}
-OWN = {"bus", "bus-express", "bus-state", "auto", "ambulance", "police"} # painted in their own way, which the model has
+         "two": [("Black", "1c1d20", 38), ("Red", "7d1a1c", 20), ("Blue", "1f3a63", 14), ("Grey", "5d6166", 14), ("White", "e8e8e4", 10), ("Green", "37503f", 4)], "bus": [("Blue", "2458a6", 30), ("White", "e9e7df", 20), ("Green", "2f7d4f", 14), ("Maroon", "7b1f2b", 12), ("Orange", "d9722a", 12), ("Purple", "5a3f8f", 6), ("Turquoise", "1f8c93", 6)], "work": [("White", "e9e6dc", 45), ("Ochre", "c08a2b", 20), ("Blue", "39597a", 20), ("Red", "8c1c1f", 15)]}
+OWN = {"bus-state", "auto", "ambulance", "police"} # painted in their own way, which the model has
 def pick(l): return R.choices([a[:-1] for a in l], [a[-1] for a in l])[0]
 seen, rows = set(), []
 for kind, (n, plate, electric) in KINDS.items():
@@ -34,7 +34,7 @@ for kind, (n, plate, electric) in KINDS.items():
             if number not in seen: break
         seen.add(number); e = R.random() * 100 < electric
         spec = json.loads((ROOT / f"data/vehicles/{kind}.json").read_text())
-        colour, paint = ("as painted by the maker", "") if kind in OWN else ("White", "f2f2ef") if kind == "taxi" else pick(PAINT["two" if kind in ("bike", "scooter") else "work" if kind in ("van", "lorry", "truck") else "car"])
+        colour, paint = ("as painted by the maker", "") if kind in OWN else ("White", "f2f2ef") if kind == "taxi" else pick(PAINT["bus" if kind.startswith("bus") else "two" if kind in ("bike", "scooter") else "work" if kind in ("van", "lorry", "truck") else "car"])
         rows.append([number, kind, spec["make"], spec["type"], colour, paint, ("electric-" if e else "") + plate])
 R.shuffle(rows)
 with open(ROOT / "data/vehicles/register.csv", "w", newline="") as f: w = csv.writer(f, lineterminator="\n"); w.writerow(["number", "kind", "make", "type", "colour", "paint", "plate"]); w.writerows(rows)
