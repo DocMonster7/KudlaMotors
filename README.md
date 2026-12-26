@@ -34,6 +34,8 @@
 | ![Evening traffic](docs/pictures/evening.jpg) | ![Shops at night](docs/pictures/night.jpg) |
 | ![Build mode](docs/pictures/build.jpg) | ![On a scooter, with the info display](docs/pictures/info.jpg) |
 
+![The 20 kinds of vehicles](docs/pictures/vehicles.jpg)
+
 **What is real and what is invented:** where streets, buildings and most trees stand is real map data. The look of the houses, their colours, all shop names, the traffic and the people are invented. Many heights of buildings are estimates.
 
 ## Keys
