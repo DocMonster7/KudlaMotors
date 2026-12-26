@@ -266,7 +266,7 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d(); var out: Array[Car] = []; var thought := 0 # not all of them think in the same picture
 	for c in cars:
 		var d := c.v.global_position.distance_to(at); c.near = d < 60; c.tick += 1
-		if c.plan.is_valid(): d = 0.0
+		if c.plan.is_valid() or c.fresh > 0: d = 0.0 # just put here: for one step of the physics it is still where it was before, far below the ground
 		if d > REACH + 40 or (c.state == LOOSE and d > 90 and c.clock > 6): out.append(c); continue
 		if c.stuck > 30 and d > 30 and cam and not cam.is_position_in_frustum(c.v.global_position + Vector3.UP): out.append(c); continue # a knot that does not come undone is taken away where nobody looks
 		c.clock += dt
@@ -277,7 +277,7 @@ func _process(dt: float) -> void:
 		c.aside = move_toward(c.aside, c.side, dt * minf(1.5, c.v.speed * 0.6)); c.tail += (c.aside - c.tail) * minf(1.0, c.v.speed * dt / (c.long * 0.5))
 		c.s += c.v.speed * dt
 		if c.s >= c.path.long: _on_to(c)
-		if c.near or c.tick % 3 == 0: _pose(c, dt * (1 if c.near else 3))
+		if c.near or c.fresh > 0 or c.tick % 3 == 0: _pose(c, dt * (1 if c.near else 3))
 	for c in out: _drop(c)
 	flow.run_to(now); _due -= dt
 	if _due < 0:
