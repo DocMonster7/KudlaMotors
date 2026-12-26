@@ -1,5 +1,5 @@
-"""Models the small car, the city bus and the mini lorry (our own, MIT). Run: blender -b --python tools/make_vehicles.py -- models/vehicles
-Metres. In Blender the front looks along -y; the left side is +x. Wheels are parts of their own, the game takes them off and turns them."""
+"""Models our own buses (MIT). Run it before tools/import_vehicles.py: build/bpy-env/bin/python tools/make_vehicles.py build/own
+Metres. In Blender the front looks along -y; the left side, where the doors are, is +x. Paint is the material body_paint; every bus gets its own."""
 import bpy, bmesh, math, sys
 from mathutils import Vector, Matrix
 OUT = sys.argv[-1]; X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
@@ -57,89 +57,79 @@ def save(name):
 def fresh(): bpy.ops.wm.read_factory_settings(use_empty=True)
 GLASS, FRAME, BLACK, STEEL = '35505e', '1d1d21', '26262a', 'c3c8ce'
 
-# ================= the city bus: 10.4 x 2.46 x 3.05 m
-fresh(); BLUE, CREAM = '2b7fc4', 'f6efdc'; W, L = 2.46, 10.4; FW, BW = -3.25, 2.15
-def shape(c):
-    k = max(0, (c.z - 1.3) / 1.75); return Vector((c.x * (1 - .045 * k), c.y + (.2 * k if c.y < -3 else -.06 * k if c.y > 3 else 0), c.z))
-P = [shell((W, L, 2.7), .36, .3, .22, [(.36, BLUE), (1.12, CREAM), (1.24, FRAME), (2.62, CREAM)], shape, [(FW, .62, .48), (BW, .62, .48)])]
-for y in (FW, BW): # dark wells and a lip round them
-    P.append(box((W - .5, 1.3, .95), (0, y, .62), FRAME, .02))
-tilt = math.atan(.045 * W / 2 / 1.75); side = lambda z: W / 2 * (1 - .045 * max(0, z - 1.3) / 1.75)
-def pane(s, y, w, h, z, c=GLASS, t=.05, r=.09, out=.0): return plate(w, h, t, (s * (side(z) + out), y, z), c, r, Matrix.Rotation(-s * tilt, 4, 'Y') @ SIDE)
-for s in (1, -1):
-    for k in range(6):
-        y = -2.45 + k * 1.23
-        if s > 0 and k == 5: continue
-        P += [pane(s, y, 1.16, .98, 1.98, FRAME, .045), pane(s, y, 1.04, .86, 1.98, GLASS, .062)]
-        P.append(pane(s, y, 1.04, .035, 2.16, FRAME, .075, .01)) # the bar where the upper part slides
-    P += [pane(s, -4.55, .62, .98, 1.98, FRAME, .045), pane(s, -4.55, .5, .86, 1.98, GLASS, .062)] if s < 0 else []
-    P.append(box((.05, L - 1.0, .06), (s * W / 2, .1, .62), CREAM, .02))
-    P.append(plate(.1, .1, .03, (s * (W / 2 + .005), -4.6, .85), 'f08a24', .05, SIDE)); P.append(plate(.1, .1, .03, (s * (W / 2 + .005), 4.7, .85), 'd62828', .05, SIDE))
-for y in (-4.4, 3.7): # doors on the left, two leaves each
-    P.append(plate(1.12, 2.12, .05, (side(1.6) + .005, y, 1.53), FRAME, .08, Matrix.Rotation(-tilt * .6, 4, 'Y') @ SIDE))
-    for d in (-.27, .27): P += [plate(.5, 1.98, .06, (side(1.6) + .012, y + d, 1.53), 'e9c446', .06, Matrix.Rotation(-tilt * .6, 4, 'Y') @ SIDE), plate(.36, 1.2, .07, (side(1.7) + .014, y + d, 1.8), GLASS, .06, Matrix.Rotation(-tilt * .6, 4, 'Y') @ SIDE), plate(.36, .42, .07, (side(1.2) + .012, y + d, .86), GLASS, .06, SIDE)]
-f = Matrix.Rotation(-math.atan(.2 / 1.75), 4, 'X'); fy = lambda z: -L / 2 + .2 * max(0, z - 1.3) / 1.75
-P += [plate(2.12, 1.16, .05, (0, fy(1.9), 1.9), FRAME, .16, f), plate(2.0, 1.04, .07, (0, fy(1.9), 1.9), GLASS, .13, f), plate(1.66, .3, .07, (0, fy(2.64) - .01, 2.64), FRAME, .08, f), plate(1.54, .2, .09, (0, fy(2.64) - .01, 2.64), 'f2a33a', .05, f)]
-for s in (-1, 1):
-    w = Matrix.Rotation(-math.atan(.2 / 1.75), 4, 'X') @ Matrix.Rotation(s * .9, 4, 'Y'); P.append(box((.02, .025, .72), (s * .45, fy(1.62) - .06, 1.6), FRAME, .008, 1, w))
-    P += [tube(.15, .06, (s * .86, -L / 2 - .01, .92), STEEL, 'Y'), tube(.115, .09, (s * .86, -L / 2 - .01, .92), 'fff6d0', 'Y'), tube(.07, .07, (s * .86, -L / 2 - .01, 1.13), 'f08a24', 'Y', 14)]
-    P += [box((.06, .3, .05), (s * 1.2, -L / 2 - .02, 2.42), FRAME, .015), box((.2, .1, .4), (s * 1.27, -L / 2 - .16, 2.2), FRAME, .05, 3)] # mirrors
-    P += [plate(.17, .5, .05, (s * .98, L / 2 + .005, .98), 'c92a2a', .05), plate(.17, .14, .06, (s * .98, L / 2 + .008, .8), 'f08a24', .05)]
-P += [plate(1.1, .26, .05, (0, -L / 2 - .005, .92), FRAME, .06)] + [box((1.0, .03, .025), (0, -L / 2 - .035, .84 + k * .08), STEEL, .01, 1) for k in range(3)]
-P += [box((2.5, .26, .26), (0, -L / 2 + .02, .47), 'e6e2d6', .08, 3), box((2.5, .22, .26), (0, L / 2 - .02, .47), 'e6e2d6', .08, 3), plate(.5, .13, .03, (0, -L / 2 - .12, .47), 'f2f2f2', .02), plate(.5, .13, .03, (0, L / 2 + .1, .47), 'f2f2f2', .02)]
-P += [plate(1.8, .78, .05, (0, L / 2 - .03, 2.05), FRAME, .12), plate(1.68, .66, .07, (0, L / 2 - .03, 2.05), GLASS, .1)] + [box((1.2, .03, .03), (0, L / 2 + .01, .82 + k * .09), '1f5f95', .01, 1) for k in range(5)]
-P += [box((1.5, 2.2, .2), (0, 1.4, 3.1), 'e6e2d6', .08, 3), box((1.2, .8, .1), (0, -2.4, 3.08), 'd9d3c2', .04)]
-join(P, 'body')
-for s, n in ((1, 'left'), (-1, 'right')): wheel('wheel-front-' + n, .48, .28, (s * 1.02, FW, .48)); wheel('wheel-back-' + n, .48, .5, (s * .93, BW, .48))
-save('bus')
 
-# ================= the mini lorry: 3.8 x 1.5 x 1.85 m, with boxes on it
-fresh(); RED = 'e2583e'; CL = 1.3; C0 = -1.88
-def cab(c):
-    k = max(0, (c.z - .95) / .85); return Vector((c.x * (1 - .1 * k), c.y + (.3 * k if c.y < C0 + .5 else 0), c.z))
-def moved(o, y): o.data.transform(Matrix.Translation((0, y, 0))); return o
-FW, BW, R = -1.22, .88, .27
-o = shell((1.5, CL, 1.52), .3, .16, .12, [(.3, RED), (1.72, 'f6efdc')], lambda c: cab(c + Vector((0, C0 + CL / 2, 0))), [(FW, .36, .27)]); P = [o]
-P += [box((1.1, .8, .5), (0, FW, .5), FRAME, .02), box((.75, 3.3, .14), (0, .1, .42), FRAME, .03), box((1.12, .5, .34), (0, BW, .42), FRAME, .03)]
-f = Matrix.Rotation(-math.atan(.3 / .85), 4, 'X'); P += [plate(1.24, .62, .05, (0, C0 + .16, 1.34), FRAME, .1, f), plate(1.14, .52, .07, (0, C0 + .16, 1.34), GLASS, .08, f)]
-t = math.atan(.075 / .85)
-for s in (-1, 1):
-    a = Matrix.Rotation(-s * t, 4, 'Y') @ SIDE; P += [plate(.66, .52, .05, (s * .712, C0 + .72, 1.32), FRAME, .1, a), plate(.56, .42, .065, (s * .712, C0 + .72, 1.32), GLASS, .08, a), box((.03, .16, .035), (s * .76, C0 + 1.0, .98), FRAME, .01)]
-    P += [tube(.12, .05, (s * .5, C0 - .005, .78), STEEL, 'Y'), tube(.092, .075, (s * .5, C0 - .005, .78), 'fff6d0', 'Y'), plate(.1, .07, .05, (s * .68, C0 + .02, .78), 'f08a24', .03), box((.05, .2, .04), (s * .77, C0 + .3, 1.2), FRAME, .01), box((.13, .07, .22), (s * .86, C0 + .22, 1.24), FRAME, .03, 3)]
-    P += [box((.05, 2.42, .34), (s * .74, .68, .88), RED, .02)] + [box((.07, .07, .4), (s * .75, y, .87), 'b8402c', .015) for y in (-.48, .1, .68, 1.26, 1.85)]
-    P += [plate(.12, .2, .05, (s * .62, 1.92, .55), 'c92a2a', .03), box((.3, .03, .28), (s * .6, BW + .42, .36), FRAME, .01)]
-P += [plate(.5, .1, .04, (0, C0 - .01, .78), FRAME, .04), box((1.52, .16, .2), (0, C0 - .01, .42), 'e6e2d6', .06, 3), plate(.42, .11, .03, (0, C0 - .1, .42), 'f2f2f2', .02), box((1.5, 2.46, .07), (0, .68, .7), '8a6a48', .02), box((1.5, .05, .34), (0, 1.89, .88), RED, .02), box((1.5, .06, .8), (0, -.52, 1.12), 'b8402c', .02), box((1.44, .1, .14), (0, 1.9, .42), 'e6e2d6', .04)]
-for x, y, z, w, l, h, c in [(-.36, -.1, .74, .6, .6, .5, 'c98f4e'), (.33, -.12, .74, .62, .55, .42, 'd9a566'), (-.34, .62, .74, .56, .66, .4, 'd9a566'), (.32, .58, .74, .6, .6, .55, 'c98f4e'), (-.3, -.06, 1.24, .5, .48, .36, 'd9a566'), (0, 1.35, .74, 1.1, .6, .34, 'c98f4e')]:
-    P += [box((w, l, h), (x, y, z + h / 2), c, .025), box((w + .01, .08, h + .01), (x, y, z + h / 2), 'efd9ae', .01, 1)]
-join(P, 'body')
-for s, n in ((1, 'left'), (-1, 'right')): wheel('wheel-front-' + n, R, .17, (s * .65, FW, R)); wheel('wheel-back-' + n, R, .19, (s * .65, BW, R))
-save('lorry')
-
-# ================= the small car: 3.75 x 1.66 x 1.5 m
-fresh(); TEAL = '2a9d8f'; FW, BW, R = -1.17, 1.15, .31; Z0, HC = .9, .6; YF, YR, WC = -.78, 1.62, 1.48
-def hull(c):
-    k = max(0, min(1, (c.z - .55) / .4)); y = max(0, min(1, (-c.y - .7) / 1.1)); b = max(0, min(1, (c.y - 1.5) / .4)); return Vector((c.x * (1 - .05 * k), c.y - .04 * k * b, c.z - k * (.2 * y * y + .04 * b)))
-def glass(c, w=0):
-    k = (c.z - Z0) / HC; t = (c.y - YF) / (YR - YF); return Vector((c.x * (1 - .17 * k), c.y + k * (.72 * (1 - t) - .34 * t), c.z))
-P = [shell((1.66, 3.72, .74), .21, .12, .26, [(.21, BLACK), (.33, TEAL)], hull, [(FW, .38, .35), (BW, .38, .35)], (-.7, -1.0, -1.3, -1.55, 1.5)),
-     moved(shell((WC, YR - YF, HC), Z0, .13, .14, [(Z0, FRAME), (Z0 + .47, TEAL)], lambda c: glass(c + Vector((0, (YF + YR) / 2, 0))), []), 0)]
-P += [box((1.12, .86, .55), (0, y, .52), FRAME, .02) for y in (FW, BW)]
-def on(s, y, z, out=.004): # a point on the side of the cabin, y as if it stood upright
-    c = glass(Vector((WC / 2, y, z))); return (s * (c.x + out), c.y, z)
-z0, z1 = Z0 + .09, Z0 + .43
-for s in (-1, 1):
-    P += [pane4([on(s, a, z0), on(s, b, z0), on(s, b, z1), on(s, a, z1)], GLASS, .05) for a, b in ((YF + .16, .32), (.4, YR - .2))]
-    P.append(pane4([on(s, .325, Z0 + .03, .003), on(s, .395, Z0 + .03, .003), on(s, .395, Z0 + .5, .003), on(s, .325, Z0 + .5, .003)], TEAL, .005, .02)) # the post between the doors
-    for y in (-.68, .34): P.append(box((.012, .014, .42), (s * .824, y, .64), '1f776c', .003, 1))
-    for y in (.16, .62): P.append(box((.03, .15, .03), (s * .822, y, .8), STEEL, .012))
-    P += [box((.13, .05, .04), (s * .77, -.5, .98), FRAME, .015), box((.1, .1, .15), (s * .87, -.5, 1.02), TEAL, .04, 3), box((.03, 1.5, .07), (s * .832, 0, .44), FRAME, .012)]
-    P += [tube(.15, .07, (s * .56, -1.835, .64), STEEL, 'Y'), tube(.118, .1, (s * .56, -1.835, .64), 'fff6d0', 'Y'), tube(.05, .06, (s * .56, -1.85, .435), 'f08a24', 'Y', 14)]
-    P += [plate(.17, .26, .05, (s * .62, 1.835, .7), 'c92a2a', .05), plate(.17, .08, .06, (s * .62, 1.838, .62), 'f08a24', .03)]
-def across(w, y, z, front):
-    c = glass(Vector((w / 2, y, z))); return [(-c.x, c.y + (-.006 if front else .006), z), (c.x, c.y + (-.006 if front else .006), z)]
-for y, front, lo, hi, w in ((YF, True, Z0 + .07, Z0 + .45, WC - .2), (YR, False, Z0 + .1, Z0 + .42, WC - .26)): a, b = across(w, y, lo, front), across(w, y, hi, front); P.append(pane4([a[0], a[1], b[1], b[0]], GLASS, .07))
-P += [box((1.6, .16, .17), (0, -1.86, .36), 'e6e2d6', .06, 3), box((1.6, .16, .17), (0, 1.86, .38), 'e6e2d6', .06, 3), plate(.62, .13, .05, (0, -1.85, .64), FRAME, .06), plate(.42, .1, .03, (0, -1.945, .36), 'f2f2f2', .02), plate(.42, .1, .03, (0, 1.88, .62), 'f2f2f2', .02)]
-P += [box((.5, .015, .018), (0, -1.88, .61 + k * .05), STEEL, .005, 1) for k in range(2)]
-join(P, 'body')
-for s, n in ((1, 'left'), (-1, 'right')): wheel('wheel-front-' + n, R, .19, (s * .71, FW, R)); wheel('wheel-back-' + n, R, .19, (s * .71, BW, R))
-save('car')
+def body(L, W, H, paint, band, axles, r):
+    """A tall box with slightly round sides and roof, in bands: skirt, paint, a stripe, paint, light roof; with holes for the wheels."""
+    half = [(.485, .36), (.5, .75), (.5, 1.5), (.487, H - .62), (.468, H - .28), (.40, H - .1), (.25, H - .02), (0, H)]; ring = [(x * W, z) for x, z in half] + [(-x * W, z) for x, z in half[-2::-1]]
+    bm = bmesh.new(); rows = []
+    for y, wide, lean in ((-L / 2, .955, .10), (-L / 2 + .10, .99, .06), (-L / 2 + .32, 1, 0), (L / 2 - .2, 1, 0), (L / 2 - .05, .99, 0), (L / 2, .965, 0)): rows.append([bm.verts.new((x * wide, y + lean * max(0, z - 1.3) / 1.6, z if z < H - .3 or 0 < abs(y) < L / 2 - .3 else z - .05 * (abs(y) > L / 2 - .15))) for x, z in ring])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(len(ring) - 1): bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+        bm.faces.new((a[-1], a[0], b[0], b[-1]))
+    bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bands = [(0, '2b2c2f'), (.52, paint), (.98, band), (1.2, paint), (H - .3, 'e9e7df')]
+    for z, _ in bands[1:]: bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    o = new(bm)
+    for _, c in bands: o.data.materials.append(coat() if c == 'paint' else mat(c))
+    for f in o.data.polygons: f.material_index = max(i for i, (z, _) in enumerate(bands) if i == 0 or f.center.z > z)
+    for y in axles:
+        for side in (-1, 1):
+            c = tube(r * 1.22, .62, (side * (W / 2 - .2), y, r * 1.02), '141416', bevel=0, seg=24); m = o.modifiers.new('a', 'BOOLEAN'); m.object = c; m.operation = 'DIFFERENCE'; m.solver = 'EXACT'; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='a'); bpy.data.objects.remove(c)
+    return o
+def coat():
+    m = bpy.data.materials.get('body_paint') or bpy.data.materials.new('body_paint'); m.use_nodes = True; return m
+def painted(o): o.data.materials.clear(); o.data.materials.append(coat()); return o
+def bar(a, b, r, colour, seg=6):
+    a, b = Vector(a), Vector(b); d = b - a; o = tube(r, d.length, (0, 0, 0), colour, 'Z', seg, 0); o.data.transform(Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()); return o
+def bus(name, L, W, H, paint, band, carrier, glass_shut, doors):
+    fresh(); r = .48; front = -L / 2 + .19 * L; back = front + .55 * L; p = [body(L, W, H, paint, band, (front, back), r)]; x = W / 2; top = H - .56; low = 1.52; dark = '15181b'; GL = '23323b'
+    # the sides: windows with a frame, the lower half open with three bars in front of it
+    ways = {1: [], -1: []}
+    if 'front' in doors: ways[1].append((-L / 2 + .33, -L / 2 + 1.1))
+    if 'back' in doors: ways[1].append((back + .72, back + 1.5))
+    for s in (-1, 1):
+        y = -L / 2 + (.5 if s < 0 else .5); stop = L / 2 - .35; step = .98
+        while y + step <= stop + .01:
+            if any(y < b + .06 and y + step > a - .06 for a, b in ways[s]): y += .1; continue
+            m = y + step / 2; w = step - .13; h = top - low; at = x * .985
+            p.append(plate(w + .05, h + .06, .02, (s * at, m, (low + top) / 2), '3a3d40', .05, SIDE)); p.append(plate(w, h * .47, .03, (s * at, m, top - h * .235), GL, .03, SIDE)); p.append(plate(w, h * .47, .03, (s * at, m, low + h * .235), GL if glass_shut else dark, .03, SIDE))
+            p.append(box((.03, w, .025), (s * (at + .012), m, (low + top) / 2), 'aeb3b7', .004, 1))
+            if not glass_shut:
+                for k in range(3): p.append(bar((s * (at + .025), y + .07, low + .08 + k * .11), (s * (at + .025), y + step - .07, low + .08 + k * .11), .008, 'b9bdc0'))
+            y += step
+        for z in (.98, 1.2, 1.42): p.append(box((.03, L - .7, .035), (s * x * .997, .05, z), 'c6c9cb', .006, 1) if z < 1.3 else box((.02, L - .9, .02), (s * x * .995, .05, z), 'c6c9cb', .004, 1))
+    for a, b in ways[1]: # an open doorway with its steps and rails
+        m = (a + b) / 2; w = b - a; p.append(plate(w, H - 1.0, .03, (x * .988, m, .42 + (H - 1.0) / 2), dark, .05, SIDE)); p.append(box((.05, .05, H - 1.0), (x, a - .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1)); p.append(box((.05, .05, H - 1.0), (x, b + .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1))
+        for k in range(2): p.append(box((.12, w - .06, .03), (x - .04, m, .5 + k * .33), '8d9296', .006, 1))
+        p.append(bar((x + .02, a + .1, 1.0), (x + .02, a + .1, 1.9), .016, 'd9b13a')); p.append(bar((x + .02, b - .1, 1.0), (x + .02, b - .1, 1.9), .016, 'd9b13a'))
+    # the front: two panes, the board above, lamps and a steel bumper
+    f = -L / 2; lean = Matrix.Rotation(-.0625, 4, 'X'); tilt = lambda z: f + .10 * max(0, z - 1.3) / 1.6
+    z0, z1 = 1.42, H - .62
+    for s in (-1, 1): p.append(plate(W * .43, z1 - z0, .03, (s * W * .222, tilt((z0 + z1) / 2) - .012, (z0 + z1) / 2), GL, .08, lean)); p.append(bar((s * W * .1, tilt(z0) - .05, z0 + .02), (s * W * .3, tilt(z0 + .4) - .05, z0 + .42), .012, dark))
+    p.append(plate(W * .80, .3, .03, (0, tilt(H - .42) - .012, H - .43), dark, .05, lean)); p.append(plate(W * .72, .2, .03, (0, tilt(H - .42) - .02, H - .43), 'e39a2c', .03, lean))
+    p.append(plate(W * .5, .3, .04, (0, f - .004, 1.13), '2b2c2f', .05))
+    for k in range(4): p.append(box((W * .46, .03, .02), (0, f - .03, 1.03 + k * .065), 'c6c9cb', .004, 1))
+    for s in (-1, 1):
+        p.append(plate(.44, .26, .05, (s * W * .36, f - .005, .87), '2b2c2f', .05)); lamp = tube(.095, .06, (s * W * .325, f - .025, .87), 'f4f1e4', 'Y', 18, .01); p.append(lamp); p.append(tube(.07, .06, (s * W * .405, f - .02, .87), 'e8842a', 'Y', 14, .01))
+        p.append(bar((s * x * .93, f + .1, 2.32), (s * (x + .1), f - .22, 2.36), .014, dark)); p.append(box((.17, .05, .36), (s * (x + .1), f - .24, 2.16), dark, .03)); p.append(plate(.13, .3, .01, (s * (x + .1), f - .21, 2.16), 'aab4ba', .02))
+    p.append(box((W * .97, .16, .24), (0, f + .0, .5), 'c6c9cb' if band != 'c6c9cb' else '6d7276', .04)); p.append(box((W * .5, .02, .06), (0, f - .085, .5), '2b2c2f', .008, 1))
+    # behind: window, lamps, ladder, bumper
+    b = L / 2; p.append(plate(W * .66, .62, .03, (0, b + .005, 2.05), '3a3d40', .06)); p.append(plate(W * .61, .55, .03, (0, b + .014, 2.05), GL, .05))
+    for s in (-1, 1): p.append(plate(.13, .5, .04, (s * W * .43, b + .005, 1.0), '2b2c2f', .03)); p.append(plate(.1, .2, .05, (s * W * .43, b + .012, 1.12), 'b3201c', .03)); p.append(plate(.1, .1, .05, (s * W * .43, b + .012, .95), 'e8842a', .03)); p.append(plate(.1, .08, .05, (s * W * .43, b + .012, .84), 'f4f1e4', .03))
+    for s in (-1, 1): p.append(bar((-W * .28 + s * .17, b + .09, .75), (-W * .28 + s * .17, b + .09, H + .05), .014, 'b9bdc0'))
+    for k in range(8): p.append(bar((-W * .28 - .17, b + .09, .85 + k * .29), (-W * .28 + .17, b + .09, .85 + k * .29), .011, 'b9bdc0'))
+    p.append(box((W * .96, .12, .18), (0, b + .0, .5), '6d7276', .04)); p.append(box((W - .3, L - 1.2, .25), (0, .1, .42), '1b1c1e', .03, 1))
+    if carrier: # luggage on the roof
+        for s in (-1, 1):
+            for z in (.08, .24): p.append(bar((s * W * .36, -L * .18, H + z), (s * W * .36, L * .40, H + z), .014, 'b9bdc0'))
+        for k in range(9): y = -L * .18 + k * L * .0725; p.append(bar((-W * .36, y, H + .08), (W * .36, y, H + .08), .012, 'b9bdc0')); [p.append(bar((s * W * .36, y, H - .06), (s * W * .36, y, H + .24), .011, 'b9bdc0')) for s in (-1, 1)]
+    else:
+        for y in (-L * .2, L * .18): p.append(box((.8, .7, .09), (0, y, H + .02), 'd9d7cf', .03))
+    join(p, 'body')
+    for n, y in (('front', front), ('back', back)):
+        for s in (-1, 1): wheel(f'wheel-{n}-{"left" if s > 0 else "right"}', r, .27 if n == 'front' else .5, (s * (W / 2 - (.18 if n == 'front' else .3)), y, r), hub='a9adb0')
+    save(name)
+import os; os.makedirs(OUT, exist_ok=True)
+bus('bus', 9.2, 2.34, 2.91, 'paint', 'e9e7df', False, False, ('front', 'back'))
+bus('bus-express', 10.8, 2.45, 3.05, 'paint', 'd9b13a', True, True, ('front',))
+bus('bus-state', 11.0, 2.5, 3.1, 'a32420', 'c6c9cb', False, False, ('front', 'back'))

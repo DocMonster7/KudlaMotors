@@ -1,7 +1,7 @@
 extends Node3D
 ## The game: Mangaluru with traffic and people, or the test track (T, or --track). Walk, run, get in, drive, get out. 1 to 0 put you straight into a vehicle.
 ## For checks: godot -- --vehicle=car --drive --seconds=8 --shot=/path/picture.png --at=x,z --info
-const FLEET := ["auto", "car", "bus", "lorry", "taxi", "coupe", "hatchback", "sedan", "police", "ambulance", "van", "tanker", "bike", "scooter", "bus-express", "bus-state"] ## parked at the start
+const FLEET := ["auto", "car", "bus", "lorry", "taxi", "mpv", "hatchback", "sedan", "police", "ambulance", "van", "truck", "bike", "scooter", "bus-express", "bus-state"] ## parked at the start
 var fleet: Array = FLEET ## only one car while the game shows roads only: something of the right size to judge them by
 static var track_next := false ## T changes between the city and the test track
 var cars := {}
@@ -115,7 +115,7 @@ func _park() -> void:
 	for k: Array in l:
 		var i: int = k[1]; var p := traffic.lanes[i]; var s := 12.0
 		while s < p.long - 9 and _homes.size() < fleet.size():
-			var long: float = 13.0 if fleet[_homes.size()].begins_with("bus") else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
+			var long: float = 13.0 if fleet[_homes.size()].begins_with("bus") else 8.0 if fleet[_homes.size()] == "truck" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var side := Vector2(d.y, -d.x); var out := 1.0
 			while out < 11.0 and city.edge(q.x + side.x * out, q.y + side.y * out) < 2.65: out += 0.25
 			var at := q + side * out
@@ -140,7 +140,7 @@ func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parke
 
 func home(i: int) -> Transform3D:
 	if city: return _homes[i]
-	return Transform3D(Basis(), Vector3([-2.2, 3.0, 9.5, -7.0][i], 0.05, 12.0)) if i < 4 else Transform3D(Basis(Vector3.UP, PI), Vector3(17 + (i - 4) * 4.6, 0.05, 20))
+	return Transform3D(Basis(), Vector3([-2.2, 3.0, 9.5][i], 0.05, 12.0)) if i < 3 else Transform3D(Basis(Vector3.UP, PI), Vector3(17 + (i - 4) * 4.6, 0.05, 20))
 
 func take(id: String) -> void:
 	if city and not cars[id].driven and cars[id].global_position.distance_to(player.where() if not me else me.global_position) > 60: _bring(cars[id])
@@ -163,7 +163,7 @@ func get_in(v: Vehicle) -> void:
 func _take_parked() -> void:
 	var q := city.take_parked(player._base.origin)
 	if q.is_empty(): return
-	var v := Vehicle.make(q[0]); v.add_to_group("vehicles"); add_child(v); v.put(q[1].translated(Vector3(0, 0.05, 0))); v.handbrake = true; get_in(v)
+	var v := Vehicle.make(q[0]); v.register(q[2]); v.add_to_group("vehicles"); add_child(v); v.put(q[1].translated(Vector3(0, 0.05, 0))); v.handbrake = true; get_in(v)
 
 func get_out() -> void:
 	if not player.get_out(): return
@@ -293,7 +293,7 @@ func _process(dt: float) -> void:
 		cam.h_offset = -14
 	else: cam.h_offset = 0.0
 	var near := player.near()
-	var say := "%s   %d km/h   gear %d" % [me.spec.name, roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.spec.name if near else "")
+	var say := "%s   %d km/h   gear %d" % [me.title(), roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.title() if near else "")
 	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "") + ("\n" + day.date(traffic.flow) if day else "")
 	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say

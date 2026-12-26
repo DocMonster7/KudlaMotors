@@ -1,10 +1,12 @@
 {
- "name": "Compact",
- "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
- "size_m": [3.86, 1.735, 1.52],
- "size_like": "Maruti Suzuki Swift (length, width without mirrors, height)",
- "mass_kg": 900,
- "power_w": 42000,
+ "name": "Compact SUV",
+ "make": "Renolt",
+ "type": "Dustar",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
+ "size_m": [4.315, 1.822, 1.695],
+ "size_like": "compact SUV of about 2012",
+ "mass_kg": 1250,
+ "power_w": 77000,
  "gear_top_speeds_mps": [8, 14.5, 22, 31],
  "gear_change_s": 0.28,
  "steering_lock_rad": 0.6,
@@ -14,20 +16,21 @@
  "front_area_m2": 0.75,
  "tyre_grip": 0.92,
  "roll_help": 0.32,
- "centre_of_mass": [0, 0.299, -0.079],
+ "centre_of_mass": [0, 0.299, -0.132],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {"at": [-0.702, -1.156], "radius": 0.249, "width": 0.315, "part": "wheel-front-left", "steers": true, "drives": true},
-  {"at": [0.702, -1.156], "radius": 0.249, "width": 0.315, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.702, 1.304], "radius": 0.249, "width": 0.315, "part": "wheel-back-left", "handbrake": true},
-  {"at": [0.702, 1.304], "radius": 0.249, "width": 0.315, "part": "wheel-back-right", "handbrake": true}
+  {"at": [-0.755, -1.369], "radius": 0.346, "width": 0.239, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.755, -1.369], "radius": 0.346, "width": 0.239, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.755, 1.321], "radius": 0.346, "width": 0.239, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.755, 1.321], "radius": 0.346, "width": 0.239, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [1.735, 0.432, 3.86, 0.0, 0.415, 0.0],
-  [1.498, 0.72, 2.237, 0.0, 0.962, 0.284]
+  [1.822, 0.71, 4.315, 0, 0.577, 0],
+  [1.792, 0.763, 3.109, 0, 1.314, 0.441]
  ],
- "model": {"file": "res://models/vehicles/compact.glb", "scale": [0.7886, 0.5758, 1.1353], "wheel_scale": [0.7886, 0.8085, 0.8085]},
+ "model": {"file": "res://models/vehicles/compact.glb", "picture": "res://models/vehicles/compact.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.08},
- "camera": [6.2, 2.8]
+ "camera": [6.2, 2.8],
+ "plates": [[0.0, 0.62, -2.164, 0.5, 0.12, 180.0, 0.2, false], [0.0, 0.6, 2.162, 0.5, 0.12, 0.0, 15.6, false]]
 }

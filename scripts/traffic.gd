@@ -4,8 +4,8 @@ extends Node3D
 ## and stops for people. Vehicles are pulled along their lane without physics (cheap); one that is about to be hit gets its real physics back.
 const REACH := 230.0 ## metres round the player
 const SPEED := [11.5, 10.5, 9.0, 6.5] ## m/s on main, larger, middle and small streets
-const KINDS := { "auto": [6, 6, 7, 9], "hatchback": [5, 5, 5, 4], "sedan": [4, 4, 4, 3], "compact": [4, 4, 4, 3], "saloon": [4, 4, 4, 3], "wagon": [3, 3, 2, 0], "minivan": [3, 3, 2, 0], "car": [4, 4, 4, 4], "taxi": [3, 3, 2, 1], "bike": [6, 6, 7, 9], "scooter": [6, 6, 7, 9], "bus": [3, 2, 0, 0], "bus-express": [3, 2, 0, 0], "bus-state": [3, 2, 0, 0], "van": [2, 2, 1, 0], "lorry": [2, 2, 2, 2], "tanker": [1, 0, 0, 0], "ambulance": [0.4, 0.3, 0, 0], "police": [0.6, 0.5, 0.3, 0] }
-const GROUP := { "bike": "two", "scooter": "two", "auto": "three", "bus": "bus", "bus-express": "bus", "bus-state": "bus", "van": "truck", "lorry": "truck", "tanker": "truck" } ## all others are cars
+const KINDS := { "auto": [6, 6, 7, 9], "hatchback": [5, 5, 5, 4], "sedan": [4, 4, 4, 3], "compact": [4, 4, 4, 3], "saloon": [4, 4, 4, 3], "wagon": [3, 3, 2, 0], "minivan": [3, 3, 2, 0], "mpv": [3, 3, 3, 3], "car": [4, 4, 4, 4], "taxi": [3, 3, 2, 1], "bike": [6, 6, 7, 9], "scooter": [6, 6, 7, 9], "bus": [3, 2, 0, 0], "bus-express": [3, 2, 0, 0], "bus-state": [3, 2, 0, 0], "van": [2, 2, 1, 0], "lorry": [2, 2, 2, 2], "truck": [1, 0, 0, 0], "ambulance": [0.4, 0.3, 0, 0], "police": [0.6, 0.5, 0.3, 0] }
+const GROUP := { "bike": "two", "scooter": "two", "auto": "three", "bus": "bus", "bus-express": "bus", "bus-state": "bus", "van": "truck", "lorry": "truck", "truck": "truck" } ## all others are cars
 enum { DRIVE, LOOSE, BACK }
 
 class Path: ## a lane, or the turn from one lane into another
@@ -188,7 +188,7 @@ func _spawn(first: bool) -> void:
 		var spare: Array = _pool.get(id, [])
 		if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
 		else: c.v = spare.pop_back(); c.v.show()
-		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8)
+		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8); c.v.register()
 		c.lat = (0.6 if _r.randf() < 0.5 else -0.6) if GROUP.get(id, "") == "two" else 0.0
 		c.group = GROUP.get(id, "car"); c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0; _on[i].append(c); cars.append(c); here += 1; _choose(c); _pose(c, 0.0)
 		return
@@ -227,7 +227,7 @@ func _drop(c: Car, keep := false) -> void: # keep: it is no longer ours, but sta
 	_why.erase(c)
 	cars.erase(c); _leave(c)
 	if keep: return
-	c.v.tow(); c.v.hide(); c.v.solid(false); c.v.speed = 0.0; c.v.position.y = -500; _pool.get_or_add(c.v.id, []).append(c.v)
+	c.v.signed_off(); c.v.tow(); c.v.hide(); c.v.solid(false); c.v.speed = 0.0; c.v.position.y = -500; _pool.get_or_add(c.v.id, []).append(c.v)
 func _leave(c: Car) -> void:
 	if c.path and c.path.lane >= 0: _on[c.path.lane].erase(c)
 	for j in _in: _in[j].erase(c)

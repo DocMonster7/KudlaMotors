@@ -1,10 +1,12 @@
 {
- "name": "Small car",
- "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
- "size_m": [3.655, 1.62, 1.675],
- "size_like": "Maruti Suzuki WagonR (length, width without mirrors, height)",
- "mass_kg": 900,
- "power_w": 42000,
+ "name": "Family car",
+ "make": "Toyola",
+ "type": "Kalya",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
+ "size_m": [4.07, 1.655, 1.6],
+ "size_like": "small family car with seven seats",
+ "mass_kg": 1050,
+ "power_w": 65000,
  "gear_top_speeds_mps": [10, 17, 25],
  "gear_change_s": 0.22,
  "steering_lock_rad": 0.56,
@@ -14,20 +16,21 @@
  "front_area_m2": 0.7,
  "tyre_grip": 0.95,
  "roll_help": 0.3,
- "centre_of_mass": [0, 0.5, -0.131],
+ "centre_of_mass": [0, 0.5, -0.232],
  "spring_hz": 1.7,
  "damping": 0.4,
  "wheels": [
-  {"at": [-0.701, -1.097], "radius": 0.317, "width": 0.188, "part": "wheel-front-left", "steers": true, "drives": true},
-  {"at": [0.701, -1.097], "radius": 0.317, "width": 0.188, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.701, 1.078], "radius": 0.317, "width": 0.188, "part": "wheel-back-left", "handbrake": true},
-  {"at": [0.701, 1.078], "radius": 0.317, "width": 0.188, "part": "wheel-back-right", "handbrake": true}
+  {"at": [-0.706, -1.395], "radius": 0.283, "width": 0.21, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.706, -1.395], "radius": 0.283, "width": 0.21, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.706, 1.134], "radius": 0.283, "width": 0.21, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.706, 1.134], "radius": 0.283, "width": 0.21, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [1.62, 0.67, 3.468, 0.0, 0.692, 0.0],
-  [1.334, 0.614, 1.781, 0.0, 1.34, 0.469]
+  [1.655, 0.651, 4.07, 0, 0.555, 0],
+  [1.568, 0.72, 2.729, 0, 1.24, 0.472]
  ],
  "camera": [6.0, 2.4],
- "model": {"file": "res://models/vehicles/car.glb", "scale": [0.9878, 1.1167, 0.9372], "wheel_scale": [0.9878, 1.023, 1.023]},
- "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0}
+ "model": {"file": "res://models/vehicles/car.glb", "picture": "res://models/vehicles/car.png"},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
+ "plates": [[0.0, 0.68, -2.007, 0.5, 0.12, 180.0, -3.5, false], [0.0, 0.72, 1.969, 0.5, 0.12, 0.0, 0.0, false]]
 }

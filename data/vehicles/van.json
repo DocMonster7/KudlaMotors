@@ -1,1 +1,36 @@
-{"name": "Delivery van", "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model", "size_m": [5.615, 1.9, 2.55], "size_like": "Force Traveller delivery van, 3350 mm wheelbase (length, width without mirrors, height)", "mass_kg": 1900, "power_w": 54000, "gear_top_speeds_mps": [6.5, 12, 19, 27], "gear_change_s": 0.36, "steering_lock_rad": 0.6, "side_pull_mps2": 4.1, "steering_turns_per_s": 2.2, "braking_mps2": 6.2, "front_area_m2": 3.0, "tyre_grip": 0.88, "roll_help": 0.5, "centre_of_mass": [0, 0.586, -0.297], "spring_hz": 1.55, "damping": 0.36, "wheels": [{"at": [-0.832, -1.768], "radius": 0.343, "width": 0.446, "part": "wheel-front-left", "steers": true, "drives": true}, {"at": [0.832, -1.768], "radius": 0.343, "width": 0.446, "part": "wheel-front-right", "steers": true, "drives": true}, {"at": [-0.832, 1.473], "radius": 0.343, "width": 0.446, "part": "wheel-back-left", "handbrake": true}, {"at": [0.832, 1.473], "radius": 0.343, "width": 0.446, "part": "wheel-back-right", "handbrake": true}], "solid": [[1.9, 0.931, 5.506, 0.0, 0.689, 0.0], [1.688, 1.363, 5.328, 0.0, 1.854, 0.0]], "model": {"file": "res://models/vehicles/van.glb", "scale": [0.8482, 0.7328, 1.3695], "wheel_scale": [0.8482, 0.9733, 0.9733]}, "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.78}, "camera": [6.5, 3.9]}
+{
+ "name": "Delivery van",
+ "make": "Mahendro",
+ "type": "Bolaro Box",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
+ "size_m": [4.4, 1.69, 2.15],
+ "size_like": "mini lorry with a box",
+ "mass_kg": 1900,
+ "power_w": 54000,
+ "gear_top_speeds_mps": [6.5, 12, 19, 27],
+ "gear_change_s": 0.36,
+ "steering_lock_rad": 0.6,
+ "side_pull_mps2": 4.1,
+ "steering_turns_per_s": 2.2,
+ "braking_mps2": 6.2,
+ "front_area_m2": 3.0,
+ "tyre_grip": 0.88,
+ "roll_help": 0.5,
+ "centre_of_mass": [0, 0.586, -0.173],
+ "spring_hz": 1.55,
+ "damping": 0.36,
+ "wheels": [
+  {"at": [-0.712, -1.216], "radius": 0.32, "width": 0.22, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.712, -1.216], "radius": 0.32, "width": 0.22, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.712, 1.052], "radius": 0.32, "width": 0.22, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.712, 1.052], "radius": 0.32, "width": 0.22, "part": "wheel-back-right", "handbrake": true}
+ ],
+ "solid": [
+  [1.69, 0.906, 4.4, 0, 0.73, 0],
+  [1.402, 0.967, 1.28, 0, 1.666, -1.128]
+ ],
+ "model": {"file": "res://models/vehicles/van.glb", "picture": "res://models/vehicles/van.png"},
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.78},
+ "camera": [7.0, 3.2],
+ "plates": [[0.0, 0.6, -2.163, 0.5, 0.12, 180.0, 7.6, false], [0.0, 0.8, 2.212, 0.34, 0.2, 0.0, -3.5, true]]
+}

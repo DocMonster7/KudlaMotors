@@ -1,8 +1,10 @@
 {
- "name": "Minivan",
- "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
+ "name": "Small van",
+ "make": "Maroti",
+ "type": "Omnee",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
  "size_m": [3.37, 1.41, 1.64],
- "size_like": "Maruti Omni (length, width without mirrors, height)",
+ "size_like": "small van of the 1990s",
  "mass_kg": 1350,
  "power_w": 58000,
  "gear_top_speeds_mps": [8, 15, 23, 32],
@@ -14,20 +16,21 @@
  "front_area_m2": 0.75,
  "tyre_grip": 0.92,
  "roll_help": 0.32,
- "centre_of_mass": [0, 0.297, -0.049],
+ "centre_of_mass": [0, 0.297, -0.068],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {"at": [-0.59, -0.909], "radius": 0.241, "width": 0.24, "part": "wheel-front-left", "steers": true, "drives": true},
-  {"at": [0.59, -0.909], "radius": 0.241, "width": 0.24, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.59, 1.039], "radius": 0.241, "width": 0.24, "part": "wheel-back-left", "handbrake": true},
-  {"at": [0.59, 1.039], "radius": 0.241, "width": 0.24, "part": "wheel-back-right", "handbrake": true}
+  {"at": [-0.621, -1.003], "radius": 0.28, "width": 0.168, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.621, -1.003], "radius": 0.28, "width": 0.168, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.621, 1.03], "radius": 0.28, "width": 0.168, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.621, 1.03], "radius": 0.28, "width": 0.168, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [1.41, 0.429, 3.37, 0.0, 0.411, 0.0],
-  [1.23, 0.886, 1.956, 0.0, 1.046, 0.205]
+  [1.41, 0.647, 3.37, 0, 0.579, 0],
+  [1.404, 0.738, 2.697, 0, 1.271, 0.057]
  ],
- "model": {"file": "res://models/vehicles/minivan.glb", "scale": [0.6, 0.5714, 0.822], "wheel_scale": [0.6, 0.6853, 0.6853]},
+ "model": {"file": "res://models/vehicles/minivan.glb", "picture": "res://models/vehicles/minivan.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.88},
- "camera": [7, 3.1]
+ "camera": [7, 3.1],
+ "plates": [[0.0, 0.42, -1.694, 0.5, 0.12, 180.0, -2.1, false], [0.0, 0.52, 1.629, 0.5, 0.12, 0.0, 0.2, false]]
 }

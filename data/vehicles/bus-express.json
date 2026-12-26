@@ -1,109 +1,36 @@
 {
-  "name": "Express bus",
-  "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
-  "size_m": [
-    10.8,
-    2.45,
-    3.1
-  ],
-  "size_like": "a private express bus of the coast; estimated between the 9.75 m Starbus and the state bus (length, width without mirrors, height)",
-  "mass_kg": 14500,
-  "power_w": 110000,
-  "gear_top_speeds_mps": [
-    3.2,
-    5.6,
-    9.2,
-    14,
-    20
-  ],
-  "gear_change_s": 0.6,
-  "steering_lock_rad": 0.6,
-  "side_pull_mps2": 2.9,
-  "steering_turns_per_s": 1.35,
-  "braking_mps2": 5,
-  "front_area_m2": 4.6,
-  "tyre_grip": 0.78,
-  "roll_help": 0.25,
-  "centre_of_mass": [
-    0.0,
-    1.065,
-    0.101
-  ],
-  "spring_hz": 1.35,
-  "damping": 0.4,
-  "wheels": [
-    {
-      "at": [
-        -1.041,
-        -3.272
-      ],
-      "radius": 0.452,
-      "width": 0.286,
-      "part": "wheel-front-left",
-      "steers": true
-    },
-    {
-      "at": [
-        1.041,
-        -3.272
-      ],
-      "radius": 0.452,
-      "width": 0.286,
-      "part": "wheel-front-right",
-      "steers": true
-    },
-    {
-      "at": [
-        -0.95,
-        2.164
-      ],
-      "radius": 0.452,
-      "width": 0.51,
-      "part": "wheel-back-left",
-      "handbrake": true,
-      "drives": true
-    },
-    {
-      "at": [
-        0.95,
-        2.164
-      ],
-      "radius": 0.452,
-      "width": 0.51,
-      "part": "wheel-back-right",
-      "handbrake": true,
-      "drives": true
-    }
-  ],
-  "solid": [
-    [
-      2.45,
-      2.326,
-      10.367,
-      0.0,
-      1.695,
-      0.0
-    ]
-  ],
-  "sound": {
-    "file": "res://sounds/engine.ogg",
-    "pitch": 0.55
-  },
-  "camera": [
-    13.5,
-    4.6
-  ],
-  "model": {
-    "file": "res://models/vehicles/bus-express.glb",
-    "scale": [
-      1.0208,
-      0.9688,
-      1.0065
-    ],
-    "wheel_scale": [
-      1.0208,
-      0.9407,
-      0.9407
-    ]
-  }
+ "name": "Express bus",
+ "make": "Ashoka Layland",
+ "type": "Cheeta",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
+ "size_m": [10.8, 2.45, 3.3],
+ "size_like": "express bus",
+ "mass_kg": 14500,
+ "power_w": 110000,
+ "gear_top_speeds_mps": [3.2, 5.6, 9.2, 14, 20],
+ "gear_change_s": 0.6,
+ "steering_lock_rad": 0.6,
+ "side_pull_mps2": 2.9,
+ "steering_turns_per_s": 1.35,
+ "braking_mps2": 5,
+ "front_area_m2": 4.6,
+ "tyre_grip": 0.78,
+ "roll_help": 0.25,
+ "centre_of_mass": [0, 1.065, -0.518],
+ "spring_hz": 1.35,
+ "damping": 0.4,
+ "wheels": [
+  {"at": [-1.026, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-left", "steers": true},
+  {"at": [1.026, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.908, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-left", "drives": true, "handbrake": true},
+  {"at": [0.908, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-right", "drives": true, "handbrake": true}
+ ],
+ "solid": [
+  [2.45, 1.52, 10.8, 0, 1.055, 0],
+  [2.427, 1.485, 10.505, 0, 2.558, 0.147]
+ ],
+ "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.55},
+ "camera": [14.2, 4.9],
+ "model": {"file": "res://models/vehicles/bus-express.glb", "picture": "res://models/vehicles/bus-express.png"},
+ "plates": [[0.0, 0.54, -5.248, 0.5, 0.12, 180.0, -10.7, false], [0.0, 0.7, 5.311, 0.34, 0.2, 0.0, 0.0, true]]
 }

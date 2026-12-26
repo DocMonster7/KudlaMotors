@@ -1,8 +1,10 @@
 {
  "name": "Auto-rickshaw",
- "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Springs, centre of mass, tyre grip: estimated here. Wheel places from the model",
+ "make": "Bajoj",
+ "type": "RE Kompact",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
  "size_m": [2.635, 1.3, 1.7],
- "size_like": "Bajaj RE (length, width without mirrors, height)",
+ "size_like": "auto-rickshaw",
  "mass_kg": 600,
  "power_w": 5550,
  "gear_top_speeds_mps": [4.2, 7.6, 12, 17.5],
@@ -14,13 +16,13 @@
  "front_area_m2": 1.3,
  "tyre_grip": 0.85,
  "roll_help": 0.35,
- "centre_of_mass": [0, 0.472, 0.24],
+ "centre_of_mass": [0, 0.472, 0.124],
  "spring_hz": 1.9,
  "damping": 0.42,
  "wheels": [
-  {"at": [0.0, -1.095], "radius": 0.214, "width": 0.233, "steers": true, "part": "wheel-front"},
-  {"at": [-0.533, 0.928], "radius": 0.214, "width": 0.127, "drives": true, "handbrake": true, "part": "wheel-back-left"},
-  {"at": [0.533, 0.928], "radius": 0.214, "width": 0.127, "drives": true, "handbrake": true, "part": "wheel-back-right"}
+  {"at": [0.001, -1.076], "radius": 0.238, "width": 0.136, "part": "wheel-front", "steers": true},
+  {"at": [-0.563, 0.86], "radius": 0.238, "width": 0.136, "part": "wheel-back-left", "drives": true, "handbrake": true},
+  {"at": [0.564, 0.86], "radius": 0.238, "width": 0.136, "part": "wheel-back-right", "drives": true, "handbrake": true}
  ],
  "solid": [
   [1.3, 0.567, 1.916, 0.0, 0.586, 0.287],
@@ -30,5 +32,6 @@
  "sound": {"file": "res://sounds/engine-motorcycle.ogg", "pitch": 1.1},
  "seat": [0, 0.359, -0.402],
  "camera": [5.2, 2.3],
- "model": {"file": "res://models/vehicles/auto.glb", "scale": [1.0, 0.9444, 0.9582], "wheel_scale": [1.0, 0.9513, 0.9513]}
+ "model": {"file": "res://models/vehicles/auto.glb", "picture": "res://models/vehicles/auto.png"},
+ "plates": [[0.0, 0.84, -0.983, 0.5, 0.12, 180.0, 5.9, false], [0.0, 0.62, 1.289, 0.34, 0.2, 0.0, 0.0, true]]
 }

@@ -191,7 +191,7 @@ func _choose(sq: Vector2i) -> void:
 	_at = sq
 	var far := func(q: Vector2i) -> int: return maxi(absi(q.x - sq.x), absi(q.y - sq.y))
 	for q: Vector2i in _base.keys(): if far.call(q) > see + 1: _base[q].queue_free(); _base.erase(q)
-	for q: Vector2i in _more.keys(): if far.call(q) > NEAR + 1: _more[q].queue_free(); _more.erase(q); _parked.erase(q)
+	for q: Vector2i in _more.keys(): if far.call(q) > NEAR + 1: _more[q].queue_free(); _more.erase(q); _unpark(q)
 	_wanted.clear()
 	for r in see + 1:
 		for x in range(-r, r + 1):
@@ -533,17 +533,28 @@ func take_parked(p: Vector3) -> Array:
 	for sq: Vector2i in _parked: for q: Array in _parked[sq][2]: var t: Transform3D = q[2]; var v := t.affine_inverse() * p; var h: Vector3 = Vehicle.still(q[0])[1]; var e := Vector2(maxf(0, absf(v.x) - h.x), maxf(0, absf(v.z) - h.z)).length(); if e < near and absf(v.y) < 1.5: near = e; best = q; home = _parked[sq]
 	if best.is_empty() or near > 1.3: return []
 	home[1][best[0]].set_instance_transform(best[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))); PhysicsServer3D.body_set_shape_disabled(home[0].get_rid(), best[3], true); home[2].erase(best); gone[best[4]] = true
-	return [best[0], best[2]]
+	for j: int in best[6]: home[3].set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	Register.give_back(best[5]); return [best[0], best[2], best[5]]
+func _unpark(q: Vector2i) -> void: # their numbers may be used elsewhere
+	if _parked.has(q): for l: Array in _parked[q][2]: Register.give_back(l[5])
+	_parked.erase(q)
 func _stand(n: Node3D, q: Vector2i, l: Array) -> void: # on the main thread
-	var body := StaticBody3D.new(); body.collision_layer = Vehicle.LAYER_WORLD; body.collision_mask = 0; n.add_child(body); var kinds := {}; var list := []; var i := 0
+	var body := StaticBody3D.new(); body.collision_layer = Vehicle.LAYER_WORLD; body.collision_mask = 0; n.add_child(body); var kinds := {}; var list := []; var i := 0; var signs := []
 	for c: Array in l: if not gone.has(c[2]): kinds.get_or_add(c[0], []).append(c)
 	var all := {}
 	for id: String in kinds:
-		var still := Vehicle.still(id); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = still[0]; mm.instance_count = kinds[id].size(); var m := MultiMeshInstance3D.new(); m.multimesh = mm; m.name = "parked-" + id; n.add_child(m); all[id] = mm
+		var still := Vehicle.still(id); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = still[0]; mm.use_custom_data = true; mm.instance_count = kinds[id].size(); var m := MultiMeshInstance3D.new(); m.multimesh = mm; m.name = "parked-" + id; n.add_child(m); all[id] = mm
 		for k in kinds[id].size():
 			var t: Transform3D = kinds[id][k][1]; var here := Transform3D(t.basis, t.origin - _corner(q)); mm.set_instance_transform(k, here)
-			PhysicsServer3D.body_add_shape(body.get_rid(), still[2], here * Transform3D(Basis(), Vector3(0, still[1].y / 2 + 0.1, 0))); list.append([id, k, t, i, kinds[id][k][2]]); i += 1
-	_parked[q] = [body, all, list]
+			var line := Register.take(id, absi(hash(kinds[id][k][2]))); var own := []
+			if line >= 0:
+				var col := Register.paint(line).srgb_to_linear(); mm.set_instance_custom_data(k, Color(col.r, col.g, col.b, 1.0))
+				for s: Array in still[4]: own.append(signs.size()); signs.append([here * Vehicle.plate_at(s) * Transform3D(Basis.from_scale(Vector3(s[3], s[4], 1)), Vector3.ZERO), Color(line / 64, line % 64, Register.style(line), 2.0 if s[7] else 1.0)])
+			PhysicsServer3D.body_add_shape(body.get_rid(), still[2], here * Transform3D(Basis(), Vector3(0, still[1].y / 2 + 0.1, 0))); list.append([id, k, t, i, kinds[id][k][2], line, own]); i += 1
+	var plates := MultiMesh.new(); plates.transform_format = MultiMesh.TRANSFORM_3D; plates.use_custom_data = true; var one := QuadMesh.new(); one.size = Vector2.ONE; plates.mesh = one; plates.instance_count = signs.size()
+	for k in signs.size(): plates.set_instance_transform(k, signs[k][0]); plates.set_instance_custom_data(k, signs[k][1])
+	var pm := MultiMeshInstance3D.new(); pm.multimesh = plates; pm.material_override = Register.plate_look(); pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pm.name = "plates"; n.add_child(pm)
+	_parked[q] = [body, all, list, plates]
 
 func _dividers(s: Soup, sq: Vector2i, o: Vector3) -> void:
 	for q: Array in _in.get(sq, {}).get("dividers", []):
