@@ -64,7 +64,8 @@ func _drawn(c: City, p: Vector3) -> Dictionary:
 		elif mi.mesh and mi.material_override == null: # a ready-made house or a shelter: its box
 			var b := mi.get_aabb(); var l := PackedFloat32Array()
 			for o in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]: var q := inv * (b.position + Vector3(b.size.x * o[0], 0, b.size.z * o[1])); l.append_array([q.x, -q.z, q.y])
-			if box.size.x < 80: d.get_or_add("house", []).append(l)
+			var mid := mi.global_transform * b.get_center(); var shelter: bool = c._in.values().any(func(h: Dictionary) -> bool: return h.get("stops", []).any(func(z: Array) -> bool: return Vector2(z[0], -z[1]).distance_to(Vector2(mid.x, mid.z)) < 3.0)) # a bus shelter belongs at the kerb
+			if box.size.x < 80 and not shelter: d.get_or_add("house", []).append(l)
 	for mm: MultiMeshInstance3D in c.find_children("*", "MultiMeshInstance3D", true, false):
 		if not mm.is_visible_in_tree(): continue
 		var kind := "lamp" if mm.multimesh.mesh in [c._meshes["lamp-arm"], c._meshes["lamp-double"], c._meshes["lamp-ball"]] else "tree" if String(mm.get_parent().name).begins_with("near") else ""

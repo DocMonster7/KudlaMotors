@@ -27,6 +27,8 @@ class Car:
 	var path: Path
 	var next := -1 ## the lane it will go to
 	var link: Path
+	var was: Path ## the turn it came out of
+	var missed := false ## wanted to turn right and did not get over while it had green
 	var s := 0.0
 	var k := 0
 	var want := 0.0
@@ -39,6 +41,7 @@ class Car:
 	var honked := 0.0
 	var side := 0.0 ## how far it swings out to pass something that stands
 	var aside := 0.0
+	var rides := 0.0
 	var lat := 0.0 ## two-wheelers ride left or right in the lane, so that two fit beside each other
 	var tail := 0.0 ## the same for its back, which follows
 	var group := "car"
@@ -154,6 +157,18 @@ func _cross(a: Path, b: Path) -> bool:
 		_hit[key] = near; _hit[[b, a]] = near
 	return _hit[key]
 
+## The last metre of turn a at which somebody on it is still in the way of turn b.
+func _clear_after(a: Path, b: Path) -> float:
+	var key := Vector4i(a.from, a.lane if a.lane >= 0 else a.get_instance_id(), b.from, b.get_instance_id())
+	if not _past.has(key):
+		var far := 0.0; var s := 0.0
+		while s <= a.long:
+			if _off(b, _point(a, s)) < 2.7: far = s
+			s += 0.5
+		_past[key] = far
+	return _past[key]
+var _past := {}
+
 func _choose(c: Car) -> void:
 	var l: Array = info[c.path.lane]; var opts: Array = l[7]; var w := PackedFloat32Array()
 	if c.plan.is_valid(): var n: int = c.plan.call(c.path.lane); for o: Array in opts: if int(o[0]) == n: c.next = n; c.link = link(c.path.lane, n, int(o[1])); c.go = false; c.since = 0.0; return
@@ -178,20 +193,44 @@ func _spawn(first: bool) -> void:
 		if not first and cam and d < 170 and cam.is_position_in_frustum(city.on_ground(q.x, q.y) + Vector3.UP): continue
 		if _on[i].any(func(c: Car) -> bool: return absf(c.s - s) < 11.0): continue
 		var id := _kind(int(info[i][2])); var c := Car.new(); var lines := buses.wanted(i, p.long, now, kind)
-		if lines: # is it a bus? As many as the lines bring here
+		if lines and _buses < _due_buses: # is it a bus? As many as the lines bring here
 			var x := _r.randf() * maxf(flow.thick(i) * p.long, 0.01)
 			for q0: Array in lines: x -= q0[2]; if x < 0: c.run = q0[0]; c.leg = q0[1]; id = buses.vehicle(c.run); break
+		if c.run >= 0 and not first: # it comes from where its line comes from, or it would never pass the stops before this place
+			var from := _comes_in(c, at, cam); if from < 0: continue
+			i = from; p = lanes[i]; s = minf(_r.randf_range(7.0, 12.0), p.long - 4); q = _point(p, s)
+			if _on[i].any(func(o: Car) -> bool: return absf(o.s - s) < 14.0): continue
 		if c.run >= 0 and p.long < 14: continue
 		if c.run >= 0: for q1: Array in buses.here.get(i, []): if s > q1[1] - 9.0: c.done = q1[0]
-		var how: Dictionary = flow.d.driving[GROUP.get(id, "car")]
+		c.group = GROUP.get(id, "car"); var how: Dictionary = flow.d.driving[c.group]
 		c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster
 		var spare: Array = _pool.get(id, [])
 		if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
 		else: c.v = spare.pop_back(); c.v.show()
 		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8); c.v.register()
-		c.lat = (0.6 if _r.randf() < 0.5 else -0.6) if GROUP.get(id, "") == "two" else 0.0
-		c.group = GROUP.get(id, "car"); c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0; _on[i].append(c); cars.append(c); here += 1; _choose(c); _pose(c, 0.0)
+		c.rides = (0.6 if _r.randf() < 0.5 else -0.6) if GROUP.get(id, "") == "two" else 0.0; c.lat = c.rides
+		c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0
+		if _comes_out(i, c.v.half().x, c.group): _back_to_pool(c.v); continue
+		var way := (_point(p, minf(s + 1.0, p.long)) - _point(p, s - 1.0)).normalized(); var room := true # nobody is put into somebody on the lane beside it or on the junction
+		for o in cars:
+			if o.v.global_position.y < -400: continue
+			var e := Vector2(o.v.global_position.x, o.v.global_position.z)
+			if e.distance_squared_to(q) < 300.0 and _meet(q, way, c.long / 2 + 1.0, c.half + 0.25, e, Vector2(-o.v.global_basis.z.x, -o.v.global_basis.z.z), o.long / 2, o.half): room = false; break
+		if not room: _back_to_pool(c.v); continue
+		_on[i].append(c); cars.append(c); here += 1; _buses += int(c.run >= 0); _choose(c); _pose(c, 0.0)
 		return
+
+func _back_to_pool(v: Vehicle) -> void: v.signed_off(); v.tow(); v.hide(); v.solid(false); v.speed = 0.0; v.position.y = -500; _pool.get_or_add(v.id, []).append(v)
+
+## The first lane of its line that is near enough and out of sight, or -1.
+func _comes_in(c: Car, at: Vector2, cam: Camera3D) -> int:
+	var l: Array = buses.runs[c.run].lanes; var best := -1; var leg := c.leg
+	for k in range(c.leg, -1, -1):
+		var i := int(l[k]); var p := lanes[i]; var q := p.p[0]
+		if q.distance_to(at) > REACH: break
+		if p.long < 14 or info[i][9] or q.distance_to(at) < 70.0 or (cam and q.distance_to(at) < 170 and cam.is_position_in_frustum(city.on_ground(q.x, q.y) + Vector3.UP)): continue
+		best = i; leg = k
+	c.leg = leg; return best
 
 ## This vehicle drives with the others from now on, by the same rules, from here.
 func join(v: Vehicle, lane: int, s: float, plan: Callable) -> Car:
@@ -199,7 +238,7 @@ func join(v: Vehicle, lane: int, s: float, plan: Callable) -> Car:
 	if c: _leave(c)
 	else: c = Car.new(); c.v = v; v.solid(false); c.fresh = 3; v.tow(); c.long = v.half().z * 2; c.half = v.half().x; c.pace = 1.15; var how: Dictionary = flow.d.driving.car; c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster; cars.append(c)
 	for o: Car in _on[lane].duplicate(): if o != c and absf(o.s - s) < (o.long + c.long) / 2 + 1.0: _drop(o) # nobody stands where it is put
-	c.plan = plan; c.path = lanes[lane]; c.s = s; c.k = 0; c.state = DRIVE; c.stuck = 0.0; _on[lane].append(c); _choose(c); _pose(c, 0.0); return c
+	c.plan = plan; c.path = lanes[lane]; c.was = null; c.s = s; c.k = 0; c.state = DRIVE; c.stuck = 0.0; _on[lane].append(c); _choose(c); _pose(c, 0.0); return c
 
 ## How many vehicles belong on each lane near the player now, and where some are missing.
 func _plan(at: Vector3) -> void:
@@ -211,8 +250,13 @@ func _plan(at: Vector3) -> void:
 	for k in _ids.size(): var w := maxf(0.0, flow.thick(_ids[k])) * lanes[_ids[k]].long; _want[k] = w; real += w
 	here = 0; for c in cars: here += int(Vector2(c.v.global_position.x, c.v.global_position.z).distance_squared_to(q) < REACH * REACH)
 	goal = mini(many, roundi(real)); var part := goal / maxf(real, 0.01)
+	_buses = 0; for c in cars: _buses += int(c.run >= 0)
+	_due_buses = 0.0
+	for i in _ids: for q0: Array in buses.wanted(i, lanes[i].long, now, kind) if buses.on.has(i) else []: _due_buses += q0[2] * part
 	for k in _ids.size(): _odds[k] = maxf(0.0, _want[k] * part - _on[_ids[k]].size()) + 1e-5 * _want[k]
 var _seen := Vector3.ZERO
+var _buses := 0
+var _due_buses := 0.0
 
 func _kind(rank: int) -> String: # as many of each kind as were counted on such streets
 	var mix: Dictionary = flow.d.kinds["main" if rank == 0 else "other"]; var ids := KINDS.keys(); var w := PackedFloat32Array(); var sum := {}
@@ -227,7 +271,7 @@ func _drop(c: Car, keep := false) -> void: # keep: it is no longer ours, but sta
 	_why.erase(c)
 	cars.erase(c); _leave(c)
 	if keep: return
-	c.v.signed_off(); c.v.tow(); c.v.hide(); c.v.solid(false); c.v.speed = 0.0; c.v.position.y = -500; _pool.get_or_add(c.v.id, []).append(c.v)
+	_back_to_pool(c.v)
 func _leave(c: Car) -> void:
 	if c.path and c.path.lane >= 0: _on[c.path.lane].erase(c)
 	for j in _in: _in[j].erase(c)
@@ -272,8 +316,9 @@ func _process(dt: float) -> void:
 		c.clock += dt
 		if c.state == LOOSE: _loose(c); continue
 		c.rest += dt
-		if c.rest > (0.12 if c.near else 0.17) and (thought < 5 or c.rest > 0.3): thought += 1; _think(c, c.rest); c.rest = 0.0
+		if c.rest > (0.12 if c.near else 0.17) and (thought < 5 or c.rest > 0.3): thought += 1; _think(c, c.rest); c.rest = 0.0; c.v.lit(true, c.want < c.v.speed - 0.4 or c.want < 0.3)
 		c.v.speed = move_toward(c.v.speed, c.want, (c.faster if c.want > c.v.speed else 7.5 if c.want < c.v.speed - 2 else 4.0) * dt)
+		if c.rides != 0: c.lat = move_toward(c.lat, -0.35 if c.path.lane >= 0 and _others(c.path.lane) < 2.2 else c.rides, dt * 0.5)
 		c.aside = move_toward(c.aside, c.side, dt * minf(1.5, c.v.speed * 0.6)); c.tail += (c.aside - c.tail) * minf(1.0, c.v.speed * dt / (c.long * 0.5))
 		c.s += c.v.speed * dt
 		if c.s >= c.path.long: _on_to(c)
@@ -308,16 +353,23 @@ func _on_to(c: Car) -> void:
 	else:
 		var j := int(info[c.next][0])
 		if _in.has(j): _in[j].erase(c)
-		c.path = lanes[c.next]; _on[c.next].append(c); c.leg += 1; _choose(c)
+		c.was = c.path; c.missed = false; c.path = lanes[c.next]; _on[c.next].append(c); c.leg += 1; _choose(c)
 
 func _point(p: Path, s: float) -> Vector2:
 	s = clampf(s, 0, p.long); var i := clampi(p.at.bsearch(s), 1, p.p.size() - 1)
 	return p.p[i - 1].lerp(p.p[i], (s - p.at[i - 1]) / maxf(p.at[i] - p.at[i - 1], 0.001))
 func _along(c: Car, d: float) -> Vector2: # a place so far ahead or behind, over the end of its path
 	var s := c.s + d
-	if s > c.path.long: return _point(c.link if c.path.lane >= 0 else lanes[c.next], s - c.path.long)
-	if s < 0: return c.path.p[0] + (c.path.p[0] - c.path.p[1]).normalized() * -s
-	return _point(c.path, s)
+	if s > c.path.long:
+		s -= c.path.long
+		if c.path.lane < 0: return _point(lanes[c.next], s)
+		return _point(c.link, s) if s <= c.link.long else _point(lanes[c.next], s - c.link.long) # some turns are shorter than a bus
+	var p := c.path
+	while s < 0: # its back is still where it came from
+		var o: Path = lanes[p.from] if p.lane < 0 else c.was if p == c.path else null
+		if not o: return p.p[0] + (p.p[0] - p.p[1]).normalized() * -s
+		s += o.long; p = o
+	return _point(p, s)
 
 ## Where will it be after so many metres, and which way will it point? As in _pose, but on the flat.
 func _there(c: Car, d: float, more := 0.0) -> Array:
@@ -373,7 +425,7 @@ func _loose(c: Car) -> void: # after a knock: stands, waits a little, drives on
 	for i in int(p.long): var d := _point(p, i).distance_squared_to(q); if d < best: best = d; s = i
 	s = minf(s + 2.0, p.long - 1.0)
 	if _on[n[0]].any(func(o: Car) -> bool: return absf(o.s - s) < (o.long + c.long) / 2 + 2): return
-	c.path = p; c.s = s; c.k = 0; c.state = BACK; c.clock = 0; c.from = v.global_transform; c.aside = 0; c.side = 0; v.tow(); v.speed = 0; c.want = 0; _on[n[0]].append(c); _choose(c)
+	c.path = p; c.was = null; c.s = s; c.k = 0; c.state = BACK; c.clock = 0; c.from = v.global_transform; c.aside = 0; c.side = 0; v.tow(); v.speed = 0; c.want = 0; _on[n[0]].append(c); _choose(c)
 
 ## How fast may it go, so that it can still stop after so many metres?
 func _stop(d: float, v := 0.0) -> float: return sqrt(v * v + 2.0 * 2.4 * maxf(0.0, d))
@@ -446,7 +498,7 @@ var _mid := {}
 func _others(lane: int) -> float:
 	if not _mid.has(lane):
 		var d := 99.0; var l := lanes[lane]
-		if not info[lane][4]: for i: int in _other[int(info[lane][6])]: if info[i][0] != info[lane][0]: for k: float in [0.3, 0.5, 0.7]: d = minf(d, _off(lanes[i], _point(l, l.long * k)))
+		if not info[lane][4]: for i: int in _other[int(info[lane][6])]: if info[i][0] != info[lane][0]: for k: float in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]: d = minf(d, _off(lanes[i], _point(l, l.long * k)))
 		_mid[lane] = d
 	return _mid[lane]
 
@@ -564,7 +616,8 @@ func _halt(c: Car, dt: float) -> float:
 			c.dwell -= dt
 			if c.dwell <= 0: c.dwell = 0.0; c.done = z; return INF
 			return 0.0
-		if d < 0.9 and c.v.speed < 0.4:
+		var second: bool = d < 28.0 and c.v.speed < 0.3 and _on[c.path.lane].any(func(o: Car) -> bool: return o.dwell > 0 and o.s > c.s and o.s - c.s < (o.long + c.long) / 2 + 4.0) # right behind one that stands there: people get on and off here too
+		if (d < 0.9 and c.v.speed < 0.4) or second:
 			var q := buses.change(z, now, kind); c.dwell = q[2]; halts += 1
 			if crowd: crowd.bus(z, c, q[0], q[1])
 			return 0.0
@@ -592,28 +645,43 @@ func _in_front(c: Car, side: float) -> Array: # [metres to it, what, how fast it
 func _no(c: Car, because: String) -> bool: c.since += 0.0; _why[c] = because; return false
 var _why := {} ## for the checks: why somebody waits at the line
 
+## A street for one: is somebody in it, or just driving in at the other end, whom this one could not pass there?
+func _comes_out(lane: int, half: float, group: String) -> bool:
+	var wide := _others(lane)
+	if wide >= 2.2: return false
+	wide += 0.35 if group == "two" else 0.0 # two-wheelers keep to the edge there
+	for i: int in _other[int(info[lane][6])]:
+		if info[i][0] == info[lane][0]: continue
+		for o in cars: if (o.path.lane == i or (o.next == i and (o.path.lane < 0 or o.go))) and o.state == DRIVE and o.half + half + 0.15 > wide + (0.35 if o.group == "two" else 0.0): return true
+	return false
+
 ## May it cross? Only if nobody crosses its way, nobody more important comes, and there is room behind the junction.
 func _free(c: Car, d: float) -> bool:
 	var j := int(info[c.path.lane][1]); var red := signals.red(c.path.lane)
 	if red: # Driving Regulations 2017, 12: on red one may turn left, after giving way
+		if c.since > 8 and c.link.turn == 2: c.missed = true
 		c.since = 0.0
 		if c.link.turn != 1 or c.v.speed > 3.0: return _no(c, "red")
 		for o in cars: if o != c and o.path.lane >= 0 and int(info[o.path.lane][1]) == j and not signals.red(o.path.lane) and o.path.long - o.s < 8 + o.v.speed * 3.0 and _cross(o.link, c.link): return _no(c, "red")
 	if c.since < 20: for part: Path in [c.link, lanes[c.next]]: for q: Array in _over(part): if (part == c.link or q[0] < 12) and _walked(q): crowd.given[q[1]] = _t; return _no(c, "people cross")
-	if _others(c.next) < 2.2 and c.since < 20: # a street for one: whoever is in it comes out first
-		for i: int in _other[int(info[c.next][6])]: if info[i][0] != info[c.next][0]: for o: Car in _on[i]: if o.half + c.half + 0.3 > _others(c.next) and o.path.long - o.s < 90.0: return _no(c, "somebody comes out of the narrow street")
+	if c.since < 60 and _comes_out(c.next, c.half, c.group): return _no(c, "somebody comes out of the narrow street")
 	var ring: bool = info[c.path.lane][10] > 0; var rank := int(info[c.path.lane][2]); var room := lanes[c.next].long; var busy := c.long + 1.5
 	for o: Car in _on[c.next]: if not c.beside(o): room = minf(room, o.s - o.long / 2 + (3.0 if o.v.speed > 3 else 0.0))
 	for o: Car in _in.get(j, []):
 		if o == c: continue
 		if o.next == c.next and not c.beside(o): busy += o.long + 1.8
-		if o.link != c.link and _cross(o.link, c.link) and not (c.since > PATIENCE[c.group] and o.v.speed < 0.6): return _no(c, "%s crosses, stuck %d, %s" % [o.v.id, o.stuck, o.why])
+		if o.link != c.link and _cross(o.link, c.link) and not (o.path == o.link and o.s - o.long / 2 > _clear_after(o.link, c.link) + 0.3) and not (c.since > PATIENCE[c.group] and o.v.speed < 0.6): return _no(c, "%s crosses, stuck %d, %s" % [o.v.id, o.stuck, o.why])
 	if room < busy and c.since < PATIENCE[c.group] and not (_on[c.next].is_empty() and busy < c.long + 2): return _no(c, "no room behind it") # then drives in all the same, as far as it gets
 	if lanes[c.next].long < c.long + 1 and c.since < PATIENCE[c.group] * 2: # a short piece between two junctions: only if one can leave it again
 		for o: Car in _in.get(int(info[c.next][1]), []): if o != c and o.path.lane != c.next: return _no(c, "next junction")
 	for o in cars: # who is on the way to the same junction and has the right to go first
 		if o == c or o.state != DRIVE or o.go or o.path.lane < 0 or int(info[o.path.lane][1]) != j or signals.red(o.path.lane) or not _cross(o.link, c.link): continue
 		var od := o.path.long - o.s - o.long / 2; var r := int(info[o.path.lane][2])
+		if signals.by_day and signals._arm.has(c.path.lane) and signals._arm.has(o.path.lane): # both have green: whoever turns right lets those pass who come towards it
+			if o.missed and not c.missed and od < 4 and signals.age(c.path.lane) < 5.0: return _no(c, "whoever missed the last green goes first")
+			if c.link.turn != 2 or o.link.turn == 2 or c.missed or c.since > 14: continue
+			if od < 4 + o.v.speed * 2.2 and o.since < 3: return _no(c, "turns right, lets those pass who come towards it")
+			continue
 		var turning: bool = info[o.path.lane][10] > 0
 		if turning and not ring and od < 4 + o.v.speed * 2.2 and c.since < 12: return _no(c, "roundabout") # 10: whoever is in the roundabout goes first
 		if ring and not turning: continue

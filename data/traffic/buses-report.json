@@ -30,12 +30,12 @@
   "C1a": [
    "Kunjathbel",
    982,
-   6.5
+   6.4
   ],
   "C1b": [
    "Kunjathbel",
    982,
-   4.6
+   4.5
   ],
   "C2a": [
    "Shaktinagri",
@@ -100,12 +100,12 @@
   "E1a": [
    "Udipi - Manipala",
    327,
-   6.5
+   6.4
   ],
   "E1b": [
    "Udipi - Manipala",
    327,
-   4.6
+   4.5
   ],
   "E2a": [
    "Moodbidari - Karkal",
@@ -130,12 +130,12 @@
   "E4a": [
    "Kinnigolu - Kateelu",
    109,
-   6.5
+   6.4
   ],
   "E4b": [
    "Kinnigolu - Kateelu",
    109,
-   4.6
+   4.5
   ],
   "S1a": [
    "Bengalooru",
@@ -173,7 +173,7 @@
   "student": 22833,
   "hospital": 2994,
   "visitor": 4621,
-  "other": 183650,
+  "other": 183673,
   "through": 104586
  },
  "year": {
@@ -181,28 +181,28 @@
    "student": 4681719,
    "hospital": 1016206,
    "visitor": 1470548,
-   "other": 59293952,
+   "other": 59301515,
    "through": 33762497
   },
   "day_kinds": {
    "weekday": {
     "days": 244,
-    "passengers": 306113,
+    "passengers": 306136,
     "average_load": 27.0
    },
    "Saturday": {
     "days": 49,
-    "passengers": 263967,
+    "passengers": 263987,
     "average_load": 24.0
    },
    "Sunday": {
     "days": 48,
-    "passengers": 173314,
+    "passengers": 173328,
     "average_load": 18.0
    },
    "holiday": {
     "days": 24,
-    "passengers": 178327,
+    "passengers": 178341,
     "average_load": 18.5
    }
   },

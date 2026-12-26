@@ -24,7 +24,7 @@
 - **Every vehicle is one of its own:** 5,350 stand in a list (`data/vehicles/register.csv`) with make, model, colour and number plate, white for private, yellow for hire, green for electric. The makes are made up. No number can belong to a real vehicle: each has an I or an O in its letters, which India never gives out.
 - **The sides of the main roads:** kerb, a covered drain with openings for the rain water every 30 m at most (IRC:SP:50-2013), then parking for cars and bikes (IRC:SP:12-2015). A parked vehicle can be taken with E. Which places are taken is invented.
 - **No houses for now:** one wall stands where they begin, at least 5 m behind the kerb of a main road. The houses are still in the data (`godot -- --everything` shows them) and come back with better models.
-- **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and headlights come on.
+- **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and the lamps of every vehicle come on; brake lamps too.
 - **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
 - A **test track** to try the vehicles.
 

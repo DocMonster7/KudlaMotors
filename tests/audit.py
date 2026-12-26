@@ -40,7 +40,7 @@ for f in sorted(glob.glob(A + '/[0-9]*.json')):
                 q = nearest_points(p, U['footpath'])[1]; g = p.distance(q)
                 if g > 4: continue
                 v = np.array([q.x - p.x, q.y - p.y]); seen[r['id']] += 1
-                if g > hi + .02 and abs(v @ u) / g / np.hypot(*u) < .3 and not LineString([p, q]).intersects(STONE) and road((P[i] + v * [[.5]]))[0] > .1: tell(r, g, P[i])
+                if g > hi + .02 and abs(v @ u) / g / np.hypot(*u) < .3 and not LineString([p, q]).intersects(STONE) and road((P[i] + v * [[.5]]))[0] > .1 and road(P[i][None] + v)[0] - road(P[i][None])[0] > .7 * g: tell(r, g, P[i]) # behind the kerb, not further along it
             continue
         if w == 'kerb' and to == 'drain': # behind every kerb: a drain, or a footpath with the drain under it
             P = rim(U['kerb'], 1.); P = P[(np.hypot(*(P - at).T) < 40)]; P = P[road(P) > .12] if len(P) else P

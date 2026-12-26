@@ -135,6 +135,43 @@ def measure(id, q, P):
         else: groups.append([lo.copy(), hi.copy(), m])
     return P, H, k, isl, box, groups
 
+WHEELS = {"car": "five", "mpv": "ten", "hatchback": "five", "saloon": "ten", "wagon": "ten", "police": "five", "ambulance": "ten", "minivan": "steel", "lorry": "steel", "van": "steel"} # whose own wheels are black discs or have corners: they get this kind of ours
+def round_wheel(style, r, w, side, n=28):
+    """A round tyre with a rim, about its own middle, the outer side towards x * side: triangles, normals, and what each is made of."""
+    T, N, K = [], [], []; a = np.linspace(0, 2 * math.pi, n + 1)
+    def quad(p, normal, k): # four corners; turned so that it is seen from the side of its normal
+        p = np.array(p); m = np.broadcast_to(np.array(normal, float), (4, 3)); f = np.cross(p[1] - p[0], p[2] - p[0]); o = (0, 1, 2, 3) if f @ m.mean(0) > 0 else (0, 3, 2, 1)
+        for t in ((0, 1, 2), (0, 2, 3)): i = [o[j] for j in t]; T.append(p[i]); N.append(m[i]); K.append(k)
+    def ring(line, k): # a line of (part of the radius, part of the width) turned round the axle; normals smooth along the line
+        q = np.array([(x * w, y * r) for y, x in line]); d = np.diff(q, axis=0); e = np.stack([-d[:, 1], d[:, 0]], 1); e /= np.linalg.norm(e, axis=1, keepdims=True); c = q - [0, r * .8]
+        e *= np.where((e * (q[1:] + q[:-1]) / 2 * [1, 1] - e * [0, r * .8]).sum(1) > 0, 1, -1)[:, None]; v = np.vstack([e[:1], e[1:] + e[:-1], e[-1:]]); v /= np.linalg.norm(v, axis=1, keepdims=True)
+        for i in range(len(q) - 1):
+            for j in range(n):
+                P4, N4 = [], []
+                for u, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)): P4.append((q[u][0], q[u][1] * math.cos(a[b]), q[u][1] * math.sin(a[b]))); N4.append((v[u][0], v[u][1] * math.cos(a[b]), v[u][1] * math.sin(a[b])))
+                quad(P4, N4, k)
+    lip = .64 if style != "steel" else .60
+    ring([(lip, .40), (lip + .10, .49), (.86, .50), (.95, .46), (1, .36), (1, -.36), (.95, -.46), (.80, -.49), (lip, -.40)], "own_tyre")
+    ring([(lip + .015, .43), (lip - .03, .42), (lip - .05, .12)], "own_rims")
+    def disc(r0, r1, x0, x1, k, face=1): # flat, or a cone, seen from outside (or from under the vehicle)
+        for j in range(n):
+            c0, s0, c1, s1 = math.cos(a[j]), math.sin(a[j]), math.cos(a[j + 1]), math.sin(a[j + 1]); p = [(x0 * w, r0 * r * c0, r0 * r * s0), (x1 * w, r1 * r * c0, r1 * r * s0), (x1 * w, r1 * r * c1, r1 * r * s1), (x0 * w, r0 * r * c1, r0 * r * s1)]; quad(p, (face, 0, 0), k)
+    disc(0, lip - .04, .12, .12, "own_dark"); disc(0, lip, -.40, -.40, "own_dark", -1)
+    if style == "steel": # a pressed disc with a ring of holes
+        disc(.13, .30, .27, .30, "own_steel"); disc(.30, lip - .04, .30, .20, "own_steel"); disc(0, .13, .36, .36, "own_cap")
+        for j in range(8):
+            t = (j + .5) * math.pi / 4; u, v = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)]); quad([(.29 * w, *(r * (u * y + v * x))) for y, x in ((.37, -.05), (.37, .05), (.48, .06), (.48, -.06))], (1, 0, 0), "own_dark")
+    else:
+        m = 5 if style == "five" else 10; wide = .105 if m == 5 else .055; disc(0, .17, .36, .34, "own_rims"); disc(0, .075, .375, .375, "own_dark")
+        for j in range(m):
+            t = j * 2 * math.pi / m; u, v = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)]); at = lambda y, x, z: (z * w, *(r * (u * y + v * x))); y1 = lip - .02
+            quad([at(.12, -wide * .8, .345), at(.12, wide * .8, .345), at(y1, wide, .39), at(y1, -wide, .39)], (1, 0, 0), "own_rims")
+            for s in (-1, 1): quad([at(.12, s * wide * .8, .345), at(y1, s * wide, .39), at(y1, s * wide, .15), at(.12, s * wide * .8, .15)], (0, *(v * s)), "own_rims")
+    T, N = np.array(T), np.array(N)
+    if side < 0: T = T * [-1, 1, 1]; N = N * [-1, 1, 1]; T, N = T[:, ::-1], N[:, ::-1]
+    return T, N, K
+OWN = {"own_tyre": (.017, .017, .019, 1), "own_rims": (.56, .58, .60, 1), "own_steel": (.42, .43, .45, 1), "own_dark": (.006, .006, .007, 1), "own_cap": (.10, .10, .11, 1)}
+
 def make(id, q):
     P, U, N, M, mats = read(ROOT / "build/own" / (q["own"] + ".glb") if "own" in q else SRC / (q["file"] + ".glb")); turn = {"-y": 0, "+x": -90, "+y": 180, "-x": 90}[q["front"]]; a = math.radians(turn); R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); P = P @ R.T; N = N @ R.T
     keep = np.array([not DROP.search(mats[m][0]) for m in M]); P, U, N, M = P[keep], U[keep], N[keep], M[keep]
@@ -157,6 +194,11 @@ def make(id, q):
             if (a0 > lo - .03).all() and (b0 < hi + .03).all(): wheel[isl == i] = n
         name = ("wheel-" + ("front" if m[1] < 0 else "back") + ("" if abs(m[0]) < .1 else "-left" if m[0] > 0 else "-right")); parts[n] = dict(name=name, m=m, r=r, w=hi[0] - lo[0])
     print("   wheels", [(p["name"], [round(float(v), 2) for v in p["m"]], round(float(p["r"]), 3), round(float(p["w"]), 2), int((wheel == n).sum())) for n, p in parts.items()])
+    if id in WHEELS: # ours instead of theirs, at the same place and of the same size
+        sel = wheel < 0; P, U, N, M, wheel = [P[sel]], [U[sel]], [N[sel]], [M[sel]], [wheel[sel]]; first = len(mats); mats = mats + [(n, c, None) for n, c in OWN.items()]; kw = (k[1] * k[2]) ** .5
+        for i, p in parts.items():
+            t, nn, kk = round_wheel(WHEELS[id], p["r"] * kw, p["w"] * k[0], 1 if p["m"][0] > 0 else -1); g = np.array([k[0], kw, kw]); P.append(t / g + p["m"]); N.append(nn * g); U.append(np.zeros((len(t), 3, 2))); M.append(np.array([first + list(OWN).index(x) for x in kk])); wheel.append(np.full(len(t), i))
+        P, U, N, M, wheel = (np.concatenate(x) for x in (P, U, N, M, wheel))
     # colours: every piece of a texture that is used goes into one picture
     at = Atlas(); tile = np.zeros(len(P), int); uv = np.zeros((len(P), 3, 2)); look = np.zeros((len(P), 4)); look[:, 0] = .6; look[:, 3] = 1; pics = {}
     for m in range(len(mats)):
