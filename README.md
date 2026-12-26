@@ -20,7 +20,8 @@
 - **Vehicles follow Indian traffic law:** keep left, stop on red, turn left on red after giving way, the bigger road and whoever comes from the right first, the roundabout first, stop for people on a crossing. They follow each other as measured in Chennai. Four junctions have working lights. Hit a car and it is knocked away.
 - **Buses:** city, express and state buses on 14 lines, as many as were counted in 2018. They stop at the bus stops, where pupils, hospital workers and others wait, get on and get off.
 - **People** walk on footpaths and beside the kerb, more at noon than at night, fewer in the rain, and cross at the zebra crossings. They fall, get up and walk on. No gore.
-- **20 kinds of vehicles in their real size,** each drives differently: auto-rickshaw, bus, lorry, tanker, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
+- **20 kinds of vehicles in their real size,** each drives differently: auto-rickshaw, buses, lorries, cars, motorbike, scooter. Every vehicle in the traffic can be taken over when it stands.
+- **Every vehicle is one of its own:** 5,350 stand in a list (`data/vehicles/register.csv`) with make, model, colour and number plate, white for private, yellow for hire, green for electric. The makes are made up. No number can belong to a real vehicle: each has an I or an O in its letters, which India never gives out.
 - **The sides of the main roads:** kerb, a covered drain with openings for the rain water every 30 m at most (IRC:SP:50-2013), then parking for cars and bikes (IRC:SP:12-2015). A parked vehicle can be taken with E. Which places are taken is invented.
 - **No houses for now:** one wall stands where they begin, at least 5 m behind the kerb of a main road. The houses are still in the data (`godot -- --everything` shows them) and come back with better models.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and headlights come on.
@@ -48,7 +49,7 @@
 | G | horn |
 | R | upright again; with Space held, or on foot, back to the start |
 | C | from above |
-| 1 to 9, 0 | straight into the auto, car, bus, mini lorry, taxi, coupe, hatchback, sedan, police car, ambulance. Van, tanker, motorbike and scooter are parked at the start |
+| 1 to 9, 0 | straight into the auto, car, bus, mini lorry, taxi, large family car, hatchback, sedan, police car, ambulance. Van, box lorry, motorbike and scooter are parked at the start |
 | **F3** | **info display: pictures a second (FPS), average, 1 % low, 0.1 % low, memory, traffic, position** |
 | B | build mode: left click builds, right click takes away, Q and E change the piece, R turns it |
 | N | an hour later |

@@ -30,7 +30,7 @@ Rain of every hour of 2025: [Open-Meteo](https://open-meteo.com), from ERA5 of t
 | People: bodies, clothes, hair, glasses (`models/people/`) | [Configura Team, Configura](https://store.godotengine.org/asset/configura-team/configura/), example model, changed | MIT, text in `models/people/LICENSE-Configura.txt` |
 | Walking, running, standing, driving | [Quaternius, Universal Animation Library](https://store.godotengine.org/asset/quaternius/universal-animation-library/), free version, changed | CC0 |
 
-The small car, the city bus and the mini lorry are our own (`tools/make_vehicles.py`), MIT. Everything else comes from the makers under "Models under CC BY 4.0" below.
+The buses are our own (`tools/make_vehicles.py`), MIT. Everything else comes from the makers under "Models under CC BY 4.0" below.
 
 ## Engine
 
@@ -64,19 +64,27 @@ It is the same for Mangalore OSS, Kenney, Sky3D, Post Effect Stack, the Godot de
 
 ## Models under CC BY 4.0
 
-These models come from Sketchfab under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). They stay under that licence, not under MIT: whoever passes them on names the makers too. **Changed for this game** (`tools/take_apart.py`): cut into single models, brought to real size and direction, pictures made smaller, light made flat, wheels cut off so that they turn, number plates of the auto-rickshaw and a badge on the front of four cars left out.
+These models come from Sketchfab under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). They stay under that licence, not under MIT: whoever passes them on names the makers too. **Changed for this game** (vehicles: `tools/import_vehicles.py`, wheels taken off, brought to size, paint made changeable, badges, names and number plates of the makers removed; the others: `tools/take_apart.py`): cut into single models, brought to real size and direction, pictures made smaller, light made flat, wheels cut off so that they turn, number plates of the auto-rickshaw and a badge on the front of four cars left out.
 
 | Used for | Title | Maker |
 | --- | --- | --- |
-| hatchback, sedan, police car, ambulance | [4 Low Poly Toon City Cars](https://sketchfab.com/3d-models/4-low-poly-toon-city-cars-cdce7c9c2a17473cadd03ce4746b4f13) | [Viktor Tselikov](https://sketchfab.com/tselikov.viktor) |
-| auto-rickshaw | [Chennai Auto](https://sketchfab.com/3d-models/chennai-auto-d9d910b23dc94b22be33c88dd957103c) | [Mithun_Rajan](https://sketchfab.com/Mithun_Rajan) |
-| motorbike | [LowPoly-Bike](https://sketchfab.com/3d-models/lowpoly-bike-7f3eb6e79a124115a2b2b4cb2ae87bc1) | [hamzasaghir098](https://sketchfab.com/hamzasaghir098) |
-| taxi, coupe, van, compact, wagon, minivan, saloon | [Low Poly Car Set](https://sketchfab.com/3d-models/low-poly-car-set-9b8a51478e404a3594e11584b90a0e91) | [BetelgeuseMan](https://sketchfab.com/betelgeuseman) |
+| small hatchback | [Small Hatchback #1](https://sketchfab.com/3d-models/small-hatchback-1-ca238cea4bd649d096ceffc8ed2fbf0a) | [Han66st](https://sketchfab.com/Han66st) |
+| old sedan, estate car | [Lowpoly Sedan & Wagon](https://sketchfab.com/3d-models/lowpoly-sedan-wagon-e11a46478c674b279fe9d299b2125c30) | [Han66st](https://sketchfab.com/Han66st) |
+| family car | [Indonesian LMPV 2](https://sketchfab.com/3d-models/indonesian-lmpv-2-13dd216f01124fb89d9e3da21015c6bf) | [Han66st](https://sketchfab.com/Han66st) |
+| large family car | [MPV 2](https://sketchfab.com/3d-models/mpv-2-eff0a2db0bcf46c59c5bfe1c8804083d) | [Han66st](https://sketchfab.com/Han66st) |
+| scooter | [Vario PSX Style - Han66st](https://sketchfab.com/3d-models/vario-psx-style-han66st-6c67aa3f3c60455ba12780f442c65a81) | [Han66st](https://sketchfab.com/Han66st) |
+| mini lorry, delivery van | [Han66st - Pickup Car (Free)](https://sketchfab.com/3d-models/han66st-pickup-car-free-c86ac6d05609482fb5f66eb49a44ae65) | [Han66st](https://sketchfab.com/Han66st) |
+| police car | [Han66st - Indonesian Police Car (Free)](https://sketchfab.com/3d-models/han66st-indonesian-police-car-free-f548bd218ba94711b16cf1aeeee028ff) | [Han66st](https://sketchfab.com/Han66st) |
+| compact SUV | [Urban '10 - Low poly model](https://sketchfab.com/3d-models/urban-10-low-poly-model-2866efdfa943484391ef8313768e074d) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
+| sedan, taxi | [Kiri '10 - Low poly model](https://sketchfab.com/3d-models/kiri-10-low-poly-model-7fd6e15785fa4aa9bfd6e31eb7c97ba6) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
+| box lorry | [LCT 3000 '95 - Low poly model](https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
+| small van | [Small Van](https://sketchfab.com/3d-models/small-van-e2427c68f2f14b1aa4abe104cfad6496) | [Nirmal.Justin](https://sketchfab.com/Nirmal.Justin) |
+| auto-rickshaw | [Low Poly Autorickshaw aka TukTuk](https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61) | [Nirmal.Justin](https://sketchfab.com/Nirmal.Justin) |
+| motorbike | [Simson S51 low-poly](https://sketchfab.com/3d-models/simson-s51-low-poly-e477933771784117987856150be2e973) | [mostar15](https://sketchfab.com/mostar15) |
+| ambulance | [Japanese Ambulance Van](https://sketchfab.com/3d-models/japanese-ambulance-van-8785bdc40ea64f19907bcefe86aabb11) | [Pavel Gorbachev](https://sketchfab.com/paul_sawyer_11) |
 | ready-made houses, bus stop, containers, drums, crates, cones, barriers | [Low Poly City / CartoCity Pack / Cartoonsih City](https://sketchfab.com/3d-models/low-poly-city-cartocity-pack-cartoonsih-city-d56ffa39bb7440afb1d09aa615a743d6) | [DevPoly3D](https://sketchfab.com/DevPoly3D) |
 | coconut palms | [Low Poly Coconut Palm Pack (25 Variations)](https://sketchfab.com/3d-models/low-poly-coconut-palm-pack-25-variations-781554a857644515b335a5c713c3bc79) | [Jesiel Ternero](https://sketchfab.com/jesielt) |
 | crows | [Low Poly Crow](https://sketchfab.com/3d-models/low-poly-crow-ae4159d55561493ab5481450c094847c) | [Tsar Games](https://sketchfab.com/borymaster3) |
 | dog | [Low poly doggy](https://sketchfab.com/3d-models/low-poly-doggy-1c8c763518ab4751bfcddf0b6a34011a) | [Joe McDowall](https://sketchfab.com/joboto) |
-| water tanker | [Tanker Truck (Bowser)](https://sketchfab.com/3d-models/tanker-truck-bowser-33fa260e257a42dc8cb20608761eef2d) | [BUKKBEEK](https://sketchfab.com/bukkbeek) |
 | warning panel | [Traffic Cones](https://sketchfab.com/3d-models/traffic-cones-e03b1d2dfdc0416bb8324d15573ea60c) | [NotAnotherApocalypticCo.](https://sketchfab.com/notanotherapocalypticco) |
 | street lamps | [Various Low-Poly Street Lights](https://sketchfab.com/3d-models/various-low-poly-street-lights-1173b0c4d9b0400bbeaafbee0e94ca59) | [KMB3D](https://sketchfab.com/kmb_jr) |
-| scooter | [Vintage Pink Retro Scooter – Classic 3D Model](https://sketchfab.com/3d-models/vintage-pink-retro-scooter-classic-3d-model-faa545431ea14e9eaac98802e06271e6) | [mah.in](https://sketchfab.com/mah.in) |
