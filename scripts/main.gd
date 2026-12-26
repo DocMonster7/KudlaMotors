@@ -140,7 +140,7 @@ func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parke
 
 func home(i: int) -> Transform3D:
 	if city: return _homes[i]
-	return Transform3D(Basis(), Vector3([-2.2, 3.0, 9.5, -7.0][i], 0.05, 12.0)) if i < 4 else Transform3D(Basis(Vector3.UP, PI), Vector3(17 + (i - 4) * 4.6, 0.05, 20))
+	return Transform3D(Basis(), Vector3([-2.2, 3.0, 9.5][i], 0.05, 12.0)) if i < 3 else Transform3D(Basis(Vector3.UP, PI), Vector3(17 + (i - 4) * 4.6, 0.05, 20))
 
 func take(id: String) -> void:
 	if city and not cars[id].driven and cars[id].global_position.distance_to(player.where() if not me else me.global_position) > 60: _bring(cars[id])

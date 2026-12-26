@@ -34,5 +34,5 @@
  "model": {"file": "res://models/vehicles/scooter.glb", "picture": "res://models/vehicles/scooter.png"},
  "sound": {"file": "res://sounds/engine-motorcycle.ogg", "pitch": 1.35},
  "camera": [4.6, 2.0],
- "plates": [[0.0,0.66,0.774,0.2,0.1,0.0,10.7,true]]
+ "plates": [[0.0, 0.66, 0.774, 0.2, 0.1, 0.0, 10.7, true]]
 }

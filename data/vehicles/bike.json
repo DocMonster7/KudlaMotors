@@ -34,5 +34,5 @@
  "model": {"file": "res://models/vehicles/bike.glb", "picture": "res://models/vehicles/bike.png"},
  "sound": {"file": "res://sounds/engine-motorcycle.ogg", "pitch": 1.2},
  "camera": [4.6, 2.0],
- "plates": [[0.0,0.82,0.814,0.2,0.1,0.0,-2.2,true]]
+ "plates": [[0.0, 0.82, 0.814, 0.2, 0.1, 0.0, -2.2, true]]
 }

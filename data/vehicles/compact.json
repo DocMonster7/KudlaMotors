@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/compact.glb", "picture": "res://models/vehicles/compact.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.08},
  "camera": [6.2, 2.8],
- "plates": [[0.0,0.62,-2.164,0.5,0.12,180.0,0.2,false],[0.0,0.6,2.162,0.5,0.12,0.0,15.6,false]]
+ "plates": [[0.0, 0.62, -2.164, 0.5, 0.12, 180.0, 0.2, false], [0.0, 0.6, 2.162, 0.5, 0.12, 0.0, 15.6, false]]
 }

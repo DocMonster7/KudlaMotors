@@ -20,9 +20,9 @@
  "spring_hz": 1.4,
  "damping": 0.38,
  "wheels": [
-  {"at": [-0.733, -1.433], "radius": 0.301, "width": 0.217, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [-0.732, -1.433], "radius": 0.301, "width": 0.217, "part": "wheel-front-left", "steers": true, "drives": true},
   {"at": [0.732, -1.433], "radius": 0.301, "width": 0.217, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.733, 1.295], "radius": 0.301, "width": 0.217, "part": "wheel-back-left", "handbrake": true},
+  {"at": [-0.732, 1.295], "radius": 0.301, "width": 0.217, "part": "wheel-back-left", "handbrake": true},
   {"at": [0.732, 1.295], "radius": 0.301, "width": 0.217, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/sedan.glb", "picture": "res://models/vehicles/sedan.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.92},
  "camera": [6.7, 2.7],
- "plates": [[0.0,0.4,-2.202,0.5,0.12,180.0,8.5,false],[0.0,0.6,2.208,0.5,0.12,0.0,-3.2,false]]
+ "plates": [[0.0, 0.4, -2.202, 0.5, 0.12, 180.0, 8.5, false], [0.0, 0.6, 2.208, 0.5, 0.12, 0.0, -3.2, false]]
 }

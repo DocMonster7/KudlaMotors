@@ -20,10 +20,10 @@
  "spring_hz": 1.35,
  "damping": 0.4,
  "wheels": [
-  {"at": [-1.015, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-left", "steers": true},
-  {"at": [1.037, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-right", "steers": true},
-  {"at": [-0.897, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-left", "drives": true, "handbrake": true},
-  {"at": [0.919, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-right", "drives": true, "handbrake": true}
+  {"at": [-1.026, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-left", "steers": true},
+  {"at": [1.026, -3.16], "radius": 0.472, "width": 0.265, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.908, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-left", "drives": true, "handbrake": true},
+  {"at": [0.908, 2.584], "radius": 0.472, "width": 0.491, "part": "wheel-back-right", "drives": true, "handbrake": true}
  ],
  "solid": [
   [2.45, 1.52, 10.8, 0, 1.055, 0],
@@ -32,5 +32,5 @@
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.55},
  "camera": [14.2, 4.9],
  "model": {"file": "res://models/vehicles/bus-express.glb", "picture": "res://models/vehicles/bus-express.png"},
- "plates": [[0.0,0.54,-5.248,0.5,0.12,180.0,-10.7,false],[0.0,0.7,5.311,0.34,0.2,0.0,0.0,true]]
+ "plates": [[0.0, 0.54, -5.248, 0.5, 0.12, 180.0, -10.7, false], [0.0, 0.7, 5.311, 0.34, 0.2, 0.0, 0.0, true]]
 }

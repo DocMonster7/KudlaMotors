@@ -32,5 +32,5 @@
  "camera": [6.8, 2.9],
  "model": {"file": "res://models/vehicles/lorry.glb", "picture": "res://models/vehicles/lorry.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.8},
- "plates": [[0.0,0.66,-2.055,0.5,0.12,180.0,-6.6,false],[0.0,0.64,2.039,0.34,0.2,0.0,0.0,true]]
+ "plates": [[0.0, 0.66, -2.055, 0.5, 0.12, 180.0, -6.6, false], [0.0, 0.64, 2.039, 0.34, 0.2, 0.0, 0.0, true]]
 }

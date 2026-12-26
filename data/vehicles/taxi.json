@@ -20,9 +20,9 @@
  "spring_hz": 1.45,
  "damping": 0.32,
  "wheels": [
-  {"at": [-0.733, -1.389], "radius": 0.298, "width": 0.217, "part": "wheel-front-left", "steers": true},
+  {"at": [-0.732, -1.389], "radius": 0.298, "width": 0.217, "part": "wheel-front-left", "steers": true},
   {"at": [0.732, -1.389], "radius": 0.298, "width": 0.217, "part": "wheel-front-right", "steers": true},
-  {"at": [-0.733, 1.255], "radius": 0.298, "width": 0.217, "part": "wheel-back-left", "drives": true, "handbrake": true},
+  {"at": [-0.732, 1.255], "radius": 0.298, "width": 0.217, "part": "wheel-back-left", "drives": true, "handbrake": true},
   {"at": [0.732, 1.255], "radius": 0.298, "width": 0.217, "part": "wheel-back-right", "drives": true, "handbrake": true}
  ],
  "solid": [
@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/taxi.glb", "picture": "res://models/vehicles/taxi.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
  "camera": [5.6, 3.4],
- "plates": [[0.0,0.4,-2.135,0.5,0.12,180.0,8.8,false],[0.0,0.62,2.14,0.5,0.12,0.0,-3.1,false]]
+ "plates": [[0.0, 0.4, -2.135, 0.5, 0.12, 180.0, 8.8, false], [0.0, 0.62, 2.14, 0.5, 0.12, 0.0, -3.1, false]]
 }

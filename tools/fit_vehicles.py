@@ -25,11 +25,15 @@ for id, (make, model, name) in NAMES.items():
             old = flags(front if w["at"][1] < 0 else back)
             if id in ("bike", "scooter"): x = {"at": [-.17, w["at"][1]], "radius": w["radius"], "width": .1, **old}; new += [{**x, "part": w["part"], "middle": True}, {**x, "at": [.17, w["at"][1]], "hidden": True}]
             else: new.append({**w, **old})
+        if id not in ("bike", "scooter", "auto"): # left and right exactly alike, or it pulls to one side
+            for axle in ([w for w in new if w["at"][1] < 0], [w for w in new if w["at"][1] > 0]):
+                x = round(sum(abs(w["at"][0]) for w in axle) / len(axle), 3); y = round(sum(w["at"][1] for w in axle) / len(axle), 3); r = round(sum(w["radius"] for w in axle) / len(axle), 3)
+                for w in axle: w["at"] = [x if w["at"][0] > 0 else -x, y]; w["radius"] = r
         d["wheels"] = new; z = [w["at"][1] for w in new]; d["centre_of_mass"] = [0, d["centre_of_mass"][1], round((min(z) + max(z)) / 2 + (max(z) - min(z)) * (.12 if id == "auto" else -.04), 3)]
         if id not in ("bike", "scooter", "auto"):
             z0 = max(.2, q["low"]); mid = H * .55; a, b, cw = q["cab"]; d["solid"] = [[W, round(mid - z0, 3), L, 0, round((mid + z0) / 2, 3), 0], [round(min(W, cw), 3), round(H - mid, 3), round(b - a, 3), 0, round((H + mid) / 2, 3), round((a + b) / 2, 3)]]
         d["model"] = {"file": f"res://models/vehicles/{id}.glb", "picture": f"res://models/vehicles/{id}.png"}
         if id in CAMERA: d["camera"] = CAMERA[id]
         if id in MASS: d["mass_kg"], d["power_w"] = MASS[id]
-    d.pop("plates", None); f.write_text(text(d))
+    f.write_text(text(d))
 for id in ("coupe", "tanker"): (D / f"{id}.json").unlink(missing_ok=True)

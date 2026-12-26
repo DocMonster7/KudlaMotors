@@ -20,10 +20,10 @@
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {"at": [-0.735, -1.11], "radius": 0.306, "width": 0.202, "part": "wheel-front-left", "steers": true, "drives": true},
-  {"at": [0.733, -1.11], "radius": 0.306, "width": 0.202, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.735, 1.298], "radius": 0.306, "width": 0.202, "part": "wheel-back-left", "handbrake": true},
-  {"at": [0.733, 1.298], "radius": 0.306, "width": 0.202, "part": "wheel-back-right", "handbrake": true}
+  {"at": [-0.734, -1.11], "radius": 0.306, "width": 0.202, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.734, -1.11], "radius": 0.306, "width": 0.202, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.734, 1.298], "radius": 0.306, "width": 0.202, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.734, 1.298], "radius": 0.306, "width": 0.202, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
   [1.68, 0.609, 3.61, 0, 0.521, 0],
@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/hatchback.glb", "picture": "res://models/vehicles/hatchback.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.05},
  "camera": [6.1, 2.6],
- "plates": [[0.0,0.36,-1.766,0.5,0.12,180.0,-6.4,false],[0.0,0.62,1.771,0.5,0.12,0.0,-2.4,false]]
+ "plates": [[0.0, 0.36, -1.766, 0.5, 0.12, 180.0, -6.4, false], [0.0, 0.62, 1.771, 0.5, 0.12, 0.0, -2.4, false]]
 }

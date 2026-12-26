@@ -16,14 +16,14 @@
  "front_area_m2": 4.4,
  "tyre_grip": 0.8,
  "roll_help": 0.35,
- "centre_of_mass": [0, 1.028, -0.262],
+ "centre_of_mass": [0, 1.028, -0.26],
  "spring_hz": 1.35,
  "damping": 0.38,
  "wheels": [
-  {"at": [0.745, -1.804], "radius": 0.356, "width": 0.184, "part": "wheel-front-right", "steers": true},
-  {"at": [-0.746, -1.769], "radius": 0.356, "width": 0.184, "part": "wheel-front-left", "steers": true},
-  {"at": [0.758, 1.515], "radius": 0.357, "width": 0.36, "part": "wheel-back-right", "drives": true, "handbrake": true},
-  {"at": [-0.658, 1.548], "radius": 0.357, "width": 0.36, "part": "wheel-back-left", "drives": true, "handbrake": true}
+  {"at": [0.746, -1.786], "radius": 0.356, "width": 0.184, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.746, -1.786], "radius": 0.356, "width": 0.184, "part": "wheel-front-left", "steers": true},
+  {"at": [0.708, 1.531], "radius": 0.357, "width": 0.36, "part": "wheel-back-right", "drives": true, "handbrake": true},
+  {"at": [-0.708, 1.531], "radius": 0.357, "width": 0.36, "part": "wheel-back-left", "drives": true, "handbrake": true}
  ],
  "solid": [
   [2.1, 1.373, 5.99, 0, 0.886, 0],
@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/truck.glb", "picture": "res://models/vehicles/truck.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.5},
  "camera": [9.6, 3.9],
- "plates": [[0.0,0.8,-2.822,0.5,0.12,180.0,-3.6,false],[0.0,1.08,2.955,0.34,0.2,0.0,10.5,true]]
+ "plates": [[0.0, 0.8, -2.822, 0.5, 0.12, 180.0, -3.6, false], [0.0, 1.08, 2.955, 0.34, 0.2, 0.0, 10.5, true]]
 }

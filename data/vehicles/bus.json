@@ -20,10 +20,10 @@
  "spring_hz": 1.35,
  "damping": 0.4,
  "wheels": [
-  {"at": [-0.96, -2.665], "radius": 0.473, "width": 0.265, "part": "wheel-front-left", "steers": true},
-  {"at": [0.982, -2.665], "radius": 0.473, "width": 0.265, "part": "wheel-front-right", "steers": true},
-  {"at": [-0.842, 2.2], "radius": 0.473, "width": 0.49, "part": "wheel-back-left", "drives": true, "handbrake": true},
-  {"at": [0.864, 2.2], "radius": 0.473, "width": 0.49, "part": "wheel-back-right", "drives": true, "handbrake": true}
+  {"at": [-0.971, -2.665], "radius": 0.473, "width": 0.265, "part": "wheel-front-left", "steers": true},
+  {"at": [0.971, -2.665], "radius": 0.473, "width": 0.265, "part": "wheel-front-right", "steers": true},
+  {"at": [-0.853, 2.2], "radius": 0.473, "width": 0.49, "part": "wheel-back-left", "drives": true, "handbrake": true},
+  {"at": [0.853, 2.2], "radius": 0.473, "width": 0.49, "part": "wheel-back-right", "drives": true, "handbrake": true}
  ],
  "solid": [
   [2.34, 1.353, 9.2, 0, 0.974, 0],
@@ -32,5 +32,5 @@
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.55},
  "camera": [12.6, 4.6],
  "model": {"file": "res://models/vehicles/bus.glb", "picture": "res://models/vehicles/bus.png"},
- "plates": [[0.0,0.56,-4.449,0.5,0.12,180.0,-15.1,false],[0.0,0.7,4.512,0.34,0.2,0.0,0.0,true]]
+ "plates": [[0.0, 0.56, -4.449, 0.5, 0.12, 180.0, -15.1, false], [0.0, 0.7, 4.512, 0.34, 0.2, 0.0, 0.0, true]]
 }

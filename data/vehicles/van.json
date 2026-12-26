@@ -32,5 +32,5 @@
  "model": {"file": "res://models/vehicles/van.glb", "picture": "res://models/vehicles/van.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.78},
  "camera": [7.0, 3.2],
- "plates": [[0.0,0.6,-2.163,0.5,0.12,180.0,7.6,false],[0.0,0.8,2.212,0.34,0.2,0.0,-3.5,true]]
+ "plates": [[0.0, 0.6, -2.163, 0.5, 0.12, 180.0, 7.6, false], [0.0, 0.8, 2.212, 0.34, 0.2, 0.0, -3.5, true]]
 }
