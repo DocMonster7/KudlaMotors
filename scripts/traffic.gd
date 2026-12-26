@@ -16,6 +16,7 @@ class Path: ## a lane, or the turn from one lane into another
 	var lane := -1
 	var turn := 0
 	var from := -1 ## the lane it comes from
+	var wide := PackedFloat32Array() ## see _clear()
 	func _init(q: PackedVector2Array) -> void:
 		p = q
 		for i in range(1, p.size()): long += p[i - 1].distance_to(p[i]); at.append(long)
@@ -283,7 +284,7 @@ func _process(dt: float) -> void:
 		_due = 0.5; _plan(at)
 		if here > goal + 2: # it gets quieter: one goes where nobody looks
 			for c in cars: if c.v.global_position.distance_to(at) > 60 and (not cam or not cam.is_position_in_frustum(c.v.global_position + Vector3.UP)): _drop(c); break
-	if here < goal and cars.size() < many + 12: _spawn(false)
+	if here < goal and cars.size() < many + 12 and Engine.get_process_frames() % 3 == 0: _spawn(false) # looking for a place costs time
 	if sound and Engine.get_process_frames() % 30 == 0: _sounds(at)
 
 ## Not more vehicles than wanted: the farthest go first.
@@ -497,16 +498,23 @@ func _limits(c: Car, l: Array, spare: float) -> Vector2:
 				for i: int in _other[int(info[c.path.lane][6])]: if info[i][0] != info[c.path.lane][0]: for w: Car in _on[i]: var d := w.v.global_position - c.v.global_position; comes = comes or (d.length_squared() < 1600.0 and d.dot(-c.v.global_basis.z) > -6.0)
 				if not comes: hi += 2.6
 	for d: float in [1.0, 5.0 + c.v.speed]:
-		var w := _along(c, d); var u := (_along(c, d + 1.0) - _along(c, d - 1.0)).normalized(); var x := Vector2(-u.y, u.x)
-		for sign_: float in [-1.0, 1.0]:
-			var end := absf(lo if sign_ < 0 else hi); var k := 0.0
-			while k < end:
-				var q := w + x * sign_ * (k + 0.4 + c.half)
-				if city.edge(q.x, q.y) > -0.12 or city.divider(q.x, q.y) < 0.15: break
-				k += 0.4
-			if sign_ < 0: lo = maxf(lo, -k)
-			else: hi = minf(hi, k)
+		var p := c.path; var at := c.s + d
+		if at > p.long: at -= p.long; p = c.link if on else lanes[c.next]
+		lo = maxf(lo, -maxf(0.0, _clear(p, at, 0) - c.half)); hi = minf(hi, maxf(0.0, _clear(p, at, 1) - c.half))
 	var b := _beside(c, l, spare); return Vector2(clampf(lo, b.x, b.y), clampf(hi, b.x, b.y))
+
+## Metres of road to the left (0) or to the right (1) of the way, up to its edge or a divider. The road does not change: each metre is measured once, when somebody comes there first.
+func _clear(p: Path, s: float, side: int) -> float:
+	if p.wide.is_empty(): p.wide.resize((int(p.long) + 2) * 2); p.wide.fill(-1.0)
+	var i := clampi(roundi(s), 0, int(p.long) + 1); var k := i * 2 + side
+	if p.wide[k] < 0.0:
+		var w := _point(p, i); var u := (_point(p, i + 1.0) - _point(p, i - 1.0)).normalized(); var x := Vector2(-u.y, u.x) * (1.0 if side else -1.0); var f := 0.0; var step := 0.6
+		while f < 9.0 and step > 0.1:
+			var q := w + x * (f + step)
+			if city.edge(q.x, q.y) > -0.12 or city.divider(q.x, q.y) < 0.15: step /= 2 # not so far: look closer
+			else: f += step
+		p.wide[k] = f
+	return p.wide[k]
 
 ## How far to the left and to the right until it would touch somebody right beside it?
 func _beside(c: Car, l: Array, spare: float) -> Vector2:
