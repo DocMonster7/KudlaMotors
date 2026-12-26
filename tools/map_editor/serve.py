@@ -39,13 +39,13 @@ def build():
 
 RULES = os.path.join(ROOT, 'data/rules.json')
 def rules(d): # checks them and writes one rule on one line
-    kinds = {'road', 'kerb', 'footpath', 'divider', 'house', 'tree', 'lamp'}; ids = [r['id'] for r in d['rules']]; good = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 50
+    kinds = {'road', 'kerb', 'footpath', 'divider', 'house', 'wall', 'drain', 'tree', 'lamp'}; ids = [r['id'] for r in d['rules']]; good = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 50
     if len(set(ids)) < len(ids): raise ValueError('two rules have the same id')
     for r in d['rules']:
         if r['what'] not in kinds or r['to'] not in kinds | {'ground'} or r['what'] == r['to'] or not re.fullmatch(r'[a-z0-9-]+', r['id']) or not isinstance(r['on'], bool): raise ValueError('this rule is not complete: ' + str(r.get('says')))
         if not good(r.get('min', r.get('max'))): raise ValueError('metres are missing, or not between 0 and 50: ' + str(r.get('says')))
     for b in d['build'].values():
-        if not good(b['value']): raise ValueError('a number is missing: ' + b['says'])
+        if not all(good(v) for v in (b['value'] if isinstance(b['value'], list) else [b['value']])): raise ValueError('a number is missing: ' + b['says'])
     if not d['build']['lamp_every']['value'] >= 5: raise ValueError('lamps nearer than 5 m to each other')
     j = lambda v: json.dumps(v, ensure_ascii=False)
     return '{\n "about": ' + j(d['about']) + ',\n "build": {\n' + ',\n'.join(f'  {j(k)}: {j(v)}' for k, v in d['build'].items()) + '\n },\n "rules": [\n' + ',\n'.join('  ' + j(r) for r in d['rules']) + '\n ]\n}\n'

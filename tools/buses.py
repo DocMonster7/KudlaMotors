@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["numpy", "scipy"]
+# dependencies = ["numpy", "pillow", "scipy"]
 # ///
 """Buses, their passengers and the people on foot, for every hour of a year.   uv run tools/buses.py    after tools/traffic.py
 In:  data/traffic/buses.json, rules.json, rain-2025.json | data/city/net.json, buildings.json      Out: data/city/buses.json (for the game) | data/traffic/buses-report.json
@@ -29,7 +29,8 @@ cost = long * np.array([1, 1.1, 2.2, 9.])[rank] * np.where(wide < 5.5, 3, 1) + 1
 mid = np.array([p[len(p) // 2] for p in pts])
 for x0, y0, x1, y1 in B['avoid']['boxes']: cost[(mid[:, 0] > x0) & (mid[:, 0] < x1) & (mid[:, 1] > y0) & (mid[:, 1] < y1)] *= B['avoid']['times']
 pair_ = {}
-for i, l in enumerate(NET): cost[i] += 5 * pair_.get((l[6], l[0], l[1]), 0); pair_[(l[6], l[0], l[1])] = 1 # of two lanes side by side the first is the left one: there the stops are
+for i, l in enumerate(NET): cost[i] += 40 * ((l[6], l[0], l[1]) in pair_); pair_.setdefault((l[6], l[0], l[1]), i) # of two lanes side by side the first is the left one: there the stops are
+LEFT = set(pair_.values())
 T = csr_matrix((cost[tb] + np.where(tk == 0, 2, 25), (ta, tb)), shape=(N, N))
 D, PRE = {}, {}
 def way(a, b): # the cheapest way from any lane of a to any lane of b
@@ -76,17 +77,24 @@ for _ in range(400):
 fit = {k: [n, round(float(day[hit[k]].sum())) if hit[k] else 0] for k, n in want.items()}; say('buses a day, counted and here', fit, '| no line there:', left)
 for r, d in zip(runs, day): r['day'] = float(d)
 # ---------- stops: on the lane beside the recorded place, not in the mouth of a junction (parking there is forbidden up to 50 m, Regulation 22; stops keep 20 m)
+from PIL import Image
+C_ = json.load(open(F('data/city/city.json'))); E_ = (np.asarray(Image.open(F('data/city/ground.bin')).convert('RGB')).astype(float)[..., 0] - 128) / 127 * 5
+def kerb_(k, s): # metres from the lane to the edge of the road on its left, 12 at most: people have to be able to stand there
+    f = np.r_[0, np.cumsum(seg[k])]; p, q = (np.array([np.interp(v, f, pts[k][:, c]) for c in (0, 1)]) for v in (max(0, s - .5), min(f[-1], s + .5))); d = (q - p) / (np.hypot(*(q - p)) + 1e-9)
+    for t in np.arange(0, 12, .5):
+        x, y = p + np.array([-d[1], d[0]]) * t; r, c = int(C_['y0'] + C_['chunks'][1] * C_['chunk_m'] - y), int(x - C_['x0'])
+        if not (0 <= r < E_.shape[0] and 0 <= c < E_.shape[1]) or E_[r, c] > 0: return t
+    return 12.
 used = sorted({i for r in runs for i in r['lanes']}); S, on = [], {}; far = []
 for x, y in B['stops']['at']:
-    q = np.array([x, y], float); o = sorted((near(i, q)[0], i) for i in used if near(i, q)[0] < 45 and long[i] > 38)
+    q = np.array([x, y], float); o = sorted((near(i, q)[0], i) for i in used if i in LEFT and near(i, q)[0] < 45 and long[i] > 38)
     if not o: far.append([x, y]); continue
     done = set()
     for d, i in o:
-        way_ = (NET[i][6], NET[i][0]) # each direction of a street once, in its left lane (the last one of those beside each other lies left)
+        way_ = (NET[i][6], NET[i][0]) # each direction of a street once, in its left lane
         if way_ in done or d > o[0][0] + 14: continue
-        same = [k for k in used if (NET[k][6], NET[k][0]) == way_]
-        def out(k): p = pts[k]; e = p[-1] - p[0]; v = pts[i][0] - p[0]; return float((e[0] * v[1] - e[1] * v[0]) / np.hypot(*e))
-        k = min(same, key=out) if len(same) > 1 else i; side = near(k, q)[1]; s = float(np.clip(side, min(18, long[k] / 2), max(long[k] - 22, long[k] / 2)))
+        k = i; side = near(k, q)[1]; s = float(np.clip(side, min(18, long[k] / 2), max(long[k] - 22, long[k] / 2)))
+        s = min((v for v in np.arange(8., long[k] - 4, 2.) if max(kerb_(k, v - b) for b in (0, 3, 6)) < 5), key=lambda v: abs(v - s), default=s) # where the lane runs beside the kerb, not beside the open mouth of a junction
         if any(a['lane'] == k and abs(a['s'] - s) < 60 for a in S): done.add(way_); continue
         done.add(way_); S.append({'lane': int(k), 's': round(s, 1), 'edge': way_, 'at': [round(float(np.interp(s, np.r_[0, np.cumsum(seg[k])], pts[k][:, c])), 1) for c in (0, 1)]})
 for r in runs:

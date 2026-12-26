@@ -42,7 +42,7 @@ func _ready() -> void:
 		city = City.new(); add_child(city)
 		traffic = Traffic.new(city)
 		if city.bare and DisplayServer.get_name() != "headless" and not args.has("vehicle"): fleet = ["car"] ## the checks still try all of them
-		_park()
+		City.busy = City.taken_at(float(args.get("hour", 9.5))); _park()
 		if args.has("at"): var q: PackedFloat64Array = args.at.split_floats(","); start = Vector3(q[0], 0, q[1])
 		city.fetch(start); start.y = city.height(start.x, start.z) + 0.2
 	for i in fleet.size():
@@ -84,6 +84,7 @@ func _ready() -> void:
 		traffic.fill(); crowd.fill()
 	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
 	menu = Menu.new(self); add_child(menu)
+	if city and (args.has("tour") or args.has("shots")): add_child(Tour.new(self))
 	if plays: Settings.apply(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if plays and not straight and args.is_empty(): run(false); menu.open("start")
 	straight = false
@@ -108,7 +109,7 @@ func _park() -> void:
 	var l: Array = []
 	for i in traffic.lanes.size():
 		var q: Array = traffic.info[i]; var p := traffic.lanes[i]
-		if q[2] > 2 or p.long < 50: continue
+		if q[2] > 2 or p.long < 35: continue
 		l.append([p.p[p.p.size() / 2].length(), i])
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for k: Array in l:
@@ -116,10 +117,10 @@ func _park() -> void:
 		while s < p.long - 9 and _homes.size() < fleet.size():
 			var long: float = 13.0 if fleet[_homes.size()].begins_with("bus") else 8.0 if fleet[_homes.size()] == "tanker" else 6.0
 			var q := traffic._point(p, s + long / 2); var d := (traffic._point(p, s + long / 2 + 1) - traffic._point(p, s + long / 2 - 1)).normalized(); var side := Vector2(d.y, -d.x); var out := 1.0
-			while out < 11.0 and city.edge(q.x + side.x * out, q.y + side.y * out) < 1.75: out += 0.25
+			while out < 11.0 and city.edge(q.x + side.x * out, q.y + side.y * out) < 2.65: out += 0.25
 			var at := q + side * out
 			if s + long < p.long - 9 and not _free_at(at, d, long): s += 3; continue
-			if s + long < p.long - 9: _homes.append(Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(at.x, at.y) + Vector3(0, 0.06, 0)))
+			if s + long < p.long - 9: _homes.append(Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(at.x, at.y) + Vector3(0, 0.06, 0))); city.keep_free(at, long / 2 + 1.0)
 			if _homes.size() == mini(2, fleet.size()): var w := at + side * 1.6; start = Vector3(w.x, 0, w.y); _ahead = Vector3(d.x, 0, d.y)
 			s += long
 		if _homes.size() >= fleet.size(): return
@@ -129,7 +130,7 @@ func _free_at(at: Vector2, d: Vector2, long: float) -> bool: ## beside the stree
 	var y := city.height(at.x, at.y)
 	for k: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
 		var p := at + d * long * k; var h := city.height(p.x, p.y)
-		if city.edge(p.x, p.y) < 1.5 or city.edge(p.x, p.y, 1) < 1.85 or absf(h - y) > 0.12 * long * absf(k) + 0.1 or _footpath_near(p): return false
+		if city.edge(p.x, p.y) < 2.4 or city.edge(p.x, p.y, 1) < 1.45 or absf(h - y) > 0.12 * long * absf(k) + 0.1 or _footpath_near(p): return false
 	return true
 
 func _footpath_near(at: Vector2) -> bool: ## people walk there: nothing is parked in their way
@@ -157,6 +158,12 @@ func get_in(v: Vehicle) -> void:
 	v.freeze = false
 	player.get_in(v)
 	if player.vehicle: me = v; cam.who = v; cam.jump()
+
+## One of the vehicles parked in front of the houses becomes a real one.
+func _take_parked() -> void:
+	var q := city.take_parked(player._base.origin)
+	if q.is_empty(): return
+	var v := Vehicle.make(q[0]); v.add_to_group("vehicles"); add_child(v); v.put(q[1].translated(Vector3(0, 0.05, 0))); v.handbrake = true; get_in(v)
 
 func get_out() -> void:
 	if not player.get_out(): return
@@ -206,6 +213,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("door"):
 		if me: get_out()
 		elif player.near(): get_in(player.near())
+		elif city and player.state == Person.WALK: _take_parked()
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9: if (e.physical_keycode - KEY_0 + 9) % 10 < fleet.size(): take(fleet[(e.physical_keycode - KEY_0 + 9) % 10])
 	elif e.is_action_pressed("view"): cam.above = not cam.above
 	elif e.is_action_pressed("reset") and not me: _to_start() # on foot: back to the start
@@ -230,6 +238,7 @@ func _physics_process(dt: float) -> void:
 		player.run = Input.is_action_pressed("run")
 		return
 	if args.has("drive") and city: _steer(); return
+	if args.has("tour"): return
 	if args.has("drive"): me.gas = 0.8; me.turn = clampf((-2.2 - me.global_position.x) * 0.15 + me.global_basis.z.x * 1.5, -1, 1); return
 	me.gas = Input.get_action_strength("gas") - Input.get_action_strength("back")
 	me.turn = Input.get_action_strength("right") - Input.get_action_strength("left")

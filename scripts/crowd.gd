@@ -104,8 +104,10 @@ func _length(at: Vector3) -> float: # metres of street within reach, from the la
 ## As many people as wanted: more come, or the last ones go.
 func fit() -> void:
 	var was := goal; if traffic and not _spots.is_empty(): _plan()
+	var at := _at(); var were := all.size()
+	for p: Person in all.duplicate(): if p.where().distance_to(at) > REACH: _gone(p) # after a jump to another place those of the old one do not count
 	while all.size() > goal: _gone(all[-1])
-	if was > goal: traffic._gather() # it must not look at those who are gone
+	if was > goal or all.size() < were: traffic._gather() # it must not look at those who are gone
 	for go in goal: if all.size() < goal: _come(true)
 
 func _gone(p: Person) -> void:

@@ -34,6 +34,23 @@ var driven := false ## somebody sits in it: the engine is heard
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
 
+static var _still := {}
+## For those that only stand there: the whole vehicle as one mesh, half its size, and a box for the physics.
+static func still(vehicle_id: String) -> Array:
+	if not _still.has(vehicle_id):
+		var v := make(vehicle_id); var by := {}
+		for m: MeshInstance3D in v._look.find_children("*", "MeshInstance3D", true, false):
+			var t := m.transform; var up := m.get_parent(); while up != v._look: t = up.transform * t; up = up.get_parent()
+			for i in m.mesh.get_surface_count(): var k: Material = m.material_override if m.material_override else m.mesh.surface_get_material(i); _tool(by, k).append_from(m.mesh, i, t)
+		var out := ArrayMesh.new()
+		for k: Material in by: by[k].commit(out); out.surface_set_material(out.get_surface_count() - 1, k)
+		var b := BoxShape3D.new(); b.size = Vector3(v._half.x * 2, v._half.y - 0.1, v._half.z * 2); _still[vehicle_id] = [out, v._half, b.get_rid(), b]; v.free()
+	return _still[vehicle_id]
+
+static func _tool(by: Dictionary, k: Material) -> SurfaceTool:
+	if not by.has(k): by[k] = SurfaceTool.new(); by[k].begin(Mesh.PRIMITIVE_TRIANGLES)
+	return by[k]
+
 static func make(vehicle_id: String) -> Vehicle:
 	var v := Vehicle.new()
 	v.id = vehicle_id

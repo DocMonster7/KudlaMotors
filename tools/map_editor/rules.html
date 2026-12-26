@@ -4,7 +4,7 @@
 <table id="rules"></table><p><button id="add">Add a rule</button></p><h2>Numbers for building</h2><table id="build"></table>
 <p style="margin-top:24px"><button class="go" id="save">Save</button><span id="msg"></span></p></main>
 <script>
-const K = ['road', 'kerb', 'footpath', 'divider', 'house', 'tree', 'lamp'], $ = i => document.getElementById(i), E = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e }; let D, last
+const K = ['road', 'kerb', 'footpath', 'divider', 'house', 'wall', 'drain', 'tree', 'lamp'], $ = i => document.getElementById(i), E = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e }; let D, last
 const pick = (r, k, l) => { const s = E('select', { onchange: () => { r[k] = s.value; changed() } }, ...l.map(v => new Option(v, v, false, v == r[k]))); return s }
 const num = (o, k) => { const i = E('input', { type: 'number', step: .05, min: 0, value: o[k], oninput: () => { o[k] = i.value === '' ? null : +i.value; changed() } }); return i }
 function changed() { $('msg').className = ''; $('msg').textContent = 'Not saved yet' }
@@ -15,7 +15,7 @@ function draw() {
     const m = last?.rules[r.id], seen = !m ? E('small', { textContent: 'not measured yet' }) : E('small', { className: m.broken.length ? 'bad' : 'good', textContent: m.broken.length ? `broken at ${new Set(m.broken.map(b => b[0])).size} of ${last.places} places` : `kept, ${m.measured} measured` })
     return E('tr', { className: r.on ? '' : 'off' }, E('td', {}, on), E('td', { style: 'width:36%' }, says, r.builder ? '' : E('small', { textContent: 'Only measured: a new number here does not change how the city is built' })), E('td', {}, pick(r, 'what', K)), E('td', {}, way), E('td', {}, num(r, k)), E('td', {}, pick(r, 'to', [...K, 'ground'])), E('td', {}, seen), E('td', {}, E('button', { textContent: 'Remove', onclick: () => { D.rules.splice(i, 1); changed(); draw() } })))
   }))
-  $('build').replaceChildren(...Object.values(D.build).map(b => E('tr', {}, E('td', { textContent: b.says }), E('td', {}, num(b, 'value')))))
+  $('build').replaceChildren(...Object.values(D.build).map(b => E('tr', {}, E('td', { textContent: b.says }), E('td', {}, ...(Array.isArray(b.value) ? b.value.map((_, i) => num(b.value, i)) : [num(b, 'value')])))))
 }
 $('add').onclick = () => { D.rules.push({ id: 'r-' + Date.now().toString(36), says: 'New rule', what: 'tree', to: 'lamp', min: 2, on: true }); changed(); draw() }
 $('save').onclick = async () => { const r = await fetch('/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(D) }).catch(() => 0), ok = r && r.ok; $('msg').className = ok ? 'good' : 'bad'; $('msg').textContent = ok ? 'Saved' : 'Not saved: ' + (r ? (await r.json()).error : 'the editor is closed') }

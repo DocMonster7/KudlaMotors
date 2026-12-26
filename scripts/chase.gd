@@ -37,6 +37,14 @@ func _process(dt: float) -> void:
 	if who is Vehicle and _own and _idle > 2.0 and absf(who.speed) > 2.0: _own = false
 	_place(1.0 - exp(-dt * 5.0))
 
+var _near := 0.0
+## Somebody stands where the camera would be: then it looks from higher up. 1: a bus or lorry, from above and close by. 0.4: something low.
+func _behind(v: Vehicle, a: Vector3, b: Vector3) -> float:
+	var out := 0.0
+	for o: Vehicle in get_tree().get_nodes_in_group("vehicles"):
+		if o == v or o.global_position.distance_squared_to(a) > 400: continue
+		var h := o.half(); h.y = maxf(h.y, 1.75); var t := o.global_transform.affine_inverse(); if AABB(Vector3(-h.x, 0, -h.z), Vector3(h.x * 2, h.y, h.z * 2)).grow(0.3).intersects_segment(t * a, t * b): out = maxf(out, 1.0 if h.y >= 1.9 else 0.4)
+	return out
 func _place(k: float) -> void:
 	var v := who as Vehicle
 	var t := v.get_global_transform_interpolated() if v else (who as Player).seen()
@@ -54,6 +62,8 @@ func _place(k: float) -> void:
 			var want := t.basis.z
 			if v.linear_velocity.length() > 4 and v.speed > 0: want = want * 0.6 - v.linear_velocity.normalized() * 0.4
 			yaw = lerp_angle(yaw, atan2(want.x, want.z), k); pitch = lerpf(pitch, _usual(), k)
+	_near = lerpf(_near, _behind(v, look, look + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * (far_off + 0.6)) if v else 0.0, 1.0 if k >= 1.0 else minf(1.0, k * 1.6))
+	var pitch := lerpf(pitch, maxf(pitch, 0.95), _near); far_off = lerpf(far_off, minf(far_off, 3.9 + (v.half().z - 1.8 if v else 0.0)), _near)
 	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(look, look + back * (far_off + 0.3), Vehicle.LAYER_WORLD))
 	if not h.is_empty(): far_off = maxf(0.4, look.distance_to(h.position) - 0.3)

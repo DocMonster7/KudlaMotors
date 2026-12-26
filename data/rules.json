@@ -1,16 +1,25 @@
 {
- "about": "The rules for the city. tools/make_city.py builds by them and tests/audit.gd measures them in the running game. Change them here or in the map editor (button Rules). what, to: road, kerb, footpath, divider, house, tree, lamp. min, max: metres between the two. on: false switches a rule off. builder: true means that the builder follows the number; the others are only measured.",
+ "about": "The rules for the city. tools/make_city.py builds by them and tests/audit.gd measures them in the running game. Change them here or in the map editor (button Rules). what, to: road, kerb, footpath, divider, house, wall, drain, tree, lamp. min, max: metres between the two. on: false switches a rule off. builder: true means that the builder follows the number; the others are only measured.",
  "build": {
   "divider_widens": {"says": "A divider makes the road wider by this part of its width on each side", "value": 0.5},
   "divider_width": {"says": "Width of a divider that nobody measured, metres", "value": 0.55},
   "kerb_width": {"says": "Width of the kerb, metres", "value": 0.2},
-  "lamp_every": {"says": "Lamps on dividers that nobody recorded stand this far apart, metres", "value": 23.5}
+  "lamp_every": {"says": "Lamps on dividers that nobody recorded stand this far apart, metres", "value": 23.5},
+  "drain_width": {"says": "Width of the covered drain behind the kerb of a main road, metres. Recorded ones: 0.65 to 1.15", "value": 1.0},
+  "inlet_every": {"says": "An opening for the water in the kerb at least every so many metres (IRC:SP:50-2013: 30 at most)", "value": 30},
+  "wall_small_street": {"says": "On small streets the wall or the houses begin so many metres beside the road", "value": 1.5},
+  "car_bay": {"says": "Parking place for a car: width and length in metres (IRC:SP:12-2015)", "value": [2.5, 5.0]},
+  "bike_bay": {"says": "Parking place for a bike or scooter: width and length in metres", "value": [1.0, 2.0]},
+  "parking_from_crossing": {"says": "No parking so many metres from a zebra crossing (IRC:SP:12-2015)", "value": 8}
  },
  "rules": [
   {"id": "kerb-road", "says": "The kerb begins where the road ends", "what": "kerb", "to": "road", "max": 0.1, "on": true},
   {"id": "footpath-kerb", "says": "A footpath begins at the kerb, without a gap", "what": "footpath", "to": "kerb", "max": 0.1, "on": true},
   {"id": "house-road", "says": "No house on the road", "what": "house", "to": "road", "min": 0.2, "on": true, "builder": true},
-  {"id": "house-kerb", "says": "No house on the kerb", "what": "house", "to": "kerb", "min": 0.02, "on": true, "builder": true},
+  {"id": "house-kerb", "says": "Houses stand at least 5 m behind the kerb of a main road, with room to park in front", "what": "house", "to": "kerb", "min": 5.0, "on": true, "builder": true},
+  {"id": "wall-kerb", "says": "The wall that marks where houses begin stands at least 5 m behind the kerb of a main road", "what": "wall", "to": "kerb", "min": 5.0, "on": true},
+  {"id": "wall-road", "says": "No wall on the road", "what": "wall", "to": "road", "min": 0.5, "on": true},
+  {"id": "kerb-drain", "says": "Behind the kerb of a main road runs a covered drain, or a footpath with the drain under it", "what": "kerb", "to": "drain", "max": 0.1, "on": true},
   {"id": "tree-road", "says": "Trees keep 1 m away from the road", "what": "tree", "to": "road", "min": 1.0, "on": true, "builder": true},
   {"id": "tree-kerb", "says": "Trees keep 1 m away from the kerb", "what": "tree", "to": "kerb", "min": 1.0, "on": true, "builder": true},
   {"id": "lamp-road", "says": "A lamp stands on a divider or beside the road, never in a lane", "what": "lamp", "to": "road", "min": 0.1, "except": "divider", "on": true},
