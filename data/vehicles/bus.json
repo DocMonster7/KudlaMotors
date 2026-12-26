@@ -1,5 +1,7 @@
 {
  "name": "City bus",
+ "make": "Ashoka Layland",
+ "type": "Wiking",
  "source": "mass, power, gears, steering: Mangaluru in 3D, content/vehicles.json (MIT). Wheel places, springs, centre of mass, tyre grip: estimated here. The model is our own, tools/make_vehicles.py",
  "size_m": [9.2, 2.34, 2.91],
  "size_like": "Tata Starbus, 9 m; height from the 7 m one (length, width without mirrors, height)",
@@ -28,5 +30,6 @@
  ],
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.55},
  "camera": [13.5, 4.6],
- "model": {"file": "res://models/vehicles/bus.glb", "scale": [0.975, 0.9094, 0.8574], "wheel_scale": [0.975, 0.883, 0.883]}
+ "model": {"file": "res://models/vehicles/bus.glb", "scale": [0.975, 0.9094, 0.8574], "wheel_scale": [0.975, 0.883, 0.883]},
+ "plates": [[0.0,0.62,-4.47,0.5,0.12,180.0,0.0,false],[0.0,0.64,4.47,0.34,0.2,0.0,0.0,true]]
 }

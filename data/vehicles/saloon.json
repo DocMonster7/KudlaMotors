@@ -1,8 +1,10 @@
 {
- "name": "Saloon",
- "source": "all numbers are chosen for the game, none is measured on a real vehicle; wheel places from the model",
- "size_m": [3.995, 1.735, 1.52],
- "size_like": "Maruti Suzuki Dzire (length, width without mirrors, height)",
+ "name": "Old sedan",
+ "make": "Toyola",
+ "type": "Corola",
+ "source": "size: about as the real kind; all other numbers are chosen for the game; wheel places from the model",
+ "size_m": [4.27, 1.685, 1.38],
+ "size_like": "sedan of the 1990s",
  "mass_kg": 1150,
  "power_w": 66000,
  "gear_top_speeds_mps": [9, 17, 27, 38],
@@ -14,20 +16,21 @@
  "front_area_m2": 0.75,
  "tyre_grip": 0.92,
  "roll_help": 0.32,
- "centre_of_mass": [0, 0.329, -0.117],
+ "centre_of_mass": [0, 0.329, -0.182],
  "spring_hz": 1.6,
  "damping": 0.34,
  "wheels": [
-  {"at": [-0.652, -1.085], "radius": 0.209, "width": 0.339, "part": "wheel-front-left", "steers": true, "drives": true},
-  {"at": [0.652, -1.085], "radius": 0.209, "width": 0.339, "part": "wheel-front-right", "steers": true, "drives": true},
-  {"at": [-0.652, 1.118], "radius": 0.209, "width": 0.339, "part": "wheel-back-left", "handbrake": true},
-  {"at": [0.652, 1.118], "radius": 0.209, "width": 0.339, "part": "wheel-back-right", "handbrake": true}
+  {"at": [-0.711, -1.308], "radius": 0.3, "width": 0.211, "part": "wheel-front-left", "steers": true, "drives": true},
+  {"at": [0.711, -1.308], "radius": 0.3, "width": 0.211, "part": "wheel-front-right", "steers": true, "drives": true},
+  {"at": [-0.711, 1.139], "radius": 0.3, "width": 0.211, "part": "wheel-back-left", "handbrake": true},
+  {"at": [0.711, 1.139], "radius": 0.3, "width": 0.211, "part": "wheel-back-right", "handbrake": true}
  ],
  "solid": [
-  [1.735, 0.475, 3.995, 0.0, 0.456, 0.0],
-  [1.481, 0.665, 2.319, 0.0, 1.001, 0.244]
+  [1.685, 0.552, 4.27, 0, 0.483, 0],
+  [1.567, 0.621, 2.258, 0, 1.069, 0.49]
  ],
- "model": {"file": "res://models/vehicles/saloon.glb", "scale": [0.8463, 0.6333, 0.9744], "wheel_scale": [0.8463, 0.7856, 0.7856]},
+ "model": {"file": "res://models/vehicles/saloon.glb", "picture": "res://models/vehicles/saloon.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
- "camera": [6.7, 2.8]
+ "camera": [6.7, 2.8],
+ "plates": [[0.0,0.58,-2.115,0.5,0.12,180.0,-34.3,false],[0.0,0.52,2.14,0.5,0.12,0.0,-2.4,false]]
 }

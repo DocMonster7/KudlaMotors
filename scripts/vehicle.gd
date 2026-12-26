@@ -24,6 +24,10 @@ var _gas := 0.0
 var _shift := 0.0
 var _quiet := 0.0 ## how long it has stood still
 var _half := Vector3.ONE
+var line := -1 ## which line of the list of all vehicles it is (scripts/register.gd): its make, its paint, its number
+var _plates: Array[MeshInstance3D] = []
+var _painted: Array[MeshInstance3D] = []
+static var _looks := {} ## the material of each kind
 var _parts := {} ## wheels of a ready-made model, by name
 var _look := Node3D.new() ## everything one sees; on two wheels it leans
 var _rider: Node3D ## somebody of the traffic who sits in it
@@ -40,12 +44,29 @@ static func still(vehicle_id: String) -> Array:
 	if not _still.has(vehicle_id):
 		var v := make(vehicle_id); var by := {}
 		for m: MeshInstance3D in v._look.find_children("*", "MeshInstance3D", true, false):
+			if m in v._plates: continue
 			var t := m.transform; var up := m.get_parent(); while up != v._look: t = up.transform * t; up = up.get_parent()
 			for i in m.mesh.get_surface_count(): var k: Material = m.material_override if m.material_override else m.mesh.surface_get_material(i); _tool(by, k).append_from(m.mesh, i, t)
 		var out := ArrayMesh.new()
 		for k: Material in by: by[k].commit(out); out.surface_set_material(out.get_surface_count() - 1, k)
-		var b := BoxShape3D.new(); b.size = Vector3(v._half.x * 2, v._half.y - 0.1, v._half.z * 2); _still[vehicle_id] = [out, v._half, b.get_rid(), b]; v.free()
+		var b := BoxShape3D.new(); b.size = Vector3(v._half.x * 2, v._half.y - 0.1, v._half.z * 2); _still[vehicle_id] = [out, v._half, b.get_rid(), b, v.spec.get("plates", [])]; v.signed_off(); v.free()
 	return _still[vehicle_id]
+
+static func plate_at(q: Array) -> Transform3D: return Transform3D(Basis.from_euler(Vector3(deg_to_rad(q[6]), deg_to_rad(q[5]), 0)), Vector3(q[0], q[1], q[2]))
+## It becomes one of the vehicles in the list; which one can be said.
+func register(which := -1) -> void:
+	if which >= 0: signed_off(); line = which; Register.hold(line)
+	if line < 0: line = Register.take(id)
+	if line < 0: return
+	for m in _plates: Register.write(m, line)
+	var c := Register.paint(line); for m in _painted: m.set_instance_shader_parameter("paint", c)
+func signed_off() -> void:
+	if line >= 0: Register.give_back(line); line = -1
+func title() -> String: return Register.say(line) if line >= 0 else spec.name
+## The material with all colours of this kind.
+static func look(which: String, picture: String) -> ShaderMaterial:
+	if not _looks.has(which): var k := ShaderMaterial.new(); k.shader = load("res://scripts/vehicle.gdshader"); k.set_shader_parameter("picture", load(picture)); _looks[which] = k
+	return _looks[which]
 
 static func _tool(by: Dictionary, k: Material) -> SurfaceTool:
 	if not by.has(k): by[k] = SurfaceTool.new(); by[k].begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -87,6 +108,9 @@ func _build() -> void:
 	for l in spec.get("look", []):
 		Style.add(_look, Style.block(Vector3(l[0], l[1], l[2]), l[6], l[7], l[8]), l[9], Vector3(l[3], l[4], l[5]))
 	_build_wheels()
+	for q: Array in spec.get("plates", []): # [x, y, z, width, height, turned round the upright axis, tipped back, in two rows]
+		var m := Register.plate(Vector2(q[3], q[4]), q[7]); m.transform = plate_at(q); _look.add_child(m); _plates.append(m)
+	register()
 	_engine = _sound(spec.sound.file)
 	_skid = _sound("res://sounds/skid.ogg")
 
@@ -98,18 +122,19 @@ func _build_model() -> void:
 		for w in spec.wheels:
 			if not w.has("part"): continue
 			var q: MeshInstance3D = n.find_child(w.part, true, false)
-			parts[w.part] = Style.in_one([[q.mesh, Transform3D()]]); q.get_parent().remove_child(q); q.free()
+			parts[w.part] = q.mesh if spec.model.has("picture") else Style.in_one([[q.mesh, Transform3D()]]); q.get_parent().remove_child(q); q.free()
 		var all := []
 		for q: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 			var t := q.transform; var up := q.get_parent()
 			while up is Node3D and up != n: t = up.transform * t; up = up.get_parent()
 			all.append([q.mesh, t])
-		_models[id] = { "body": Style.in_one(all), "parts": parts }
+		_models[id] = { "body": all[0][0] if spec.model.has("picture") else Style.in_one(all), "parts": parts }
 		n.free()
 	_parts = _models[id].parts
 	var m := MeshInstance3D.new()
 	m.mesh = _models[id].body
 	m.transform = Transform3D(Basis(Vector3.UP, PI).scaled(_size("scale")), Vector3.ZERO)
+	if spec.model.has("picture"): m.material_override = look(id, spec.model.picture); _painted.append(m)
 	_look.add_child(m)
 
 ## The model is stretched to the size of the real vehicle: size_m in its file. Wheels stay round.
@@ -163,6 +188,7 @@ func _build_wheels() -> void:
 			var own := MeshInstance3D.new()
 			own.mesh = _parts[w.part]
 			own.transform = Transform3D(Basis(Vector3.UP, PI).scaled(_size("wheel_scale")), Vector3(-w.at[0] if w.has("middle") else 0.0, 0, 0))
+			if spec.model.has("picture"): own.material_override = look(id, spec.model.picture)
 			roll.add_child(own)
 		elif not w.has("hidden"): _plain_wheel(roll, w)
 		wheels.append({ "at": Vector3(w.at[0], w.radius, w.at[1]), "r": float(w.radius), "steers": w.get("steers", false), "pull": (1.0 / driven if w.get("drives", false) else 0.0), "hand": w.get("handbrake", false),
