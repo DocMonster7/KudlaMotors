@@ -37,4 +37,7 @@ func _run() -> void:
 				if c.near and t.city.edge(c.v.global_position.x, c.v.global_position.z) > 0.3 - c.half: wrong += 1; worst = maxf(worst, t.city.edge(c.v.global_position.x, c.v.global_position.z) + c.half); who_ = "%s lane %d" % [c.v.id, c.path.lane]
 		for c in t.cars: var g: String = Traffic.GROUP.get(c.v.id, "car"); kinds[g] = kinds.get(g, 0) + 1
 		out.append({ "at": [q.x, -q.y], "street": t.street(i), "rank": t.info[i][2], "date": date, "hour": h, "goal": goal, "real": real, "seen": n / 12.0, "went": went / 12.0, "should": should / 12.0, "kinds": kinds, "standing": slow / maxf(n, 1.0), "off_road": wrong, "over": worst, "people": folk, "people_goal": folk_goal, "people_real": folk_real, "in_road": in_road, "in_house": in_house, "where": where_, "off_line": off_line, "buses": buses, "buses_should": bus_should, "who": who_, "stuck": stuck, "rain": f.rain(t.now) })
-	DirAccess.make_dir_recursive_absolute("res://" + str(a.get("out", "build/traffic"))); var o := FileAccess.open("res://%s/%d.json" % [a.get("out", "build/traffic"), int(a.get("seed", 1))], FileAccess.WRITE); o.store_string(JSON.stringify(out)); o.close(); print("wrote ", out.size()); quit()
+		_keep(out, a) # after every place: what is measured stays, also when the time is up
+	print("wrote ", out.size()); quit()
+func _keep(out: Array, a: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute("res://" + str(a.get("out", "build/traffic"))); var o := FileAccess.open("res://%s/%d.json" % [a.get("out", "build/traffic"), int(a.get("seed", 1))], FileAccess.WRITE); o.store_string(JSON.stringify(out)); o.close()
