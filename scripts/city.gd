@@ -56,16 +56,17 @@ func _init() -> void:
 	for i in _h.size(): _h[i] = raw.decode_s16(i * 2) * 0.01
 	hidden = [] if "--everything" in OS.get_cmdline_user_args() else info.get("hidden", [])
 	bare = "people" in hidden
-	var img := Image.new(); img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin")); img.convert(Image.FORMAT_RGB8); _paint = img.get_data(); _pw = img.get_width(); _img = img
+	var img := Image.new(); img.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://data/city/ground.bin")); img.convert(Image.FORMAT_RGBA8); _paint = img.get_data(); _pw = img.get_width(); _img = img
 	_houses = {} if "houses" in hidden else _json("buildings"); _foot = _json("footpaths"); net = _json("net")
 	var t := _json("things")
 	walks = t.walk + t.side; footpaths = t.walk.size(); zebra = t.zebra; barricades = t.barricades
-	for k in ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs"]:
-		if k in hidden or (k == "kit" and "houses" in hidden): continue
+	for k in ["trees", "lamps", "poles", "kit", "stops", "zebra", "dash", "walls", "dividers", "kerbs", "drains", "inlets", "lids", "bays", "front"]:
+		if k in hidden or (k == "kit" and "houses" in hidden) or (k == "front" and not "houses" in hidden): continue # the wall stands where the houses begin, as long as there are none
 		for q: Array in t[k]:
 			var p := Vector2(q[1], q[2]) if k in ["trees", "kit"] else Vector2(q[3][0], q[3][1]) if k in ["walls", "dividers"] else Vector2(q[0], q[1])
 			_put(_square(Vector3(p.x, 0, -p.y)), k, q)
 			if k == "trees": _tree_at.get_or_add(Vector2i(floori(p.x / 8), floori(-p.y / 8)), []).append(Vector2(p.x, -p.y))
+	for q: Array in t.drops: for i in range(floori((q[0] - 3) / 8), floori((q[0] + 3) / 8) + 1): for j in range(floori((-q[1] - 3) / 8), floori((-q[1] + 3) / 8) + 1): _low.get_or_add(Vector2i(i, j), []).append(Vector2(q[0], -q[1]))
 	if not "poles" in hidden: for w: Array in t.wires: var a: Array = t.poles[w[0]]; _put(_square(Vector3(a[0], 0, -a[1])), "wires", [a, t.poles[w[1]]])
 
 static func _json(id: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://data/city/%s.json" % id))
@@ -84,8 +85,25 @@ func height(x: float, z: float) -> float:
 ## How far away is the street? 5 m at most, minus is on it. The same numbers from which the street is painted.
 func edge(x: float, z: float, what := 0) -> float: # what: 0 street, 1 house (up to 2 m)
 	var u := x - _x0 - 0.5; var w := z + _y0 + _n.y * _ch - 0.5; var i := floori(u); var j := floori(w); u -= i; w -= j
-	var g := func(a: int, b: int) -> float: var k := (clampi(b, 0, _paint.size() / _pw / 3 - 1) * _pw + clampi(a, 0, _pw - 1)) * 3 + what; return (_paint[k] - 128) / 127.0 * (2.0 if what == 1 else 5.0)
+	var g := func(a: int, b: int) -> float: var k := (clampi(b, 0, _paint.size() / _pw / 4 - 1) * _pw + clampi(a, 0, _pw - 1)) * 4 + what; return (_paint[k] - 128) / 127.0 * (2.0 if what == 1 else 5.0)
 	return lerpf(lerpf(g.call(i, j), g.call(i + 1, j), u), lerpf(g.call(i, j + 1), g.call(i + 1, j + 1), u), w)
+## Metres from the side of the nearest divider, minus is on it. 9 if there is none so near.
+func divider(x: float, z: float) -> float:
+	if _split.is_empty():
+		_split[Vector2i(-9999, 0)] = []
+		for sq: Vector2i in _in: for q: Array in _in[sq].get("dividers", []): for i in range(0, q[3].size() - 2, 2):
+			var a := Vector2(q[3][i], -q[3][i + 1]); var b := Vector2(q[3][i + 2], -q[3][i + 3]); var r := Rect2(a, Vector2.ZERO).expand(b).grow(5)
+			for u in range(floori(r.position.x / 8), floori(r.end.x / 8) + 1): for w in range(floori(r.position.y / 8), floori(r.end.y / 8) + 1): _split.get_or_add(Vector2i(u, w), []).append([a, b, q[0] / 2.0])
+	var e := 9.0; var p := Vector2(x, z)
+	for q: Array in _split.get(Vector2i(floori(x / 8), floori(z / 8)), []): e = minf(e, Geometry2D.get_closest_point_to_segment(p, q[0], q[1]).distance_to(p) - q[2])
+	return e
+var _split := {}
+var _low := {} ## where the kerb goes down so that one can drive in, by squares of 8 m
+## So high is the kerb, and the cover of the drain behind it: low where one drives in to park.
+func _step(p: Vector2) -> float:
+	var y := KERB
+	for q: Vector2 in _low.get(Vector2i(floori(p.x / 8), floori(p.y / 8)), []): y = minf(y, lerpf(0.03, KERB, smoothstep(1.7, 2.5, q.distance_to(p))))
+	return y
 ## So much may stick out from a wall before it hangs over the kerb: roofs, awnings, balconies.
 func _room(a: Vector3, c: Vector3, o: Vector3) -> float:
 	var n := maxi(1, ceili(a.distance_to(c))); var e := 5.0
@@ -173,7 +191,7 @@ func _choose(sq: Vector2i) -> void:
 	_at = sq
 	var far := func(q: Vector2i) -> int: return maxi(absi(q.x - sq.x), absi(q.y - sq.y))
 	for q: Vector2i in _base.keys(): if far.call(q) > see + 1: _base[q].queue_free(); _base.erase(q)
-	for q: Vector2i in _more.keys(): if far.call(q) > NEAR + 1: _more[q].queue_free(); _more.erase(q)
+	for q: Vector2i in _more.keys(): if far.call(q) > NEAR + 1: _more[q].queue_free(); _more.erase(q); _parked.erase(q)
 	_wanted.clear()
 	for r in see + 1:
 		for x in range(-r, r + 1):
@@ -232,7 +250,7 @@ func _finish(d: Array) -> void: # on the main thread: meshes go to the graphics 
 		body.collision_layer = Vehicle.LAYER_WORLD; body.collision_mask = 0; body.physics_material_override = _mats.skin
 		var c := CollisionShape3D.new(); var s := ConcavePolygonShape3D.new()
 		s.set_faces(r.solid); c.shape = s
-		body.add_child(c); n.add_child(body)
+		body.add_child(c); n.add_child(body); _stand(n, q, r.get("cars", []))
 	var into: Dictionary = _more if k[1] else _base
 	if into.has(q): into[q].queue_free()
 	into[q] = n
@@ -274,7 +292,7 @@ func _make_base(sq: Vector2i) -> Dictionary:
 	var house := Soup.new()
 	for b: Array in _houses.get("%d,%d" % [sq.x, sq.y], []): house.now("house"); _house(house, b, o)
 	var foot := Soup.new()
-	foot.now("footpath"); _footpath(foot, sq, o, false); foot.now("kerb"); _kerbs(foot, sq, o); foot.now("divider"); _dividers(foot, sq, o)
+	foot.now("footpath"); _footpath(foot, sq, o, false); foot.now("kerb"); _kerbs(foot, sq, o); foot.now("divider"); _dividers(foot, sq, o); foot.now("drain"); _drains(foot, sq, o); foot.now("wall"); _front(foot, sq, o)
 	var paint := Soup.new()
 	for q: Array in _in.get(sq, {}).get("dash", []): _strip(paint, Vector2(q[0], -q[1]), Vector2(q[2], -q[3]), q[4] if q.size() > 4 else 0.06, o)
 	for q: Array in _in.get(sq, {}).get("zebra", []):
@@ -392,7 +410,7 @@ func _make_more(sq: Vector2i) -> Dictionary:
 		for i in range(0, l.size() - 2, 2):
 			var a := on_ground(l[i], -l[i + 1]) - o; var b := on_ground(l[i + 2], -l[i + 3]) - o; var n := maxi(1, ceili(a.distance_to(b) / 6.0))
 			for k in n: _fence(s, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), q[0], q[1], col, kind != 0, o)
-	var hard := Soup.new(); _kerbs(hard, sq, o); _dividers(hard, sq, o); s.solid.append_array(hard.solid) # they are drawn with the ground, so that one sees them from afar
+	var hard := Soup.new(); _kerbs(hard, sq, o); _dividers(hard, sq, o); _drains(hard, sq, o); _front(hard, sq, o); s.solid.append_array(hard.solid) # they are drawn with the ground, so that one sees them from afar
 	for q: Array in here.get("dividers", []): # plants in the wide ones
 		if int(q[2]) == 1 and q[0] >= 0.9:
 			for i in range(0, q[3].size() - 2, 2):
@@ -405,7 +423,8 @@ func _make_more(sq: Vector2i) -> Dictionary:
 			for i in 6: for e in [i, i + 1]: var u: float = e / 6.0; wires.append(a.lerp(b, u) + Vector3(x, 7.45 - sag * 4 * u * (1 - u), 0))
 	var lines := []
 	if not wires.is_empty(): lines.resize(Mesh.ARRAY_MAX); lines[Mesh.ARRAY_VERTEX] = wires
-	return { "meshes": [["plain", s.arrays(), 0, true, s.kinds], ["wire", lines, 160, false]], "many": many, "solid": s.solid }
+	s.now("lid"); _lids(s, sq, o); var bays := Soup.new(); var cars := _bays(bays, sq, o)
+	return { "meshes": [["plain", s.arrays(), 0, true, s.kinds], ["wire", lines, 160, false], ["paint", bays.arrays(), 0, false]], "many": many, "solid": s.solid, "cars": cars }
 
 ## The stone along the big streets: 0.2 m wide, outside the edge. The street lies to the left of its line.
 func _kerbs(s: Soup, sq: Vector2i, o: Vector3) -> void:
@@ -421,8 +440,110 @@ func _kerbs(s: Soup, sq: Vector2i, o: Vector3) -> void:
 			var d := (p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]).normalized(); var q := p[i] + Vector2(-d.y, d.x) * float(info.get("kerb_m", 0.2))
 			ins.append(on_ground(p[i].x, p[i].y) - o); out.append(on_ground(q.x, q.y) - o)
 		for i in n - 1:
+			up = Vector3(0, _step(p[i]), 0); var up2 := Vector3(0, _step(p[i + 1]), 0)
 			var j := i + 1; var y0 := Vector3(0, maxf(0, ins[i].y - out[i].y), 0); var y1 := Vector3(0, maxf(0, ins[j].y - out[j].y), 0)
-			s.quad(ins[j] + low, ins[j] + up, ins[i] + up, ins[i] + low, side, true); s.quad(ins[j] + up, out[j] + up + y1, out[i] + up + y0, ins[i] + up, top, true); s.quad(out[i] + low, out[i] + up + y0, out[j] + up + y1, out[j] + low, side, true)
+			s.quad(ins[j] + low, ins[j] + up2, ins[i] + up, ins[i] + low, side, true); s.quad(ins[j] + up2, out[j] + up2 + y1, out[i] + up + y0, ins[i] + up, top, true); s.quad(out[i] + low, out[i] + up + y0, out[j] + up2 + y1, out[j] + low, side, true)
+
+## Covered drains behind the kerb of the main roads: slabs of concrete, as high as the kerb. Beside them the grates through which the water goes in.
+func _drains(s: Soup, sq: Vector2i, o: Vector3) -> void:
+	var here: Dictionary = _in.get(sq, {}); var top := Color("a9a598"); var side := Color("8b877b"); var k0 := float(info.get("kerb_m", 0.2)); var k1 := k0 + float(info.get("drain_m", 1.0)); var low := Vector3(0, -0.2, 0)
+	for l: Array in here.get("drains", []):
+		var p := PackedVector2Array()
+		for i in range(0, l.size(), 2):
+			var c := Vector2(l[i], -l[i + 1])
+			if p.size(): var a := p[-1]; var m := ceili(a.distance_to(c) / 4.0); for k in range(1, m): p.append(a.lerp(c, float(k) / m))
+			p.append(c)
+		var n := p.size(); var a := PackedVector3Array(); var b := PackedVector3Array()
+		for i in n:
+			var d := (p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]).normalized(); var r := Vector2(-d.y, d.x); var u := p[i] + r * k0; var w := p[i] + r * k1; var y := _step(p[i]); var g := height(p[i].x, p[i].y); var h := maxf(height(u.x, u.y), g)
+			a.append(Vector3(u.x, h + y, u.y) - o); b.append(Vector3(w.x, maxf(height(w.x, w.y), h - 0.06) + minf(y, 0.13), w.y) - o)
+		for i in n - 1: s.quad(a[i + 1], b[i + 1], b[i], a[i], top, true); s.quad(b[i] + low, b[i], b[i + 1], b[i + 1] + low, side, true)
+		s.quad(b[0] + low, a[0] + low, a[0], b[0], side); s.quad(a[-1] + low, b[-1] + low, b[-1], a[-1], side)
+
+## Joints between the slabs, grates, manhole lids: only seen from near.
+func _lids(s: Soup, sq: Vector2i, o: Vector3) -> void:
+	var here: Dictionary = _in.get(sq, {}); var dark := Color("2b2a28"); var iron := Color("6d6f70"); var k0 := float(info.get("kerb_m", 0.2)); var k1 := k0 + float(info.get("drain_m", 1.0))
+	for l: Array in here.get("drains", []):
+		var rest := 1.0
+		for i in range(0, l.size() - 2, 2):
+			var a := Vector2(l[i], -l[i + 1]); var b := Vector2(l[i + 2], -l[i + 3]); var long := a.distance_to(b); if long < 0.01: continue
+			var d := (b - a) / long; var r := Vector2(-d.y, d.x)
+			while rest < long:
+				var m := a + d * rest; var u := m + r * (k0 + 0.02); var w := m + r * (k1 - 0.01); var y := _step(m); var h := maxf(height(u.x, u.y), height(m.x, m.y)); var e := Vector3(d.x, 0, d.y) * 0.02
+				var p := Vector3(u.x, h + y + 0.008, u.y) - o; var q := Vector3(w.x, maxf(height(w.x, w.y), h - 0.06) + minf(y, 0.13) + 0.008, w.y) - o
+				s.quad(p + e, q + e, q - e, p - e, dark); rest += 1.0
+			rest -= long
+	for q: Array in here.get("inlets", []): # the opening in the kerb and the grate before it
+		var t := deg_to_rad(q[2]); var d := Vector2(sin(t), -cos(t)); var r := Vector2(-d.y, d.x); var m := Vector2(q[0], -q[1])
+		var e := Vector3(d.x, 0, d.y) * 0.35; var c := on_ground(m.x - r.x * 0.012, m.y - r.y * 0.012) - o
+		s.quad(c + e, c + e + Vector3(0, 0.11, 0), c - e + Vector3(0, 0.11, 0), c - e, dark); _grate(s, m - r * 0.27, d, 0.7, 0.5, 0.012, dark, iron, o)
+	for q: Array in here.get("lids", []):
+		if q.size() < 7: continue
+		var t := deg_to_rad(q[5]); var d := Vector2(cos(t), -sin(t)); var m := Vector2(q[0], -q[1]); var up: float = 0.012 + (_step(m) if q[6] else 0.0)
+		if int(q[2]) in [0, 3]: _grate(s, m, d.orthogonal(), q[4], q[3], up, dark, iron if int(q[2]) == 0 else dark, o)
+		elif int(q[2]) == 2: _grate(s, m, d.orthogonal(), q[4], q[3], up, Color("8b877b"), Color("8b877b"), o)
+		else:
+			var c := on_ground(m.x, m.y) + Vector3(0, up, 0) - o; var f := float(q[3]) / 2
+			for i in 12: var a := Vector3(cos(TAU * i / 12), 0, sin(TAU * i / 12)); var b := Vector3(cos(TAU * (i + 1) / 12), 0, sin(TAU * (i + 1) / 12)); s.tri(c, c + a * f, c + b * f, dark); s.tri(c + Vector3(0, 0.006, 0), c + a * f * 0.86 + Vector3(0, 0.006, 0), c + b * f * 0.86 + Vector3(0, 0.006, 0), iron)
+
+func _grate(s: Soup, m: Vector2, d: Vector2, long: float, wide: float, up: float, col: Color, bars: Color, o: Vector3) -> void:
+	var r := Vector2(-d.y, d.x) * wide / 2; var e := d * long / 2
+	var g := func(p: Vector2, y: float) -> Vector3: return Vector3(p.x, height(p.x, p.y) + up + y, p.y) - o
+	s.quad(g.call(m + e - r, 0.0), g.call(m + e + r, 0.0), g.call(m - e + r, 0.0), g.call(m - e - r, 0.0), col)
+	if bars != col: for i in 6: var c := m + d * long * ((i + 0.5) / 6 - 0.5); var h := d * long * 0.04; s.quad(g.call(c + h - r * 0.9, 0.006), g.call(c + h + r * 0.9, 0.006), g.call(c - h + r * 0.9, 0.006), g.call(c - h - r * 0.9, 0.006), bars)
+
+## One wall without a gap where the houses begin, until there are houses again.
+func _front(s: Soup, sq: Vector2i, o: Vector3) -> void:
+	var band := Color("a8553c"); var wall := Color("e6d3ae")
+	for l: Array in _in.get(sq, {}).get("front", []): for i in range(0, l.size() - 2, 2):
+		var a := Vector2(l[i], -l[i + 1]); var b := Vector2(l[i + 2], -l[i + 3]); var n := maxi(1, ceili(a.distance_to(b) / 5.0))
+		for k in n: _panel(s, a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n), wall, band, o)
+const WALL := 2.4
+func _panel(s: Soup, a2: Vector2, b2: Vector2, col: Color, band: Color, o: Vector3) -> void:
+	if a2.distance_to(b2) < 0.02: return
+	var a := on_ground(a2.x, a2.y) - o - Vector3(0, 0.3, 0); var b := on_ground(b2.x, b2.y) - o - Vector3(0, 0.3, 0); var d := (b - a); d.y = 0; d = d.normalized(); var r := Vector3(-d.z, 0, d.x) * 0.1; var m := Vector3(0, 0.75, 0); var u := Vector3(0, WALL + 0.3, 0); a -= d * 0.05; b += d * 0.05
+	s.quad(a + r, a + r + m, b + r + m, b + r, band, true); s.quad(a + r + m, a + r + u, b + r + u, b + r + m, col, true)
+	s.quad(b - r, b - r + m, a - r + m, a - r, band, true); s.quad(b - r + m, b - r + u, a - r + u, a - r + m, col, true); s.quad(a + r + u, a - r + u, b - r + u, b + r + u, band, true)
+
+# ---- parking in front of the houses
+static var busy := 0.6 ## so much of the parking is taken; main.gd sets it by the hour
+const STAND := [["hatchback", "sedan", "compact", "saloon", "wagon", "minivan"], ["bike", "scooter"]]
+var gone := {} ## parking places that stay empty: somebody drove away from there, or something else stands there
+var _parked := {} ## square -> [body, { kind: MultiMesh }, [[kind, nr in it, place, nr of its shape, key], ...]]
+func _bays(s: Soup, sq: Vector2i, o: Vector3) -> Array:
+	var l := []; var r := RandomNumberGenerator.new()
+	for q: Array in _in.get(sq, {}).get("bays", []):
+		var t := deg_to_rad(q[2]); var d := Vector2(sin(t), -cos(t)); var n := Vector2(-d.y, d.x); var m := Vector2(q[0], -q[1]); var bike := int(q[3]) == 1; var a := d * (0.5 if bike else 2.5); var b := n * (1.0 if bike else 1.25)
+		_strip(s, m - a - b, m - a + b, 0.04, o); _strip(s, m + a - b, m + a + b, 0.04, o); if not bike: _strip(s, m - a + b, m + a + b, 0.04, o)
+		var key := Vector2i(roundi(m.x * 4), roundi(m.y * 4)); r.seed = hash(key)
+		if r.randf() > busy or gone.has(key): continue
+		var ids: Array = STAND[int(q[3])]; var id: String = ids[r.randi() % ids.size()]; var c := m + n * r.randf_range(-0.1, 0.1) + d * r.randf_range(-0.06, 0.06)
+		# cars stand the way they drove, the kerb on their left; bikes look at the houses
+		var f := (n if bike else -d).rotated(r.randf_range(-0.05, 0.05)); var up := Vector3.UP; var h := height(c.x, c.y); var e := 0.6 if bike else 1.3
+		up = Vector3(height(c.x - e, c.y) - height(c.x + e, c.y), 2 * e, height(c.x, c.y - e) - height(c.x, c.y + e)).normalized()
+		var x := Vector3(f.x, 0, f.y).cross(up).normalized(); l.append([id, Transform3D(Basis(x, up, x.cross(up)), Vector3(c.x, h + 0.01, c.y)), key])
+	return l
+func keep_free(p: Vector2, r: float) -> void: # no parked ones there
+	for i in range(-1, 2): for j in range(-1, 2): for q: Array in _in.get(_square(Vector3(p.x, 0, p.y)) + Vector2i(i, j), {}).get("bays", []): if Vector2(q[0], -q[1]).distance_to(p) < r + 2.0: gone[Vector2i(roundi(q[0] * 4), roundi(-q[1] * 4))] = true
+## How much of the parking is taken at an hour. An assumption (shops open from ten to nine), nobody counted it.
+static func taken_at(h: float) -> float: return lerpf(0.12, 0.72, smoothstep(7.0, 11.0, h) * (1.0 - smoothstep(19.5, 22.0, h)))
+## Which parked vehicle is so near that one can get in? It is taken out of its place: [kind, where it stands], or nothing.
+func take_parked(p: Vector3) -> Array:
+	var best := []; var near := 2.0; var home: Array
+	for sq: Vector2i in _parked: for q: Array in _parked[sq][2]: var t: Transform3D = q[2]; var v := t.affine_inverse() * p; var h: Vector3 = Vehicle.still(q[0])[1]; var e := Vector2(maxf(0, absf(v.x) - h.x), maxf(0, absf(v.z) - h.z)).length(); if e < near and absf(v.y) < 1.5: near = e; best = q; home = _parked[sq]
+	if best.is_empty() or near > 1.3: return []
+	home[1][best[0]].set_instance_transform(best[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))); PhysicsServer3D.body_set_shape_disabled(home[0].get_rid(), best[3], true); home[2].erase(best); gone[best[4]] = true
+	return [best[0], best[2]]
+func _stand(n: Node3D, q: Vector2i, l: Array) -> void: # on the main thread
+	var body := StaticBody3D.new(); body.collision_layer = Vehicle.LAYER_WORLD; body.collision_mask = 0; n.add_child(body); var kinds := {}; var list := []; var i := 0
+	for c: Array in l: if not gone.has(c[2]): kinds.get_or_add(c[0], []).append(c)
+	var all := {}
+	for id: String in kinds:
+		var still := Vehicle.still(id); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = still[0]; mm.instance_count = kinds[id].size(); var m := MultiMeshInstance3D.new(); m.multimesh = mm; m.name = "parked-" + id; n.add_child(m); all[id] = mm
+		for k in kinds[id].size():
+			var t: Transform3D = kinds[id][k][1]; var here := Transform3D(t.basis, t.origin - _corner(q)); mm.set_instance_transform(k, here)
+			PhysicsServer3D.body_add_shape(body.get_rid(), still[2], here * Transform3D(Basis(), Vector3(0, still[1].y / 2 + 0.1, 0))); list.append([id, k, t, i, kinds[id][k][2]]); i += 1
+	_parked[q] = [body, all, list]
 
 func _dividers(s: Soup, sq: Vector2i, o: Vector3) -> void:
 	for q: Array in _in.get(sq, {}).get("dividers", []):

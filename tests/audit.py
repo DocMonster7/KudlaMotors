@@ -23,7 +23,7 @@ def rim(g, step=.5): # places along its outline
 bad = defaultdict(list); seen = defaultdict(int); sheet = []
 for f in sorted(glob.glob(A + '/[0-9]*.json')):
     d = json.load(open(f)); n, at, W = d['n'], np.array(d['at']), d['drawn']; near = Point(at).buffer(40)
-    K = {k: [flat(l) for l in W.get(k, [])] for k in ('kerb', 'footpath', 'divider', 'house', 'front')}; K['house'] = [g.buffer(0) for g in K['house'] + K.pop('front')]
+    K = {k: [flat(l) for l in W.get(k, [])] for k in ('kerb', 'footpath', 'divider', 'house', 'front', 'wall', 'drain')}; K['house'] = [g.buffer(0) for g in K['house'] + K.pop('front')]
     U = {k: unary_union([g.buffer(.004) for g in v]) for k, v in K.items()}; T = {k: np.array(W.get(k, [])).reshape(-1, 3)[:, :2] for k in ('tree', 'lamp')}; wrong = []
     U |= {k: shapely.multipoints(v) for k, v in T.items()}; U |= {k: Polygon() for k, v in T.items() if not len(v)}
     def tell(r, much, p): bad[r['id']].append([n, round(float(much), 2), round(float(p[0]), 1), round(float(p[1]), 1)]); wrong.append((r['id'], p))
@@ -41,6 +41,12 @@ for f in sorted(glob.glob(A + '/[0-9]*.json')):
                 if g > 4: continue
                 v = np.array([q.x - p.x, q.y - p.y]); seen[r['id']] += 1
                 if g > hi + .02 and abs(v @ u) / g / np.hypot(*u) < .3 and not LineString([p, q]).intersects(STONE) and road((P[i] + v * [[.5]]))[0] > .1: tell(r, g, P[i])
+            continue
+        if w == 'kerb' and to == 'drain': # behind every kerb: a drain, or a footpath with the drain under it
+            P = rim(U['kerb'], 1.); P = P[(np.hypot(*(P - at).T) < 40)]; P = P[road(P) > .12] if len(P) else P
+            if not len(P): continue
+            v = shapely.distance(shapely.points(P), unary_union([U['drain'], U['footpath']])); seen[r['id']] += len(P); k = v > hi + .12
+            if k.mean() > .06 and k.sum() > 4: tell(r, k.mean(), P[k][0]) # here and there one metre at a corner or a crossing is open
             continue
         for g in things:
             P = np.array([[g.x, g.y]]) if w in T else rim(g); P = P[np.hypot(*(P - at).T) < 40]

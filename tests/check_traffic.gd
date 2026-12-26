@@ -37,7 +37,7 @@ func _run() -> void:
 	ok(long.is_empty(), "longest wait %.0f s" % most)
 	for c in long.slice(0, 5): print("       ", why[c])
 	ok(hits.size() <= mins, "%d times two vehicles touched" % hits.size())
-	for h in hits.values().slice(0, 6): print("       ", h)
+	for h in hits.values().slice(0, 14): print("       ", h)
 	var off := {} # tyres that are not where they belong
 	for c in t.cars: for wh in c.v.wheels: if wh.hub.position.distance_to(wh.at) > 0.3 or not wh.hub.is_visible_in_tree(): off[c.v.id] = off.get(c.v.id, 0) + 1
 	ok(off.is_empty(), "all tyres in their place" if off.is_empty() else "tyres out of place: %s" % off)

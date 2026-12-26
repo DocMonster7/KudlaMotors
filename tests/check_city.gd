@@ -52,6 +52,7 @@ func _run() -> void:
 		m.args.erase("drive"); v.gas = 0; v.linear_velocity = Vector3.ZERO; v.angular_velocity = Vector3.ZERO; await hold(["hand"], 1.0); v.linear_velocity = Vector3.ZERO; m.get_out(); await wait(0.2)
 		ok(m.me == null and m.player.visible, "gets out of it again"); v.put(m.home(m.FLEET.find(id))); v.handbrake = true
 	# one of the traffic
+	for i in 80: if not m.traffic.cars.any(func(k: Traffic.Car) -> bool: return k.near and k.state == Traffic.DRIVE): await wait(0.25) # until one comes by
 	var l: Array = m.traffic.cars.filter(func(k: Traffic.Car) -> bool: return k.near and k.state == Traffic.DRIVE); var every: Array = m.traffic.cars.map(func(k: Traffic.Car) -> Vehicle: return k.v) + m.cars.values()
 	var free := func(v: Vehicle) -> float: # metres of free road ahead: one in the middle of a queue cannot drive off, whoever sits in it
 		var f := 60.0
