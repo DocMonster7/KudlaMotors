@@ -88,7 +88,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
 | How much traffic, when and where, and the traffic lights | `data/traffic/rules.json` with the source of every number, then `uv run tools/traffic.py`. In the game: `scripts/flow.gd`, `scripts/signals.gd` |
 | Is the traffic as it should be? | `GODOT=... tests/audit_traffic.sh 1 120`: 120 random places, days and hours in the running game |
-| **A tour of all main roads by itself**, in the window of the game, with a picture every 25 seconds | `GODOT=... tools/tour.sh`, then open `build/tour/index.html`. `--drive-myself` only takes the pictures while you drive |
+| **A quick tour of all main roads** (about 3 minutes): checks the traffic without a window, then takes a picture every 80 m and at each fault, with the data of the game beside it | `GODOT=... tools/tour.sh`, then open `build/tour/index.html`. `--real`: one long drive in the window, a picture every 25 seconds. `--drive-myself` only takes the pictures |
 | Rules for streets, houses and trees | `data/rules.json`. On the files: `uv run tests/check_rules.py` |
 | The same in the running game | `GODOT=... tests/audit.sh 1 150 && uv run tests/audit.py`: goes to 150 random places, measures what is drawn there and takes pictures. **Look at `build/audit/sheet-*.jpg`** before you say that something is right. Another first number, other places. Needs a graphics card and `gamescope` |
 
