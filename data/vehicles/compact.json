@@ -29,6 +29,7 @@
   [1.822, 0.71, 4.315, 0, 0.577, 0],
   [1.792, 0.763, 3.109, 0, 1.314, 0.441]
  ],
+ "cabin": {"rows": [0.15, 0.95], "seat": 0.64, "x": 0.37, "size": 0.95, "floor": 0.33, "belt": 1.12, "front": -1.2, "back": 1.85},
  "model": {"file": "res://models/vehicles/compact.glb", "picture": "res://models/vehicles/compact.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.08},
  "camera": [6.2, 2.8],

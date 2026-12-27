@@ -242,15 +242,24 @@ func _spawn(first: bool) -> void:
 		_on[i].append(c); cars.append(c); here += 1; _buses += int(c.run >= 0); _choose(c); _pose(c, 0.0)
 		return
 
-## Who sits in an auto that none of the inhabitants has taken: always the same for the same number plate, none in half of them. Never the look of the driver.
-func fares(line: int, driver: int) -> Array:
-	var r := RandomNumberGenerator.new(); r.seed = hash(line * 7919 + 13); var f: Dictionary = flow.d.fares; if line < 0 or r.randf() >= f.busy: return []
-	var q := r.randf(); var n := 1 if q < f.one_two_three[0] else 2 if q < f.one_two_three[0] + f.one_two_three[1] else 3; var first := r.randi() % 7; return range(n).map(func(i: int) -> int: return (driver + 1 + (first + i * 2) % 7) % 8)
-func _pillion(c: Car) -> void: # somebody on the back seat
-	if c.folk_ < 0 and c.v.id == "auto" and c.run < 0: var g := fares(c.v.line, c.v.rider); if g: c.v.ridden_by(c.v.rider, g)
-	if c.folk_ < 0 or not c.v.spec.has("seat"): return
-	var l := [Inhabitants.LOOKS + c.folk_] if c.v.spec.has("bench") else [] # an auto: somebody else drives
-	for q: Array in folk.along(c.folk_): if q[2] == c.folk_: l.append(Inhabitants.LOOKS + q[0])
+## Who sits beside or behind the driver of a vehicle that belongs to none of the inhabitants: always the same for the same number plate. Never the look of the driver.
+func fares(line: int, driver: int, id := "auto") -> Array:
+	var r := RandomNumberGenerator.new(); r.seed = hash(line * 7919 + 13); var f: Dictionary = flow.d.fares; var n := 0; if line < 0 or id in ["van", "lorry", "truck"]: return []
+	if id in ["auto", "taxi"]: n = 0 if r.randf() >= f.busy else _pick(f.one_two_three, r.randf()) + 1
+	elif id in ["police", "ambulance"]: n = 1
+	else: n = _pick(f.car, r.randf())
+	var first := r.randi() % 7; return range(n).map(func(i: int) -> int: return (driver + 1 + (first + i * 2) % 7) % 8)
+func _pick(l: Array, x: float) -> int:
+	for i in l.size(): x -= l[i]; if x < 0.0: return i
+	return l.size() - 1
+func _pillion(c: Car) -> void: # those who are taken along
+	if not c.v.spec.has("seat") and not c.v.spec.has("cabin"): return
+	var l := []
+	if c.folk_ < 0: if c.v.id in ["bike", "scooter"]: return
+	if c.folk_ < 0: l = fares(c.v.line, c.v.rider, c.v.id)
+	else:
+		if c.v.spec.has("bench"): l.append(Inhabitants.LOOKS + c.folk_) # an auto: somebody else drives
+		for q: Array in folk.along(c.folk_): if q[2] == c.folk_: l.append(Inhabitants.LOOKS + q[0])
 	if l: c.v.ridden_by(c.v.rider, l)
 func _number(c: Car) -> void: # one's own vehicle has the same number every day
 	if c.folk_ < 0 or c.v.id == "auto": c.v.register(); return

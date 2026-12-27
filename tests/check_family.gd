@@ -27,6 +27,7 @@ func _run() -> void:
 		var say := "%s, %d years, goes %s%s, %d s" % [f.title(who), f.age(who), f.HOW[by], " with " + f.title(e[5]) if e[5] >= 0 else "", t]
 		ok(fo.ended == 1 and leap < 1.0 and f.at[who] == e[1], "%s: is there; never leaps, at most %.2f m" % [say, leap])
 		if by == Inhabitants.FOOT: ok(pictures > 5 and together > pictures * 0.6 and far < 25.0, "the family walks along: seen in %d of %d seconds, farthest %.1f m" % [together, pictures, far])
+		elif by == Inhabitants.CAR: ok(on_bench >= 1, "sits in the car, %d beside and behind the driver" % on_bench)
 		elif by == Inhabitants.TWO: ok(pillion, "sits on the back seat")
 		elif by == Inhabitants.AUTO: ok(on_bench >= 2, "sits on the bench of the auto, %d passengers there" % on_bench)
 		var line := Register.own(e[5], by == Inhabitants.CAR) if e[5] >= 0 and by != Inhabitants.AUTO else -1; if line >= 0: ok(Papers.card(f, who, line).contains("PASSENGER[/b]   with " + f.title(e[5])) and Papers.card(f, who, line).contains("DRIVER") and not Papers.card(f, e[5], line).contains("PASSENGER"), "the papers say who is the passenger and who drives")

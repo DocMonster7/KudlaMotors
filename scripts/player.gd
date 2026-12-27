@@ -109,9 +109,12 @@ func get_in(v: Vehicle) -> void:
 	if state != WALK: return
 	vehicle = v; v.driven = true; v.handbrake = false
 	_v = Vector3.ZERO
-	visible = v.spec.has("seat") # only in an open one is the driver seen
+	visible = v.spec.has("seat") # in an open one; in a car they sit behind the windows
+	if v.spec.has("cabin"): var m: MeshInstance3D = _skeleton.get_child(0); _sitters[YOU] = [m.mesh, m.skin, size]; v.ridden_by(YOU)
 
-func _leave() -> void: vehicle.gas = 0.0; vehicle.turn = 0.0; vehicle.handbrake = true; vehicle.driven = false; vehicle.lit(false, false); vehicle = null; visible = true
+func _leave() -> void:
+	if vehicle.spec.has("cabin"): vehicle.ridden_by(-1)
+	vehicle.gas = 0.0; vehicle.turn = 0.0; vehicle.handbrake = true; vehicle.driven = false; vehicle.lit(false, false); vehicle = null; visible = true
 
 ## Steps out beside the vehicle where there is room. Not while it moves.
 func get_out() -> bool:

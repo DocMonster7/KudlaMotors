@@ -29,6 +29,7 @@
   [1.695, 0.622, 4.4, 0, 0.511, 0],
   [1.488, 0.673, 3.109, 0, 1.159, 0.55]
  ],
+ "cabin": {"rows": [0.15, 0.9], "seat": 0.48, "x": 0.34, "size": 0.87, "floor": 0.29, "belt": 1.0, "front": -1.15, "back": 1.7},
  "model": {"file": "res://models/vehicles/sedan.glb", "picture": "res://models/vehicles/sedan.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.92},
  "camera": [6.7, 2.7],

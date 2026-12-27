@@ -47,12 +47,14 @@ static func still(vehicle_id: String) -> Array:
 	if not _still.has(vehicle_id):
 		var v := make(vehicle_id); var by := {}
 		for m: MeshInstance3D in v._look.find_children("*", "MeshInstance3D", true, false):
-			if m in v._plates: continue
+			if m in v._plates or m.name in [&"far", &"glass", &"inside"]: continue
 			var t := m.transform; var up := m.get_parent(); while up != v._look: t = up.transform * t; up = up.get_parent()
 			for i in m.mesh.get_surface_count(): var k: Material = m.material_override if m.material_override else m.mesh.surface_get_material(i); _tool(by, k).append_from(m.mesh, i, t)
 		var out := ArrayMesh.new()
 		for k: Material in by: by[k].commit(out); out.surface_set_material(out.get_surface_count() - 1, k)
-		var b := BoxShape3D.new(); b.size = Vector3(v._half.x * 2, v._half.y - 0.1, v._half.z * 2); _still[vehicle_id] = [out, v._half, b.get_rid(), b, v.spec.get("plates", [])]; v.signed_off(); v.free()
+		var more := []
+		for g: MeshInstance3D in v._look.find_children("*", "MeshInstance3D", false, false): if g.name in [&"far", &"glass", &"inside"]: var st := SurfaceTool.new(); st.append_from(g.mesh, 0, g.transform); more.append([st.commit(), g.material_override, g.name]) # windows and what is behind them
+		var b := BoxShape3D.new(); b.size = Vector3(v._half.x * 2, v._half.y - 0.1, v._half.z * 2); _still[vehicle_id] = [out, v._half, b.get_rid(), b, v.spec.get("plates", []), more]; v.signed_off(); v.free()
 	return _still[vehicle_id]
 
 static func plate_at(q: Array) -> Transform3D: return Transform3D(Basis.from_euler(Vector3(deg_to_rad(q[6]), deg_to_rad(q[5]), 0)), Vector3(q[0], q[1], q[2]))
@@ -164,6 +166,12 @@ func _build_model() -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = _models[id].body
 	m.transform = Transform3D(Basis(Vector3.UP, PI).scaled(_size("scale")), Vector3.ZERO)
+	if spec.has("cabin"):
+		var c := Cabin.of(id, spec, m.mesh); m.mesh = c.shell
+		for q: Array in [["far", c.glass, look(id, spec.model.picture), m.transform], ["glass", c.glass, Cabin.look("glass"), m.transform], ["inside", c.inside, Cabin.look("inside"), Transform3D()]]:
+			var g := MeshInstance3D.new(); g.name = q[0]; g.mesh = q[1]; g.material_override = q[2]; g.transform = q[3]; _look.add_child(g)
+			if q[0] == "far": g.visibility_range_begin = Cabin.FAR
+			else: g.visibility_range_end = Cabin.FAR; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if spec.model.has("picture"): m.material_override = look(id, spec.model.picture); _painted.append(m)
 	_look.add_child(m)
 
@@ -401,6 +409,7 @@ func ridden_by(number: int, behind: Array = []) -> void: # -1: nobody; behind: u
 	if _rider: _rider.queue_free(); _rider = null
 	for b in _behind: b.queue_free()
 	_behind.clear()
+	if number >= 0 and spec.has("cabin"): _take_seats(number, behind); return
 	if number < 0 or not spec.has("seat"): return
 	_rider = Person.sitting(number, false, Person.grips_of(spec))
 	_look.add_child(_rider); _rider.position = Vector3(spec.seat[0], spec.seat[1], spec.seat[2])
@@ -411,6 +420,17 @@ func ridden_by(number: int, behind: Array = []) -> void: # -1: nobody; behind: u
 		if not spec.has("bench"): b.position = Vector3(spec.seat[0], spec.seat[1] + 0.03 + HIPS.x * (1.0 - b.scale.x), spec.seat[2] + 0.36); continue
 		var s: Array = spec.bench; b.scale *= low; var x: float = [[0.0], [-1.0, 1.0], [-1.3, 1.3, 0.0]][most - 1][i] * s[2] # s: height of the seat, where its back is, half the way between two
 		b.position = Vector3(x, s[0] - 0.03 - HIPS.x * b.scale.x, s[1] - HIPS.y * b.scale.x - (0.1 if most == 3 and i == 2 else 0.0))
+
+## In a car: the driver on the right, a grown-up beside them, the others behind, children always behind.
+func _take_seats(number: int, others: Array) -> void:
+	var l := Cabin.seats(spec); var ahead := Cabin.stretch(spec); var free := range(1, l.size()); _rider = _sit(l[0], Person.sitting(number, false, Cabin.WHEEL + Vector3(Cabin.RIM, 0, 0), ahead))
+	var back := others.filter(func(n: int) -> bool: return id == "taxi" or n >= Inhabitants.LOOKS and Person.ages.is_valid() and Person.ages.call(n) < 13.0); var rest := others.filter(func(n: int) -> bool: return not n in back)
+	if rest: _behind.append(_sit(l[1], Person.sitting(rest.pop_front(), true, Vector3.ZERO, ahead)))
+	free.erase(1); for n: int in rest + back: if free: _behind.append(_sit(l[free.pop_front()], Person.sitting(n, true, Vector3.ZERO, ahead)))
+func _sit(at: Vector3, who: Node3D) -> Node3D:
+	who.scale *= float(spec.cabin.size); var k := who.scale.x; who.position = Vector3(at.x, at.y - 0.02 - HIPS.x * k, at.z - 0.256 * k); _look.add_child(who)
+	for m: GeometryInstance3D in who.get_children(): m.visibility_range_end = Cabin.FAR; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return who
 
 func honk() -> void:
 	if not has_node("horn"): var p := AudioStreamPlayer3D.new(); p.name = "horn"; p.unit_size = 7.0; p.max_distance = 90.0; p.volume_db = -9.0; add_child(p)

@@ -29,6 +29,7 @@
   [1.69, 0.906, 4.4, 0, 0.73, 0],
   [1.402, 0.967, 1.28, 0, 1.666, -1.128]
  ],
+ "cabin": {"rows": [-0.98], "seat": 0.85, "x": 0.38, "size": 0.92, "floor": 0.45, "belt": 1.32, "front": -1.95, "back": -0.8, "roof": 1.9},
  "model": {"file": "res://models/vehicles/van.glb", "picture": "res://models/vehicles/van.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.78},
  "camera": [7.0, 3.2],

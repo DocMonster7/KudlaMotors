@@ -29,6 +29,7 @@
   [1.81, 0.603, 4.3, 0, 0.634, 0],
   [1.708, 0.765, 2.895, 0, 1.317, 0.702]
  ],
+ "cabin": {"rows": [0.15, 0.95], "seat": 0.66, "x": 0.36, "size": 0.92, "floor": 0.39, "belt": 1.16, "front": -1.0, "back": 1.75},
  "model": {"file": "res://models/vehicles/police.glb", "picture": "res://models/vehicles/police.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.88},
  "camera": [6.8, 2.7],

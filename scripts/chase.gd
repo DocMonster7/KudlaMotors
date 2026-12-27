@@ -7,6 +7,7 @@ var above := false
 var yaw := 0.0
 var pitch := 0.2
 var zoom := 1.0
+var beside := false ## looks into the vehicle from its right side, going slowly from the front to the back (scripts/watch.gd)
 var _own := false ## you have turned it yourself
 var _idle := 0.0
 
@@ -34,9 +35,10 @@ func _process(dt: float) -> void:
 	var s := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if s != Vector2.ZERO: turn(s * dt * Vector2(2.4, 1.5))
 	_idle += dt
-	if who is Vehicle and _own and _idle > 2.0 and absf(who.speed) > 2.0: _own = false
+	if who is Vehicle and _own and not beside and _idle > 2.0 and absf(who.speed) > 2.0: _own = false
 	if who is Player and who.away and _own and _idle > 4.0: _own = false
 	if who is Player and who.away and not _own: var b: Vector3 = who._base.basis.z; yaw = lerp_angle(yaw, atan2(b.x, b.z), 1.0 - exp(-dt * 1.5)) # goes with the one who is followed
+	if beside and who is Vehicle and not (_own and _idle < 4.0): _own = true; _idle = 9.0; var b: Vector3 = who.global_basis.z; yaw = atan2(b.x, b.z) + deg_to_rad(95.0 + 38.0 * cos(Time.get_ticks_msec() / 2600.0)); pitch = 0.13; zoom = 0.62
 	_place(1.0 - exp(-dt * 5.0))
 
 var _near := 0.0

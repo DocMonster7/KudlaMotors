@@ -29,6 +29,7 @@
   [1.68, 0.609, 3.61, 0, 0.521, 0],
   [1.574, 0.675, 2.097, 0, 1.163, 0.46]
  ],
+ "cabin": {"rows": [0.15, 0.9], "seat": 0.5, "x": 0.34, "size": 0.9, "floor": 0.28, "belt": 0.97, "front": -0.95, "back": 1.45},
  "model": {"file": "res://models/vehicles/hatchback.glb", "picture": "res://models/vehicles/hatchback.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.05},
  "camera": [6.1, 2.6],

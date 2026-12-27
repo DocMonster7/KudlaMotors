@@ -70,7 +70,7 @@ It is the same for Mangalore OSS, Kenney, Sky3D, Post Effect Stack, the Godot de
 
 ## Models under CC BY 4.0
 
-These models come from Sketchfab under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). They stay under that licence, not under MIT: whoever passes them on names the makers too. **Changed for this game** (vehicles: `tools/import_vehicles.py`, wheels taken off, brought to size, paint made changeable, badges, names and number plates of the makers removed; the others: `tools/take_apart.py`): cut into single models, brought to real size and direction, pictures made smaller, light made flat, wheels cut off so that they turn, number plates of the auto-rickshaw and a badge on the front of four cars left out.
+These models come from Sketchfab under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). They stay under that licence, not under MIT: whoever passes them on names the makers too. **Changed for this game** (vehicles: `tools/import_vehicles.py`, wheels taken off, brought to size, paint made changeable, badges, names and number plates of the makers removed; the windows made see-through, with seats, dashboard and wheel of our own behind them, `tools/mark_glass.py` and `scripts/cabin.gd`; the others: `tools/take_apart.py`): cut into single models, brought to real size and direction, pictures made smaller, light made flat, wheels cut off so that they turn, number plates of the auto-rickshaw and a badge on the front of four cars left out.
 
 | Used for | Title | Maker |
 | --- | --- | --- |
