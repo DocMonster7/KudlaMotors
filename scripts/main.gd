@@ -315,7 +315,9 @@ var _papers := true ## of whoever is followed
 var _ahead := Vector3.FORWARD ## where one looks at the start
 
 func _process(dt: float) -> void:
-	if folk: folk.run_to(traffic.now); var at_ := player.where() if not me else me.global_position; folk.look(Vector2(at_.x, at_.z), Traffic.REACH)
+	if folk: folk.run_to(traffic.now)
+	if folk and follow: follow.still_here()
+	if folk: var at_ := player.where() if not me else me.global_position; folk.look(Vector2(at_.x, at_.z), Traffic.REACH)
 	_t += dt; _help_for -= dt; if _help_for < 0: _help = false; _help_for = INF
 	if not running: # the start screen: round the place, seen from above
 		var c := (_seen if city else start) + Vector3(0, 7, 0); cam.fov = 55; cam.global_position = c + Vector3(sin(_t * 0.05) * 62, 24, cos(_t * 0.05) * 62); cam.look_at(c)

@@ -29,4 +29,5 @@ func _initialize() -> void:
 	# a Friday evening lived through is the same as one started late
 	var fri := (first + 4) * 1440; f.start(fri + 1080); f.wait(); for m in range(1, 9): f.run_to((fri + 1080) / 60.0 + m * 0.5, 1 << 30)
 	var at := f.at.duplicate(); var full_ := f.inside.duplicate(); f.start(fri + 1080 + 240); f.wait(); ok(at == f.at and full_ == f.inside and full_[0] > 100 and full_[1] > 50, "Friday 22:00: %d in restaurants, %d in clubs, %d at the cinema; lived through or started then: the same" % full_)
+	var newest := f.size - 1; f.draw(newest); f.start(900); f.wait(); ok(f.size <= newest and f.plan(newest, 1).is_empty() and f.evening(newest, 1).is_empty() and not f.drawn.has(newest), "back in January: whoever came later is not here yet"); f.release(newest)
 	print("EVENING failed ", bad); quit(int(bad > 0))

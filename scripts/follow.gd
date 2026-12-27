@@ -35,6 +35,9 @@ func anybody() -> int:
 	for go in 1000: var p := randi() % folk.size; if folk.role[p] < Inhabitants.GONE: return p
 	return 0
 
+## The date went back to before they came, or before the one came who takes them along: somebody else.
+func still_here() -> void:
+	if who >= folk.size or who >= 0 and trip and with >= folk.size: if not start(anybody()): stop()
 func start(p: int) -> bool:
 	if not main.city or not main.day or main.builder.on: return false
 	folk.wait(); if main.me: main.get_out(); if main.me: return false # drives: stop first

@@ -200,7 +200,7 @@ func _job(p: int, n: int) -> PackedInt32Array:
 
 ## What somebody does on this day, always the same: [leaves at, goes to, how, minutes it takes, ...], ends at home.
 func plan(p: int, n: int) -> PackedInt32Array:
-	var l := PackedInt32Array(); var r := role[p]
+	var l := PackedInt32Array(); var r := role[p] if p < size else AWAY # back in time, before they came
 	if r >= GONE: return l
 	var e := evening(p, n); var zero := n * 1440; var h := home[p]; var trip := PackedInt32Array([e[0], e[1], e[2], e[3], e[4], h, e[2], e[3]]) if e else l
 	if r == SMALL: return trip # goes out only with the family
@@ -236,7 +236,7 @@ func _one_of(k: int, from: int, reach: float, r: RandomNumberGenerator) -> int:
 	var w := PackedFloat32Array(); w.resize(l.size()); for i in l.size(): w[i] = exp(-far(from, l[i]) / reach) + 1e-9
 	return l[r.rand_weighted(w)]
 func evening(p: int, n: int) -> Array:
-	if role[p] >= GONE: return []
+	if p >= size or role[p] >= GONE: return []
 	var h := house[p]; var key := h << 20 | n; var o: Dictionary = d.out; var w := _week(n)
 	var f: Dictionary = _fam.get(key, {}); if f.is_empty() and not _fam.has(key):
 		var dice := _mix(h, n * 3 + 1); var eats: float = o.family * o.week[w]; var film: float = eats + o.film * o.week[w]; var trip: float = film + o.trip[w]
@@ -314,7 +314,8 @@ func next(p: int, m: int) -> int:
 
 ## The whole city at this minute, beside the game on another processor core.
 func start(m: int) -> void:
-	wait(); live(floori((m - DAWN) / 1440.0)); _in.resize(size); _in.fill(0); inside = [0, 0, 0]; _due.clear(); trips.clear(); near.clear(); _keys.clear(); _m = m; _k = 0; now = m
+	wait(); live(floori((m - DAWN) / 1440.0)); for p: int in drawn.keys(): if p >= size: drawn.erase(p)
+	_in.resize(size); _in.fill(0); inside = [0, 0, 0]; _due.clear(); trips.clear(); near.clear(); _keys.clear(); _m = m; _k = 0; now = m
 	_task = WorkerThreadPool.add_task(func() -> void: for p in size: _be(p, m); _m = m + 1)
 func ready() -> bool:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): wait()
@@ -340,7 +341,7 @@ func run_to(hour: float, most := 1500) -> void:
 
 func draw(p: int) -> void: drawn[p] = true
 ## Nobody sees them any more, or they are there: from here on their plan holds again.
-func release(p: int) -> void: if drawn.erase(p) and ready(): _be(p, int(now))
+func release(p: int) -> void: if drawn.erase(p) and p < size and ready(): _be(p, int(now))
 
 # ---- ways
 ## The lanes from one place to another for a vehicle.

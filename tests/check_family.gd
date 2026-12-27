@@ -31,4 +31,9 @@ func _run() -> void:
 		var line := Register.own(e[5], by == Inhabitants.CAR) if e[5] >= 0 else -1; if line >= 0: ok(Papers.card(f, who, line).contains("DRIVER"), "the papers name the driver")
 		fo.stop(); for i in 20: await process_frame
 		ok(not f.drawn.has(who) and (e[5] < 0 or not f.drawn.has(e[5]) or m.traffic.cars.any(func(c: Traffic.Car) -> bool: return c.folk_ == e[5])), "their plan holds again")
+	if m.args.get("way", "foot") == "foot": # whoever came last is followed when the date goes back to January
+		var newest := f.size - 1; while f.role[newest] >= Inhabitants.GONE: newest -= 1
+		fo.start(newest); for i in 5: await process_frame
+		m.day.sky.tod.month = 1; m.day.sky.tod.day = 3; for i in 30: await process_frame
+		ok(f.size <= newest and fo.who >= 0 and fo.who < f.size and fo.says() != "" and Papers.card(f, fo.who, -1) != "", "back in January, before they came: somebody else is followed")
 	print("FAMILY failed ", bad); quit(int(bad > 0))
