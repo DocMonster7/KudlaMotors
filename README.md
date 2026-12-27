@@ -26,6 +26,9 @@
 - **No houses for now:** one wall stands where they begin, at least 5 m behind the kerb of a main road. The houses are still in the data (`godot -- --everything` shows them) and come back with better models.
 - **100,000 people live here,** all made up: each has a home, work or school, a way to get there (on foot, by bus, on a two-wheeler, by car, in an auto) and a plan for the day, on working days, Saturdays, Sundays and holidays, with rain or without. How many go how far and with what is worked out from the Census of 2011; who does what at which hour is assumed. Far away somebody is one line in a table; near you those who really pass there are drawn, among strangers who only drive or walk through.
 - **Follow somebody** with `P` through the whole day: out of the door, to the bus stop, into the bus, to work and home again. While they are on the way the clock goes as fast as a real one, because walking takes as long as it takes; `N` goes on to when they leave next, `E` brings you back to yourself.
+- **Everybody has papers:** while you follow somebody you see their city card with a photo, their driving licence and the registration (RC), insurance and smoke test of what they drive (`I` hides them). Some have run out, as in life. Everybody who drives has a vehicle with a number of its own. All numbers are made up so that none can belong to anybody real.
+- **Everybody grows older.** Children are born, go to school, to college or to work, people retire at 60 and die, as often as the life table and the family survey for the towns of Karnataka say: about 1,280 births and 700 deaths a year among 100,000 people. Children are smaller, old people have grey hair and walk more slowly.
+- **Nobody needs to play:** `godot -- --watch=10 --speed=2` goes from one inhabitant to the next for ten minutes, twice as fast, and writes down how many pictures a second the computer makes.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and the lamps of every vehicle come on; brake lamps too.
 - **The city remembers:** stop and go on later, and it is as you left it: day and hour, the traffic of every road, the vehicles and people near you, the traffic lights, the vehicle you drove and those you took and left somewhere. It is saved once a minute and when you leave, in `user://city.cfg`. While the game is closed the city stands still. *Begin a new city* on the start screen goes back to the first day; what you put up in build mode stays.
 - **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
@@ -58,6 +61,7 @@
 | **F3** | **info display: pictures a second (FPS), average, 1 % low, 0.1 % low, memory, traffic, position** |
 | B | build mode: left click builds, right click takes away, Q and E change the piece, R turns it |
 | N | an hour later; while you follow somebody: on to when they leave |
+| I | while you follow somebody: their papers on or off |
 | P | follow somebody through the day, again for somebody else; E goes back to yourself |
 | T | test track, and back to the city |
 | F1 or H | hide the help |
@@ -73,6 +77,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 - Traffic has no lights at night. At busy junctions there can be a queue. How fast people really drive in Mangaluru nobody has measured; the speeds are a guess.
 - People walk through lamp posts, and dogs and crows only stand there.
 - Edges of footpaths are rough in places.
+- Nobody moves into the city or away. With 1.5 children for each woman it therefore shrinks after about ten years: 87,000 people after 40. Rain is only a word on the screen so far.
 - Inhabitants go in and out through the wall, as long as there are no houses with doors. Fewer of them take the bus than in the census, because only 14 lines are in the game.
 
 ## Work on it
@@ -94,7 +99,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 | **Map editor**: put streets, houses, trees and heights right from above | `python3 tools/map_editor/serve.py`, [how it works](tools/map_editor/README.md) |
 | Checks | `GODOT=/path/to/godot tests/run.sh`, or only a part: `drive`, `people`, `city` |
 | How much traffic, when and where, and the traffic lights | `data/traffic/rules.json` with the source of every number, then `uv run tools/traffic.py`. In the game: `scripts/flow.gd`, `scripts/signals.gd` |
-| Who lives here, what they do all day and how they travel | `data/traffic/people.json` with the source of every number, then `uv run tools/inhabitants.py`. In the game: `scripts/inhabitants.gd`, `scripts/follow.gd` |
+| Who lives here, what they do all day and how they travel | `data/traffic/people.json` with the source of every number, then `uv run tools/inhabitants.py`. In the game: `scripts/inhabitants.gd`, `scripts/follow.gd`, `scripts/papers.gd`, `scripts/watch.gd`. A whole year of everybody: `tests/year.gd` |
 | Is the traffic as it should be? | `GODOT=... tests/audit_traffic.sh 1 120`: 120 random places, days and hours in the running game |
 | **A quick tour of all main roads** (about 3 minutes): checks the traffic without a window, then takes a picture every 80 m and at each fault, with the data of the game beside it | `GODOT=... tools/tour.sh`, then open `build/tour/index.html`. `--real`: one long drive in the window, a picture every 25 seconds. `--drive-myself` only takes the pictures |
 | Rules for streets, houses and trees | `data/rules.json`. On the files: `uv run tests/check_rules.py` |

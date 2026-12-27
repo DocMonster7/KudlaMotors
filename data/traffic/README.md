@@ -30,7 +30,8 @@ After a change: `uv run tools/traffic.py`. It takes about 45 seconds and writes 
 2. **Homes, work, school.** Households live in the houses, by floor area. Work is where the big streets, shops, hospitals, schools and offices are. This split is assumed.
 3. **The way to work.** How many go how far, and with what: Census 2011, table B-28, urban Dakshina Kannada. What lies too far away is behind one of the 17 places where streets leave the map. Since 2011 more people have vehicles; how many more is assumed.
 4. **The day.** When somebody leaves, shops, visits friends or stays at home in the rain is assumed. It follows from the person and the date, so the same day is always the same.
-5. **In the game** only those on their way near the player are drawn. How much drives and walks there is still what was counted; inhabitants take the place of some of the strangers.
+5. **A life.** The first day everybody has an age that fits what they do. From then on somebody of each age dies as often as in the life table 2016-20 for the towns of Karnataka (babies: 14 of 1,000, 2023), and grown-ups have children as often as in the family survey 2019-21. A new pupil, student or worker goes where somebody goes who lives nearby, the same way. First year in the game: 12.8 births and 7.0 deaths for 1,000 people; Karnataka 2023, towns and villages: 15.2 and 6.8. Moving in and away is left out. Check: `tests/check_lives.gd`, 40 years.
+6. **In the game** only those on their way near the player are drawn. How much drives and walks there is still what was counted; inhabitants take the place of some of the strangers.
 
 **Does not fit yet:** in the census 49 % of those who travel to work take the bus, here 23 %, because only 14 lines are in the game. Whoever finds no line walks or takes an auto.
 
