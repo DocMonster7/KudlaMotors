@@ -270,10 +270,12 @@ func _physics_process(_dt: float) -> void: # one each step: is it too far away?
 ## One of those who really pass here now, where nobody sees them come.
 func _somebody(first: bool) -> bool:
 	if not folk or not folk.ready(): return false
-	var at := _at(); var cam := get_viewport().get_camera_3d()
+	var at := _at(); var cam := get_viewport().get_camera_3d(); var flat := Vector2(at.x, at.z)
 	for p: int in folk.near:
 		var n: Array = folk.near[p]; if n[0] != Inhabitants.FOOT or folk.drawn.has(p) or not folk.trips.has(p): continue
-		var l: Array = folk.trips[p].legs[n[3]][2]; var i: int = l[n[1]][0]; var q: Vector2 = folk.side(i, n[2])[0]; var o := city.on_ground(q.x, q.y); var d := o.distance_to(at)
+		var l: Array = folk.trips[p].legs[n[3]][2]; var i: int = l[n[1]][0]
+		var e := traffic._point(traffic.lanes[i], n[2]).distance_to(flat); if e > REACH or e < (6.0 if first else 26.0): continue # looking for the kerb costs more than this
+		var q: Vector2 = folk.side(i, n[2])[0]; var o := city.on_ground(q.x, q.y); var d := o.distance_to(at)
 		if d > REACH or d < (6.0 if first else 30.0) or not city.solid_at(o) or not first and d < 80 and cam and cam.is_position_in_frustum(o + Vector3.UP): continue
 		var w := l.slice(n[1]); w[0] = [i, n[2], w[0][2]]; _inhabitant(p, w, 0, o); return true
 	return false

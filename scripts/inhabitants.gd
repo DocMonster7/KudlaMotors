@@ -98,6 +98,7 @@ func plan(p: int, n: int) -> PackedInt32Array:
 
 ## Where they are at this minute, and when they have something to do again.
 func _be(p: int, m: int) -> void:
+	near.erase(p) # that was the trip before
 	var n := floori((m - DAWN) / 1440.0); var l := plan(p, n); var from := home[p]
 	for i in range(0, l.size(), 4):
 		if m < l[i]: at[p] = from; trips.erase(p); _later(p, l[i]); return
@@ -263,7 +264,7 @@ func kerb(i: int, from: float, to: float) -> PackedVector2Array:
 func title(p: int) -> String: return "%s %s." % [d.names[p % d.names.size()], "ABCDEFGHJKLMNPRSTUV"[p / 31 % 19]]
 func does(p: int) -> String: # who somebody is
 	var w: int = kind[work[p]] if work[p] < kind.size() else HOME
-	return "too small to go out alone" if role[p] == SMALL else "goes to school" if role[p] == PUPIL else "goes to college" if role[p] == COLLEGE else "is at home" if role[p] == AT_HOME else "works at home" if how[p] == NONE else "works at a hospital" if w == HOSPITAL else "works outside the city" if w == GATE else "works in " + _t.street(lane[work[p]]) if _t.street(lane[work[p]]) else "works in the city"
+	return "too small to go out alone" if role[p] == SMALL else "goes to school" if role[p] == PUPIL else "goes to college" if role[p] == COLLEGE else "has no work to go to" if role[p] == AT_HOME else "works at home" if how[p] == NONE else "works at a hospital" if w == HOSPITAL else "works outside the city" if w == GATE else "works in " + _t.street(lane[work[p]]) if _t.street(lane[work[p]]) else "works in the city"
 func place(p: int, q: int) -> String: # a place, as this person calls it
 	if q == home[p]: return "home"
 	if q == work[p]: return "school" if role[p] == PUPIL else "college" if role[p] == COLLEGE else "work"

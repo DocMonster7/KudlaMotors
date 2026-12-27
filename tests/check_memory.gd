@@ -55,7 +55,8 @@ func _run() -> void:
 	for o: Traffic.Car in m.traffic.cars: if o.state == Traffic.DRIVE and o.v.global_position.distance_to(m.me.global_position) < 80 and o.fresh <= 0: m.traffic._knock(o); break
 	await wait(1); m.memory.save(false); var ms: float = m.memory.ms; m.memory._written(); var a := look(); ok(a.cars.size() > 5, "%d vehicles in the traffic, %d people, %d buses" % [a.cars.size(), a.people.size(), a.cars.filter(func(x: Array) -> bool: return x[5] >= 0).size()])
 	ok(ms < 8, "the game stood still for %.1f ms, the file is %d kB" % [ms, FileAccess.get_file_as_bytes(file).size() / 1024])
-	await begin(); same(a, look(), "at the wheel"); var k0: int = m.traffic.knocked
+	var folk := func() -> Array: var l: Array = m.crowd._own.values().map(func(o: Array) -> int: return o[0]) + m.traffic.cars.map(func(c: Traffic.Car) -> int: return c.folk_).filter(func(p: int) -> bool: return p >= 0); l.sort(); return l
+	var f0: Array = folk.call(); await begin(); var f1: Array = folk.call(); ok(f0.size() > 0 and f0.all(func(p: int) -> bool: return p in f1), "%d inhabitants were on their way here, all of them still are" % f0.size()); same(a, look(), "at the wheel"); var k0: int = m.traffic.knocked
 	var lines := {}; var twice := 0; for v: Vehicle in get_nodes_in_group("vehicles"): if v.line >= 0: twice += int(lines.has(v.line)); lines[v.line] = true
 	for sq: Vector2i in m.city._parked: for z: Array in m.city._parked[sq][2]: twice += int(lines.has(z[5])); lines[z[5]] = true
 	ok(twice == 0, "numbers that are there twice: %d of %d" % [twice, lines.size()])
@@ -74,4 +75,10 @@ func _run() -> void:
 	var b0 := button("Begin a new city"); b0.pressed.emit(); await wait(0.2); ok(m.memory.file == file and b0.text.begins_with("Really?"), "a new city: asks once more"); b0.pressed.emit(); await wait(2); m = current_scene
 	ok(m.memory.old.is_empty() and m.running and m.day.date(m.traffic.flow).begins_with("Tuesday 4 March") and FileAccess.file_exists(file + ".before"), "a new city begins on the first day, the old file is put aside")
 	m.day.on_hour(2); await wait(0.5); m.restart(); await wait(2); m = current_scene; ok(not m.memory.old.is_empty() and m.day.sky.current_time >= 11.0, "to the start screen and back: the city goes on at %s" % m.day.clock())
+	# saved while one follows somebody at the other end of the city
+	m.free(); m = null; await begin(); if m.me: m.get_out()
+	await wait(0.3); var mine: Vector3 = m.player._base.origin; var other := -1
+	for n: int in m.folk.size: if Vector2(mine.x, mine.z).distance_to(m.folk.spot(m.folk.home[n])) > 900 and not m.folk.trips.has(n): other = n; break
+	ok(m.follow.start(other) and m.player.where().distance_to(mine) > 500, "follows somebody far away"); m.memory.save(); await begin()
+	ok(m.player._base.origin.distance_to(mine) < 0.5 and not m.player.away and m.traffic.cars.size() > 0, "saved meanwhile: the player stands where they stood, %d vehicles around" % m.traffic.cars.size())
 	m.free(); m = null; clear(); print("failed ", bad); quit(bad)

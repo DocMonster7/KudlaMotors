@@ -207,6 +207,7 @@ func _walk(dt: float) -> void:
 	if to.length() < 0.15:
 		if ask.is_valid(): ask.call(self)
 		else: _goal = (_goal + 1) % line.size()
+		if (waits or _in_way) and visible and _tick % (4 if not _far() else 12) == 0: _show(pose(_base, "stand", _clock / MOVES.stand.seconds)) # not with one foot in the air
 		return
 	_held = _held + dt if _in_way and not waits else 0.0
 	hemmed = 0.0 if not on_road else minf(hemmed + dt, 9.0) if _in_way else maxf(0.0, hemmed - dt * 0.5)

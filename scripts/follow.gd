@@ -213,11 +213,12 @@ func _physics_process(dt: float) -> void:
 # ---- words
 func says() -> String:
 	var t: Traffic = main.traffic; var s := folk.title(who) + "  " + folk.does(who) + "\n"
+	var today := floori((folk.now - Inhabitants.DAWN) / 1440.0)
 	match stage:
-		STAYS: var m := leaves_at(); s += "Is %s" % _at(folk.at[who]) + (", leaves at " + Inhabitants.clock(m) if m >= 0 else "")
+		STAYS: var m := leaves_at(); s += "Is %s" % _at(folk.at[who]) + (", leaves %sat %s" % ["" if _day == today else "tomorrow " if _day == today + 1 else "in %d days " % (_day - today), Inhabitants.clock(m)] if m >= 0 else "")
 		WALKS: s += ("Walks to the bus stop" if _leg + 1 < trip.legs.size() else "Walks") + ", goes " + _to(trip.b)
 		WAITS, BOARDS: s += "Waits for the bus, goes " + _to(trip.b)
 		RIDES: s += "Rides in the bus, goes " + _to(trip.b)
 		DRIVES: s += "Goes %s %s" % [_to(trip.b), folk.HOW[trip.how]]
 	var l := PackedStringArray(); for i in range(0, _plan.size(), 4): l.append("%s %s" % [Inhabitants.clock(_plan[i]), _to(_plan[i + 1])])
-	return s + "\nThis day: " + (", ".join(l) if l else "stays at home")
+	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home")
