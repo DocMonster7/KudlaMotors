@@ -4,7 +4,12 @@ Plan of 25 December 2026 for January to June 2027. **An accurate map comes first
 
 ## What this game is
 
-**A driving sandbox.** Port, factories, farms, shops, banks and festivals are there so that there is something to drive, and a reason to go. You do not run a company from menus: you sit at the wheel. A farm is a place where you load areca nut, not a table of numbers.
+It has two aims:
+
+1. **A driving sandbox.** You sit at the wheel, with a whole region to drive in.
+2. **A simulation: a living city.** It runs by itself, also when the player does nothing. People go to work and school, buses keep their times, goods are carried, jams come and go. The player is one of many in it, not the one it turns round.
+
+**For the driving:** port, factories, farms, shops, banks and festivals are there so that there is something to drive, and a reason to go. You do not run a company from menus: you sit at the wheel. A farm is a place where you load areca nut, not a table of numbers.
 
 - **Real:** streets, ground, coast, rivers, where things stand, 1:1. Nothing invented on the road.
 - **Made up:** every name, person, company and bank, and the story.
@@ -41,6 +46,32 @@ A place can go up a level at any time.
 
 **If time runs short,** this goes first: story, then tourism, then banking beyond a simple loan. The map does not get cut.
 
+## The living city
+
+Added on 27 December 2026. The aim is decided; the steps below are a proposal, and which month each belongs to is not decided yet.
+
+| | Today | Aim |
+| --- | --- | --- |
+| Traffic | the amount on every road is worked out all the time, for the whole city. Single vehicles exist only near the player and are forgotten behind them | a vehicle has an owner, a start and an end to its trip, also where nobody looks |
+| People | as many as belong to the place and hour, near the player only | they live somewhere, and go to work, school, shops and home again |
+| Buses | as many as were counted, near the player only | each bus runs its line all day, with the same passengers from stop to stop |
+| Goods | none | shops use things up, lorries bring new ones from port, factories and farms |
+| Time | hour, weekday, holiday, school and rain change the traffic. Every start of the game begins on 4 March again | the city is saved and goes on where it was |
+
+| Step | What | Done when |
+| --- | --- | --- |
+| **1. Memory** | the city is saved and loaded: date, vehicles, what the player did | one can stop and go on, and finds the city as it was |
+| **2. Inhabitants** | made-up people with a home, a day and a way to travel. Far away they are only a line in a table, near the player they are drawn | one person can be followed for a whole day |
+| **3. Buses and trips** | every bus and every trip exists in the whole city, not only near the player | the counted roads still carry as much as was counted |
+| **4. Goods** | things are used up, ordered and carried. If the player does not take a job, somebody else does | a shop that runs empty is filled again without the player |
+| **5. Things that happen** | breakdowns, road works, heavy rain, festivals, with what follows from them | a closed road sends the traffic another way, and it comes back afterwards |
+| **6. Watching** | a mode without a player: follow a person, a bus or a lorry, and let time run faster | one can watch a day without touching anything |
+
+**The test for all of it:** the city runs a week with nobody playing. Nobody is stuck for good, everybody comes home, no goods vanish or come from nothing, and the traffic still fits the counts.
+
+- **Real:** how many people and vehicles, at which hour, where a source says so. **Made up:** every single person. No data about real people is used.
+- It has to run on weak PCs too, so far away only what matters is worked out, not how it looks.
+
 ## What belongs to each part
 
 | Part | First | Later |
@@ -63,6 +94,7 @@ The same programs can build it. It begins only when Dakshina Kannada is good.
 
 ## Biggest risks
 
+- **A city that runs by itself** can also go wrong by itself: jams that never end, shops that stay empty. That is why it is tested for a week without a player.
 - **Size.** At today's density the district would be nearly 4 GB of map data. Countryside is emptier, but data has to become smaller and load faster.
 - **Distance.** Far from the middle of the map, positions get imprecise and vehicles can shake. That is tried out in January, before anything is built on it.
 - **Heights on hills** are good to 2 to 3 m only, away from measured roads. Ghat roads will need work.
