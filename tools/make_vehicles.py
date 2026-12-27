@@ -81,8 +81,27 @@ def coat():
 def painted(o): o.data.materials.clear(); o.data.materials.append(coat()); return o
 def bar(a, b, r, colour, seg=6):
     a, b = Vector(a), Vector(b); d = b - a; o = tube(r, d.length, (0, 0, 0), colour, 'Z', seg, 0); o.data.transform(Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()); return o
+def pane(name): # window_glass: a pane; window_open: nothing there, only drawn as something dark when one is far away
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = lin('23323b' if name == 'window_glass' else '15181b'); return m
+def glazed(o, name): o.data.materials.clear(); o.data.materials.append(pane(name)); return o
+def ring(w, h, t, at, colour, wide, rot=None):
+    """A frame of four bars, open in the middle."""
+    bars = [box((w, t, wide), (0, 0, s * (h - wide) / 2), colour, .004, 1) for s in (-1, 1)] + [box((wide, t, h - 2 * wide), (s * (w - wide) / 2, 0, 0), colour, .004, 1) for s in (-1, 1)]; to = Matrix.Translation(at) @ (rot or Matrix())
+    for b in bars: b.data.transform(to)
+    return bars
+def holes(o, axis, side, rects):
+    """Cuts openings into one side of the body. axis 0: left or right side, rects are (y0, y1, z0, z1); axis 1: front or back, rects are (x0, x1, z0, z1)."""
+    bm = bmesh.new(); bm.from_mesh(o.data); reach = max(abs(v.co[axis]) for v in bm.verts); other = 1 - axis
+    there = lambda f: f.calc_center_median()[axis] * side > reach * .84 and abs(f.normal[axis]) > .8
+    for a, b, z0, z1 in rects:
+        for k, at in ((other, a), (other, b), (2, z0), (2, z1)):
+            f = [f for f in bm.faces if there(f) and min(v.co[k] for v in f.verts) < at - 1e-4 and max(v.co[k] for v in f.verts) > at + 1e-4 and max(v.co[other] for v in f.verts) > a - 1e-4 and min(v.co[other] for v in f.verts) < b + 1e-4]; no = Vector((0, 0, 0)); no[k] = 1; co = no * at
+            bmesh.ops.bisect_plane(bm, geom=list({v for x in f for v in x.verts}) + list({e for x in f for e in x.edges}) + f, plane_co=co, plane_no=no)
+        out = [f for f in bm.faces if there(f) and a < f.calc_center_median()[other] < b and z0 < f.calc_center_median().z < z1]; assert out, ('no hole', axis, side, a, b); bmesh.ops.delete(bm, geom=out, context='FACES')
+    bm.to_mesh(o.data); bm.free()
 def bus(name, L, W, H, paint, band, carrier, glass_shut, doors):
     fresh(); r = .48; front = -L / 2 + .19 * L; back = front + .55 * L; p = [body(L, W, H, paint, band, (front, back), r)]; x = W / 2; top = H - .56; low = 1.52; dark = '15181b'; GL = '23323b'
+    cut = {1: [], -1: []} # what is taken out of the walls, so that one can look in
     # the sides: windows with a frame, the lower half open with three bars in front of it
     ways = {1: [], -1: []}
     if 'front' in doors: ways[1].append((-L / 2 + .33, -L / 2 + 1.1))
@@ -92,20 +111,20 @@ def bus(name, L, W, H, paint, band, carrier, glass_shut, doors):
         while y + step <= stop + .01:
             if any(y < b + .06 and y + step > a - .06 for a, b in ways[s]): y += .1; continue
             m = y + step / 2; w = step - .13; h = top - low; at = x * .985
-            p.append(plate(w + .05, h + .06, .02, (s * at, m, (low + top) / 2), '3a3d40', .05, SIDE)); p.append(plate(w, h * .47, .03, (s * at, m, top - h * .235), GL, .03, SIDE)); p.append(plate(w, h * .47, .03, (s * at, m, low + h * .235), GL if glass_shut else dark, .03, SIDE))
+            p += ring(w + .05, h + .06, .03, (s * at, m, (low + top) / 2), '3a3d40', .045, SIDE); p.append(glazed(plate(w - .03, h * .49, .008, (s * at, m, top - h * .245), GL, .01, SIDE), 'window_glass')); p.append(glazed(plate(w - .03, h * .49, .008, (s * at, m, low + h * .245), GL, .01, SIDE), 'window_glass' if glass_shut else 'window_open')); cut[s].append((m - w / 2, m + w / 2, low, top))
             p.append(box((.03, w, .025), (s * (at + .012), m, (low + top) / 2), 'aeb3b7', .004, 1))
             if not glass_shut:
                 for k in range(3): p.append(bar((s * (at + .025), y + .07, low + .08 + k * .11), (s * (at + .025), y + step - .07, low + .08 + k * .11), .008, 'b9bdc0'))
             y += step
         for z in (.98, 1.2, 1.42): p.append(box((.03, L - .7, .035), (s * x * .997, .05, z), 'c6c9cb', .006, 1) if z < 1.3 else box((.02, L - .9, .02), (s * x * .995, .05, z), 'c6c9cb', .004, 1))
     for a, b in ways[1]: # an open doorway with its steps and rails
-        m = (a + b) / 2; w = b - a; p.append(plate(w, H - 1.0, .03, (x * .988, m, .42 + (H - 1.0) / 2), dark, .05, SIDE)); p.append(box((.05, .05, H - 1.0), (x, a - .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1)); p.append(box((.05, .05, H - 1.0), (x, b + .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1))
+        m = (a + b) / 2; w = b - a; p.append(glazed(plate(w, H - 1.0, .008, (x * .97, m, .42 + (H - 1.0) / 2), dark, .01, SIDE), 'window_open')); cut[1].append((a + .01, b - .01, .44, H - .6)); p.append(box((.05, .05, H - 1.0), (x, a - .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1)); p.append(box((.05, .05, H - 1.0), (x, b + .02, .42 + (H - 1.0) / 2), 'c6c9cb', .01, 1))
         for k in range(2): p.append(box((.12, w - .06, .03), (x - .04, m, .5 + k * .33), '8d9296', .006, 1))
         p.append(bar((x + .02, a + .1, 1.0), (x + .02, a + .1, 1.9), .016, 'd9b13a')); p.append(bar((x + .02, b - .1, 1.0), (x + .02, b - .1, 1.9), .016, 'd9b13a'))
     # the front: two panes, the board above, lamps and a steel bumper
     f = -L / 2; lean = Matrix.Rotation(-.0625, 4, 'X'); tilt = lambda z: f + .10 * max(0, z - 1.3) / 1.6
     z0, z1 = 1.42, H - .62
-    for s in (-1, 1): p.append(plate(W * .43, z1 - z0, .03, (s * W * .222, tilt((z0 + z1) / 2) - .012, (z0 + z1) / 2), GL, .08, lean)); p.append(bar((s * W * .1, tilt(z0) - .05, z0 + .02), (s * W * .3, tilt(z0 + .4) - .05, z0 + .42), .012, dark))
+    for s in (-1, 1): p.append(glazed(plate(W * .43, z1 - z0, .012, (s * W * .222, tilt((z0 + z1) / 2) - .012, (z0 + z1) / 2), GL, .08, lean), 'window_glass')); p.append(bar((s * W * .1, tilt(z0) - .05, z0 + .02), (s * W * .3, tilt(z0 + .4) - .05, z0 + .42), .012, dark))
     p.append(plate(W * .80, .3, .03, (0, tilt(H - .42) - .012, H - .43), dark, .05, lean)); p.append(plate(W * .72, .2, .03, (0, tilt(H - .42) - .02, H - .43), 'e39a2c', .03, lean))
     p.append(plate(W * .5, .3, .04, (0, f - .004, 1.13), '2b2c2f', .05))
     for k in range(4): p.append(box((W * .46, .03, .02), (0, f - .03, 1.03 + k * .065), 'c6c9cb', .004, 1))
@@ -114,7 +133,7 @@ def bus(name, L, W, H, paint, band, carrier, glass_shut, doors):
         p.append(bar((s * x * .93, f + .1, 2.32), (s * (x + .1), f - .22, 2.36), .014, dark)); p.append(box((.17, .05, .36), (s * (x + .1), f - .24, 2.16), dark, .03)); p.append(plate(.13, .3, .01, (s * (x + .1), f - .21, 2.16), 'aab4ba', .02))
     p.append(box((W * .97, .16, .24), (0, f + .0, .5), 'c6c9cb' if band != 'c6c9cb' else '6d7276', .04)); p.append(box((W * .5, .02, .06), (0, f - .085, .5), '2b2c2f', .008, 1))
     # behind: window, lamps, ladder, bumper
-    b = L / 2; p.append(plate(W * .66, .62, .03, (0, b + .005, 2.05), '3a3d40', .06)); p.append(plate(W * .61, .55, .03, (0, b + .014, 2.05), GL, .05))
+    b = L / 2; p += ring(W * .66, .62, .03, (0, b + .005, 2.05), '3a3d40', .05); p.append(glazed(plate(W * .61, .55, .012, (0, b + .014, 2.05), GL, .02), 'window_glass'))
     for s in (-1, 1): p.append(plate(.13, .5, .04, (s * W * .43, b + .005, 1.0), '2b2c2f', .03)); p.append(plate(.1, .2, .05, (s * W * .43, b + .012, 1.12), 'b3201c', .03)); p.append(plate(.1, .1, .05, (s * W * .43, b + .012, .95), 'e8842a', .03)); p.append(plate(.1, .08, .05, (s * W * .43, b + .012, .84), 'f4f1e4', .03))
     for s in (-1, 1): p.append(bar((-W * .28 + s * .17, b + .09, .75), (-W * .28 + s * .17, b + .09, H + .05), .014, 'b9bdc0'))
     for k in range(8): p.append(bar((-W * .28 - .17, b + .09, .85 + k * .29), (-W * .28 + .17, b + .09, .85 + k * .29), .011, 'b9bdc0'))
@@ -125,6 +144,7 @@ def bus(name, L, W, H, paint, band, carrier, glass_shut, doors):
         for k in range(9): y = -L * .18 + k * L * .0725; p.append(bar((-W * .36, y, H + .08), (W * .36, y, H + .08), .012, 'b9bdc0')); [p.append(bar((s * W * .36, y, H - .06), (s * W * .36, y, H + .24), .011, 'b9bdc0')) for s in (-1, 1)]
     else:
         for y in (-L * .2, L * .18): p.append(box((.8, .7, .09), (0, y, H + .02), 'd9d7cf', .03))
+    holes(p[0], 0, 1, cut[1]); holes(p[0], 0, -1, cut[-1]); holes(p[0], 1, -1, [(s * W * .222 - W * .205, s * W * .222 + W * .205, z0 + .03, z1 - .03) for s in (-1, 1)]); holes(p[0], 1, 1, [(-W * .3, W * .3, 1.78, 2.32)])
     join(p, 'body')
     for n, y in (('front', front), ('back', back)):
         for s in (-1, 1): wheel(f'wheel-{n}-{"left" if s > 0 else "right"}', r, .27 if n == 'front' else .5, (s * (W / 2 - (.18 if n == 'front' else .3)), y, r), hub='a9adb0')

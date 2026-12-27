@@ -21,6 +21,7 @@ After a change: `uv run tools/traffic.py`. It takes about 45 seconds and writes 
 2. **Passengers.** Pupils and students, hospital workers, visitors and everybody else, hour by hour. Only a small part of this is counted. Most of it is assumed, so take the totals as an order of size, not as a fact.
 3. **People on foot.** Counted at noon at PVS, Bunts Hostel and Jyoti, spread over the other streets by the floor area of the houses beside them.
 4. **In the game** a bus follows its line, stops in its box, and people get on and off.
+5. **People in the buses.** `tools/buses.py` works out how many people are in a bus of every line, between every two stops, in every hour (`aboard` in `data/city/buses.json`). A bus begins with this number, up to 30 % more or less (**assumed**). At a stop as many get off and on as the tool says for this stop. The numbers are as good as those of the passengers (point 2): the average load is **assumed**, only part of the rest is counted. Seats: 35, 45 and 43; whoever finds none stands.
 
 ## The people who live here
 
