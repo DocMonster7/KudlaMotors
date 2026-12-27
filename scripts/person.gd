@@ -234,14 +234,37 @@ func _far() -> bool: return is_instance_valid(player) and player._base.origin.di
 func move_to(at: Vector3) -> void: _round.clear(); _base.origin = at; _near.clear(); _in_way = false; waits = false; on_road = false; _floor = NAN; _show(pose(_base, "walk", _phase))
 
 static var _sitters := {}
+## The arms down and the hands on the knees, for somebody who sits like a driver.
+static func _hands(t: Array[Transform3D]) -> void:
+	for i: int in [3, 5]:
+		var out := signf(t[i].origin.x); var shoulder: Vector3 = t[i].origin + t[i].basis.y * (SIZE[i].y / 2 - SIZE[i].x); var up := Vector3(-0.12 * out, 0.95, 0.28).normalized(); var fore := Vector3(0.02 * out, 0.16, 0.98).normalized()
+		var elbow: Vector3 = shoulder - up * (SIZE[i].y - SIZE[i].x * 1.4)
+		t[i] = Transform3D(Basis(Quaternion(t[i].basis.y.normalized(), up)) * t[i].basis, shoulder - up * (SIZE[i].y / 2 - SIZE[i].x))
+		t[i + 1] = Transform3D(Basis(Quaternion(t[i + 1].basis.y.normalized(), fore)) * t[i + 1].basis, elbow - fore * (SIZE[i + 1].y / 2 - SIZE[i + 1].x))
 ## Somebody who only sits: in an auto or on a bike of the traffic. Eight looks, no thinking.
-static func sitting(number: int) -> Node3D:
+## grips: where the right end of the handlebar is, seen from the seat. The hands hold it; whoever cannot reach it leans forward.
+static func hold(t: Array[Transform3D], grips: Vector3) -> void:
+	var hip := t[0].origin; var l1: float = SIZE[3].y - SIZE[3].x * 1.4; var l2: float = SIZE[4].y - SIZE[4].x * 2.4
+	for go in 12:
+		var s: Vector3 = t[5].origin + t[5].basis.y * (SIZE[5].y / 2 - SIZE[5].x); if s.distance_to(grips) < (l1 + l2) * 0.985: break
+		var lean := Basis(Vector3.RIGHT, -0.05); for i: int in [1, 2, 3, 5]: t[i] = Transform3D(t[i].basis if i == 2 else lean * t[i].basis, hip + lean * (t[i].origin - hip))
+	for i: int in [3, 5]:
+		var out := signf(t[i].origin.x); var s: Vector3 = t[i].origin + t[i].basis.y * (SIZE[i].y / 2 - SIZE[i].x); var to := Vector3(grips.x * out, grips.y, grips.z) - s; var far := minf(to.length(), (l1 + l2) * 0.999); var dir := to.normalized()
+		var along := (l1 * l1 - l2 * l2 + far * far) / (2.0 * far); var aside := Vector3(0.7 * out, -1.0, 0.1); aside = (aside - dir * aside.dot(dir)).normalized(); var elbow := s + dir * along + aside * sqrt(maxf(0.0, l1 * l1 - along * along))
+		var up := (s - elbow).normalized(); var fore := (elbow - (s + dir * far)).normalized()
+		t[i] = Transform3D(Basis(Quaternion(t[i].basis.y.normalized(), up)) * t[i].basis, s - up * (SIZE[i].y / 2 - SIZE[i].x))
+		t[i + 1] = Transform3D(Basis(Quaternion(t[i + 1].basis.y.normalized(), fore)) * t[i + 1].basis, elbow - fore * (SIZE[i + 1].y / 2 - SIZE[i + 1].x))
+## Of a vehicle's data: the hands, seen from the seat, or nothing.
+static func grips_of(spec: Dictionary) -> Vector3: return Vector3(spec.grips[0] - spec.seat[0], spec.grips[1] - spec.seat[1], spec.grips[2] - spec.seat[2]) if spec.has("grips") else Vector3.ZERO
+static func sitting(number: int, rides := false, grips := Vector3.ZERO) -> Node3D: # rides: a passenger, hands on the knees
 	if number < 1000: number %= 8
 	if not _sitters.has(number):
 		var l: Array[Vector3] = [Vector3.ZERO, Vector3.FORWARD]
 		var p := make(l, number if number >= 1000 else 900 + number); var m: MeshInstance3D = p._skeleton.get_child(0)
 		_sitters[number] = [m.mesh, m.skin, p.size]; p.free()
 	var k := Skeleton3D.new(); k.scale = Vector3.ONE * _sitters[number][2]; var t := pose(Transform3D.IDENTITY, "drive", 0.0)
+	if rides: _hands(t)
+	elif grips != Vector3.ZERO: hold(t, grips)
 	for i in REST.size(): k.add_bone(P[i] if i < P.size() else "foot_%d" % i); k.set_bone_rest(i, REST[i]); k.set_bone_pose_position(i, t[i].origin); k.set_bone_pose_rotation(i, t[i].basis.get_rotation_quaternion())
 	var m := MeshInstance3D.new()
 	m.mesh = _sitters[number][0]; m.skin = _sitters[number][1]; m.material_override = _cloth()

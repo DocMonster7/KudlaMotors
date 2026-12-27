@@ -77,7 +77,10 @@ func _running() -> float: return smoothstep(2.0, 3.4, _v.length())
 func _process(_dt: float) -> void:
 	if state != WALK: return
 	if vehicle:
-		if visible: _show(pose(vehicle.seat(), "drive", _clock / MOVES.drive.seconds))
+		if visible:
+			var t_ := pose(Transform3D.IDENTITY, "drive", _clock / MOVES.drive.seconds); var g := grips_of(vehicle.spec); if g != Vector3.ZERO: hold(t_, g)
+			var on := vehicle.seat(); for i in t_.size(): t_[i] = on * t_[i]
+			_show(t_)
 		return
 	var b := seen()
 	var t := pose(b, "stand", _clock / MOVES.stand.seconds)

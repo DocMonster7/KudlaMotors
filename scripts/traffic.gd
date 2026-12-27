@@ -242,7 +242,10 @@ func _spawn(first: bool) -> void:
 		return
 
 func _pillion(c: Car) -> void: # somebody on the back seat
-	if c.group == "two": for q: Array in folk.along(c.folk_): if q[2] == c.folk_: c.v.ridden_by(c.v.rider, Inhabitants.LOOKS + q[0]); return
+	if c.folk_ < 0 or not c.v.spec.has("seat"): return
+	var l := [Inhabitants.LOOKS + c.folk_] if c.v.spec.has("bench") else [] # an auto: somebody else drives
+	for q: Array in folk.along(c.folk_): if q[2] == c.folk_: l.append(Inhabitants.LOOKS + q[0])
+	if l: c.v.ridden_by(c.v.rider, l)
 func _number(c: Car) -> void: # one's own vehicle has the same number every day
 	if c.folk_ < 0 or c.v.id == "auto": c.v.register(); return
 	c.v.signed_off(); var own := Register.own(c.folk_, not c.v.id in ["bike", "scooter"]); c.v.register(Register.take(c.v.id) if Register._out.has(own) else own) # the player may have taken it

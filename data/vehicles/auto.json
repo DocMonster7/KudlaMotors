@@ -31,6 +31,8 @@
  ],
  "sound": {"file": "res://sounds/engine-motorcycle.ogg", "pitch": 1.1},
  "seat": [0, 0.359, -0.402],
+ "bench": [0.77, 0.9, 0.27],
+ "low_roof": 0.88,
  "camera": [5.2, 2.3],
  "model": {"file": "res://models/vehicles/auto.glb", "picture": "res://models/vehicles/auto.png"},
  "plates": [[0.0,0.84,-0.983,0.5,0.12,180.0,5.9,false],[0.0,0.62,1.289,0.34,0.2,0.0,0.0,true]],

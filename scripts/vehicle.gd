@@ -32,7 +32,8 @@ var _parts := {} ## wheels of a ready-made model, by name
 var _look := Node3D.new() ## everything one sees; on two wheels it leans
 var rider := -1 ## which of the eight looks they have
 var _rider: Node3D ## somebody of the traffic who sits in it
-var _behind: Node3D ## and whom they take along on the back seat
+var _behind: Array[Node3D] = [] ## and whom they take along on the back seat
+const HIPS := Vector2(0.38, 0.35) ## of somebody who sits: how far under them the seat is, how far behind them its back
 var towed := false ## the traffic moves it along its lane, no physics of its own
 var hum := 0.0 ## engine of a vehicle in the traffic, 0 to 1
 static var _models := {} ## one mesh for each model, for all vehicles of its kind
@@ -395,14 +396,21 @@ func seat() -> Transform3D:
 	var s: Array = spec.seat
 	return (global_transform if towed else get_global_transform_interpolated()) * _look.transform * Transform3D(Basis(), Vector3(s[0], s[1], s[2]))
 
-func ridden_by(number: int, behind := -1) -> void: # -1: nobody
+func ridden_by(number: int, behind: Array = []) -> void: # -1: nobody; behind: up to three on the bench of an auto, one on a two-wheeler
 	rider = number
 	if _rider: _rider.queue_free(); _rider = null
-	if _behind: _behind.queue_free(); _behind = null
+	for b in _behind: b.queue_free()
+	_behind.clear()
 	if number < 0 or not spec.has("seat"): return
-	_rider = Person.sitting(number)
+	_rider = Person.sitting(number, false, Person.grips_of(spec))
 	_look.add_child(_rider); _rider.position = Vector3(spec.seat[0], spec.seat[1], spec.seat[2])
-	if behind >= 0: _behind = Person.sitting(behind); _look.add_child(_behind); _behind.position = _rider.position + Vector3(0, 0.07, 0.36)
+	var low: float = spec.get("low_roof", 1.0); _rider.scale *= low; _rider.position.y += HIPS.x * (1.0 - _rider.scale.x) - (0.03 if low < 1.0 else 0.0) # the head stays under the roof, and they stay on the seat
+	var most := mini(behind.size(), 3 if spec.has("bench") else 1)
+	for i in most:
+		var b := Person.sitting(behind[i], spec.has("bench")); _look.add_child(b); _behind.append(b)
+		if not spec.has("bench"): b.position = Vector3(spec.seat[0], spec.seat[1] + 0.03 + HIPS.x * (1.0 - b.scale.x), spec.seat[2] + 0.36); continue
+		var s: Array = spec.bench; b.scale *= low; var x: float = [[0.0], [-1.0, 1.0], [-1.3, 1.3, 0.0]][most - 1][i] * s[2] # s: height of the seat, where its back is, half the way between two
+		b.position = Vector3(x, s[0] - 0.03 - HIPS.x * b.scale.x, s[1] - HIPS.y * b.scale.x - (0.1 if most == 3 and i == 2 else 0.0))
 
 func honk() -> void:
 	if not has_node("horn"): var p := AudioStreamPlayer3D.new(); p.name = "horn"; p.unit_size = 7.0; p.max_distance = 90.0; p.volume_db = -9.0; add_child(p)
