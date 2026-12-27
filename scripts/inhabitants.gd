@@ -4,7 +4,7 @@ extends RefCounted
 ## Far away somebody is only two numbers: when they leave and when they arrive. What a person does follows from who they are and which day it is, so it need not be saved, and starting at any hour gives the same city as waiting for it.
 ## Near the player scripts/crowd.gd and scripts/traffic.gd draw those who pass there. Whoever is drawn takes as long as it really takes; out of sight they are again where their plan says.
 enum { HOME, WORK, SHOP, LEARN, HOSPITAL, WORSHIP, GREEN, GATE } ## kinds of places
-enum { SMALL, PUPIL, COLLEGE, AT_HOME, DAY, SHOPS, EARLY, LATE } ## who somebody is
+enum { SMALL, PUPIL, COLLEGE, AT_HOME, DAY, SHOPS, EARLY, LATE, GONE } ## who somebody is; GONE: has died
 enum { NONE, FOOT, BUS, TWO, CAR, AUTO } ## how they go
 const DAWN := 240 ## minutes: a day of the city goes from 4 in the morning to 4 in the morning, when everybody is at home
 const HOW := ["", "on foot", "by bus", "on a two-wheeler", "by car", "in an auto"]
@@ -19,6 +19,7 @@ var d: Dictionary
 var size := 0
 var kind: PackedByteArray; var x: PackedInt32Array; var y: PackedInt32Array; var lane: PackedInt32Array; var s: PackedInt32Array ## of each place; tenths of a metre
 var home: PackedInt32Array; var work: PackedInt32Array; var bus: PackedInt32Array; var role: PackedByteArray; var how: PackedByteArray; var begins: PackedByteArray; var hours: PackedByteArray; var own: PackedByteArray ## of each person
+var born: PackedInt32Array ## the day of it, counted from 1 January 2025
 var at := PackedInt32Array() ## the place where they are, or where they go
 var trips := {} ## who is on the way now
 var drawn := {} ## who is drawn near the player: they take their time
@@ -45,10 +46,12 @@ func _init(t: Traffic) -> void:
 		for i in n: l[i] = raw.decode_s16(from + i * 2) if minus else raw.decode_u16(from + i * 2)
 		return l
 	kind = u1.call(many); x = two.call(many, true); y = two.call(many, true); lane = two.call(many, false); s = two.call(many, false)
-	home = two.call(size, false); work = two.call(size, false); bus = two.call(size, false); role = u1.call(size); how = u1.call(size); begins = u1.call(size); hours = u1.call(size); own = u1.call(size); _drive = u1.call(_n * _n); _foot = u1.call(_j * _j)
+	home = two.call(size, false); work = two.call(size, false); bus = two.call(size, false); role = u1.call(size); how = u1.call(size); begins = u1.call(size); hours = u1.call(size); own = u1.call(size); born = two.call(size, false); _drive = u1.call(_n * _n); _foot = u1.call(_j * _j)
 	for i in many: _cells.get_or_add(Vector3i(kind[i], floori(x[i] / 2000.0), floori(y[i] / 2000.0)), PackedInt32Array()).append(i)
 	for k: String in d.day.goes: _goes.append(d.day.goes[k]); _goes_to.append({ "shop": SHOP, "visit": HOME, "worship": WORSHIP, "green": GREEN }[k])
-	at = home.duplicate(); _then.resize(size)
+	for i in size: born[i] = -born[i]
+	alive = size; _first = [home, work, bus, role, how, begins, hours, own, born, size].map(func(a: Variant) -> Variant: return a if a is int else a.duplicate())
+	_die = d.life.die; _give = d.life.give; at = home.duplicate(); _then.resize(size); Person.ages = func(number: int) -> float: return age(clampi(number - LOOKS, 0, size - 1))
 
 # ---- places
 ## Of a place, on the plan: x east, y towards the south like everything in the game.
@@ -63,6 +66,72 @@ func _some(k: int, from: int) -> int:
 		if not l.is_empty(): var p := l[_r.randi() % l.size()]; if p != from: return p
 	return -1
 
+# ---- a life
+## Everybody grows older, dies one day, and children are born, as often as the numbers in data/traffic/people.json say for each age. All of it follows from the first day, so it need not be saved: the same date is always the same city.
+## Somebody who dies keeps their number; a child gets the next one. It happens at 4 in the morning, when everybody is at home.
+const YEAR := 365.25
+enum { DIES, BORN, GROWS, STOPS_WORK, STOPS_DRIVING }
+var alive := 0; var births := 0; var deaths := 0 ## the last two since 1 January
+var _first: Array; var _die: PackedFloat32Array; var _give: PackedFloat32Array
+var _will := {} ## day -> [[what, who], ...]
+var _soon := {} ## babies who will not live a year
+var _lived := -1; var _till := 0 ## up to which day it has happened, and from which one on nothing is known yet
+var _l := RandomNumberGenerator.new(); var _alike := {}; var _alike_on := -1
+func age(p: int) -> float: return (floori(maxf(now, 0.0) / 1440.0) - born[p]) / YEAR
+static func days_in(first: int) -> int: return 366 if (2025 + roundi(first / YEAR)) % 4 == 0 else 365
+func _on(n: int, what: int, p: int) -> void: _will.get_or_add(n, []).append([what, p])
+func _year(from: int) -> void:
+	_l.seed = 2025 + from; births = 0; deaths = 0; var long := days_in(from); var june := from + long - 214 # the school year begins on 1 June
+	for p in size:
+		var r := role[p]; if r == GONE: continue
+		var a := (from - born[p]) / YEAR; var k := mini(int(a), 109); var chance := _l.randf()
+		if chance < lerpf(_die[maxi(k, 1)], _die[k + 1], a - k) and not _soon.has(p): _on(from + _l.randi() % long, DIES, p)
+		if a >= 17.5 and a < 45.0 and _l.randf() < _give[int(a + 0.5)]: _on(from + _l.randi() % long, BORN, p)
+		if r <= COLLEGE and (june - born[p]) / YEAR >= [6.0, 18.3, 23.0][mini(r, COLLEGE)]: _on(june, GROWS, p)
+		elif r >= DAY: var stop := 60 if born[p] > -60 * YEAR else 70; if a + 1.0 >= stop: _on(maxi(from, born[p] + ceili(stop * YEAR)), STOPS_WORK, p)
+		if own[p] and a + 1.0 >= d.ages.drives_until: _on(maxi(from, born[p] + ceili(d.ages.drives_until * YEAR)), STOPS_DRIVING, p)
+	_till = from + long
+## Everything up to this day happens. Gives back whose life has changed.
+func live(n: int) -> PackedInt32Array:
+	var l := PackedInt32Array()
+	if n < _lived: # back in time: once more from the first day
+		home = _first[0].duplicate(); work = _first[1].duplicate(); bus = _first[2].duplicate(); role = _first[3].duplicate(); how = _first[4].duplicate(); begins = _first[5].duplicate(); hours = _first[6].duplicate(); own = _first[7].duplicate(); born = _first[8].duplicate(); size = _first[9]
+		at = home.duplicate(); _then.resize(size); alive = size; _will.clear(); _soon.clear(); _lived = -1; _till = 0
+	while _lived < n:
+		_lived += 1; if _lived == _till: _year(_till)
+		for e: Array in _will.get(_lived, []):
+			var p: int = e[1]; if role[p] == GONE: continue
+			match e[0]:
+				DIES: role[p] = GONE; how[p] = NONE; own[p] = 0; alive -= 1; deaths += 1
+				BORN: p = _child(p)
+				GROWS: _grows(p)
+				STOPS_WORK: role[p] = AT_HOME; how[p] = NONE; work[p] = NOWHERE
+				STOPS_DRIVING: own[p] = 0
+			l.append(p)
+		_will.erase(_lived)
+	return l
+const NOWHERE := 65535
+func _child(of_: int) -> int:
+	var p := size; size += 1; home.append(home[of_]); work.append(NOWHERE); bus.append(NOWHERE); role.append(SMALL); how.append(NONE); begins.append(0); hours.append(0); own.append(0); born.append(_lived); at.append(home[of_]); _then.append(0); alive += 1; births += 1
+	if _l.randf() < _die[0]: _on(_lived + 1 + int(364.0 * pow(_l.randf(), 3.0)), DIES, p); _soon[p] = true # most of them in the first weeks
+	return p
+## To school, from school to college or to work. Which school or work, and the way there, is that of somebody who lives nearby.
+func _grows(p: int) -> void:
+	if role[p] == SMALL: _like(p, PUPIL)
+	elif role[p] == PUPIL and _l.randf() < d.life.college: _like(p, COLLEGE)
+	else: _like(p, DAY if _l.randf() < d.life.job else AT_HOME)
+func _like(p: int, want: int) -> void:
+	if _alike_on != _lived:
+		_alike_on = _lived; _alike.clear()
+		for q in size: if role[q] != GONE and role[q] != SMALL: _alike.get_or_add(Vector3i(x[home[q]] / 2000, y[home[q]] / 2000, mini(role[q], DAY)), PackedInt32Array()).append(q)
+	for ring in 6:
+		var l := PackedInt32Array()
+		for i in range(-ring, ring + 1): for j in range(-ring, ring + 1): if maxi(absi(i), absi(j)) == ring: l.append_array(_alike.get(Vector3i(x[home[p]] / 2000 + i, y[home[p]] / 2000 + j, want), PackedInt32Array()))
+		if l.is_empty(): continue
+		var q := l[_l.randi() % l.size()]; if mini(role[q], DAY) != want: continue # has changed today too
+		role[p] = role[q]; work[p] = home[p] if work[q] == home[q] else work[q]; bus[p] = bus[q]; how[p] = how[q]; begins[p] = begins[q]; hours[p] = hours[q]; own[p] = own[q]; return
+	if role[p] != SMALL: role[p] = AT_HOME; how[p] = NONE; work[p] = NOWHERE
+
 # ---- a day
 func _day(n: int) -> Array: # [0 working day, 1 Saturday, 2 Sunday or holiday; is there school; rain of each hour]
 	if not _days.has(n):
@@ -73,7 +142,7 @@ func _day(n: int) -> Array: # [0 working day, 1 Saturday, 2 Sunday or holiday; i
 ## What somebody does on this day, always the same: [leaves at, goes to, how, minutes it takes, ...], ends at home.
 func plan(p: int, n: int) -> PackedInt32Array:
 	var l := PackedInt32Array(); var r := role[p]
-	if r == SMALL: return l
+	if r == SMALL or r == GONE: return l
 	var q := _day(n); var rule: Dictionary = d.day; var zero := n * 1440; _r.seed = p * 1000003 + n * 7919; var h := home[p]; var free := zero + DAWN + 30; var who := "home"
 	var goes := false
 	if r == PUPIL or r == COLLEGE: goes = _r.randf() < q[1] * (1.0 - rule.ill); who = "pupil" if goes else "free"
@@ -115,7 +184,7 @@ func next(p: int, m: int) -> int:
 
 ## The whole city at this minute, beside the game on another processor core.
 func start(m: int) -> void:
-	wait(); _due.clear(); trips.clear(); near.clear(); _keys.clear(); _m = m; _k = 0; now = m
+	wait(); live(floori((m - DAWN) / 1440.0)); _due.clear(); trips.clear(); near.clear(); _keys.clear(); _m = m; _k = 0; now = m
 	_task = WorkerThreadPool.add_task(func() -> void: for p in size: _be(p, m); _m = m + 1)
 func ready() -> bool:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): wait()
@@ -129,6 +198,7 @@ func run_to(hour: float, most := 1500) -> void:
 	if now < 0.0 or to < now - 2.0 or to - _m > 1500.0: start(int(to)); return
 	now = to; var t0 := Time.get_ticks_usec(); var end := int(to)
 	while _m <= end:
+		if _k == 0 and posmod(_m, 1440) == DAWN: for p in live(_m / 1440): if not drawn.has(p): _be(p, _m)
 		var l: PackedInt32Array = _due.get(_m, PackedInt32Array())
 		while _k < l.size():
 			var p := l[_k]; _k += 1
@@ -227,7 +297,7 @@ func driver(i: int, m: float, group: String) -> int:
 		var t: Trip = trips[p]; if (k > 0 or m > s[t.a] / 10.0 + 5.0) and (k < w.size() - 1 or m < s[t.b] / 10.0 - 12.0): l.append(p)
 	return l[_t._r.randi() % l.size()] if l else -1
 ## What they drive: always the same one, with the same number.
-func vehicle(p: int, by: int) -> String: return "auto" if by == AUTO else ["bike", "scooter"][p % 2] if by == TWO else ["hatchback", "sedan", "compact", "saloon", "wagon", "minivan", "mpv"][p % 7]
+static func vehicle(p: int, by: int) -> String: return "auto" if by == AUTO else ["bike", "scooter"][p % 2] if by == TWO else ["hatchback", "sedan", "compact", "saloon", "wagon", "minivan", "mpv"][p % 7]
 const LOOKS := 1000 ## the person with this number looks like number 1000 + p of scripts/person.gd, wherever one sees them
 func wears(p: int) -> String: return "student" if role[p] == PUPIL else "hospital" if work[p] < kind.size() and kind[work[p]] == HOSPITAL else ""
 
@@ -264,7 +334,7 @@ func kerb(i: int, from: float, to: float) -> PackedVector2Array:
 func title(p: int) -> String: return "%s %s." % [d.names[p % d.names.size()], "ABCDEFGHJKLMNPRSTUV"[p / 31 % 19]]
 func does(p: int) -> String: # who somebody is
 	var w: int = kind[work[p]] if work[p] < kind.size() else HOME
-	return "too small to go out alone" if role[p] == SMALL else "goes to school" if role[p] == PUPIL else "goes to college" if role[p] == COLLEGE else "has no work to go to" if role[p] == AT_HOME else "works at home" if how[p] == NONE else "works at a hospital" if w == HOSPITAL else "works outside the city" if w == GATE else "works in " + _t.street(lane[work[p]]) if _t.street(lane[work[p]]) else "works in the city"
+	return "has died" if role[p] == GONE else "too small to go out alone" if role[p] == SMALL else "goes to school" if role[p] == PUPIL else "goes to college" if role[p] == COLLEGE else "has no work to go to" if role[p] == AT_HOME else "works at home" if how[p] == NONE else "works at a hospital" if w == HOSPITAL else "works outside the city" if w == GATE else "works in " + _t.street(lane[work[p]]) if _t.street(lane[work[p]]) else "works in the city"
 func place(p: int, q: int) -> String: # a place, as this person calls it
 	if q == home[p]: return "home"
 	if q == work[p]: return "school" if role[p] == PUPIL else "college" if role[p] == COLLEGE else "work"

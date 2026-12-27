@@ -41,7 +41,7 @@ static func _read(f: String) -> Dictionary:
 	if Register.rows.is_empty(): Register._read()
 	for k: String in ["vehicles", "cars"]:
 		out[k] = out[k].filter(func(q: Variant) -> bool: return q is Dictionary and q.get("id") is String and FileAccess.file_exists("res://data/vehicles/%s.json" % q.id) and q.get("line") is int and q.get("at") is Transform3D and q.at.is_finite())
-		for q: Dictionary in out[k]: if q.line < 0 or q.line >= Register.rows.size() or Register.rows[q.line][1] != q.id: q.line = -1 # the list of vehicles is another one now
+		for q: Dictionary in out[k]: if not Register.known(q.line, q.id): q.line = -1 # the list of vehicles is another one now
 	return out
 
 ## Whoever follows an inhabitant while it is saved stands at their own place again afterwards; the streets there fill up anew.

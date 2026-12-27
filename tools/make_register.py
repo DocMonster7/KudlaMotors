@@ -24,13 +24,14 @@ PAINT = {"car": [("Pearl white", "f2f2ef", 38), ("Silver", "9ba1a7", 18), ("Gran
          "two": [("Black", "1c1d20", 38), ("Red", "7d1a1c", 20), ("Blue", "1f3a63", 14), ("Grey", "5d6166", 14), ("White", "e8e8e4", 10), ("Green", "37503f", 4)], "bus": [("Blue", "2458a6", 30), ("White", "e9e7df", 20), ("Green", "2f7d4f", 14), ("Maroon", "7b1f2b", 12), ("Orange", "d9722a", 12), ("Purple", "5a3f8f", 6), ("Turquoise", "1f8c93", 6)], "work": [("White", "e9e6dc", 45), ("Ochre", "c08a2b", 20), ("Blue", "39597a", 20), ("Red", "8c1c1f", 15)]}
 OWN = {"bus-state", "auto", "ambulance", "police"} # painted in their own way, which the model has
 def pick(l): return R.choices([a[:-1] for a in l], [a[-1] for a in l])[0]
+def sevens(n): return max(7, n - n % 7) # only numbers that 7 divides: all others belong to the inhabitants, see own() in scripts/register.gd
 seen, rows = set(), []
 for kind, (n, plate, electric) in KINDS.items():
     for _ in range(n):
         while True:
             a, b = R.choice("ABCDEFGHJKLMNPQRSTUVWXYZ"), R.choice("IO")
             if kind == "bus-state": a = "F"
-            number = f"{'KA19' if kind == 'bus-state' else pick(HOME)[0]}{a + b if R.random() < .5 or kind == 'bus-state' else b + a}{R.randint(1, 9999):04}"
+            number = f"{'KA19' if kind == 'bus-state' else pick(HOME)[0]}{a + b if R.random() < .5 or kind == 'bus-state' else b + a}{sevens(R.randint(1, 9999)):04}"
             if number not in seen: break
         seen.add(number); e = R.random() * 100 < electric
         spec = json.loads((ROOT / f"data/vehicles/{kind}.json").read_text())

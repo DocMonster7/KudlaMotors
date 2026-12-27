@@ -4,7 +4,7 @@ var bad := 0
 func ok(good: bool, what: String) -> void: print("  ok   " if good else "  FAIL ", what); bad += int(not good)
 func _initialize() -> void: _run.call_deferred()
 func _run() -> void:
-	Register.take("car"); Register.give_back(0); Register._out.clear()
+	Register.take("car"); Register.give_back(0); Register.fresh()
 	var numbers := {}; var wrong := 0; var real := 0; var bare := 0; var hire := 0; var kinds := {}
 	var form := RegEx.create_from_string("^[A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{4}$")
 	for l: Array in Register.rows:
@@ -15,6 +15,8 @@ func _run() -> void:
 		if not l[2] or not l[3] or not l[4] or not Register.STYLE.has(l[6]): bare += 1
 		if l[1] in ["taxi", "auto", "bus", "bus-express", "bus-state", "truck"] and not l[6].ends_with("hire"): hire += 1
 	ok(numbers.size() == Register.rows.size() and numbers.size() > 1000, "%d vehicles in the list, no number twice" % numbers.size())
+	var most := 0; for p in 150000: for c in 2: var l := Register.row(Register.own(p, c == 1)); most += 1; numbers[l[0]] = true; wrong += int(form.search(l[0]) == null); real += int(not ("I" in l[0].substr(4, 2) or "O" in l[0].substr(4, 2))); hire += int(l[6].ends_with("hire"))
+	ok(numbers.size() == Register.rows.size() + most, "150000 people with a two-wheeler and a car each: %d different numbers, none of them in the list" % (numbers.size() - Register.rows.size()))
 	ok(wrong == 0, "numbers that are not written as they should be: %d" % wrong)
 	ok(real == 0, "numbers that could belong to a real vehicle (no I or O in the letters): %d" % real)
 	ok(bare == 0, "vehicles without make, model, colour or sort of plate: %d" % bare)
@@ -34,8 +36,8 @@ func _run() -> void:
 		n += 1
 		if v.line < 0: none += 1; print("       no line: ", v.id); continue
 		if seen.has(v.line): twice += 1; print("       twice: ", v.title())
-		seen[v.line] = true; paint[Register.rows[v.line][4]] = true
-		if Register.rows[v.line][1] != v.id: other += 1
+		seen[v.line] = true; paint[Register.row(v.line)[4]] = true
+		if Register.row(v.line)[1] != v.id: other += 1
 		if v._plates.is_empty(): none += 1; print("       no plate: ", v.id)
 	for q: Array in m.city._parked.values():
 		for l: Array in q[2]:

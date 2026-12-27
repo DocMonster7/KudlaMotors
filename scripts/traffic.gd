@@ -243,7 +243,7 @@ func _spawn(first: bool) -> void:
 
 func _number(c: Car) -> void: # one's own vehicle has the same number every day
 	if c.folk_ < 0 or c.v.id == "auto": c.v.register(); return
-	c.v.signed_off(); c.v.register(Register.take(c.v.id, c.folk_))
+	c.v.signed_off(); var own := Register.own(c.folk_, not c.v.id in ["bike", "scooter"]); c.v.register(Register.take(c.v.id) if Register._out.has(own) else own) # the player may have taken it
 
 ## An inhabitant drives off from here, out of the gate at `from`. Nothing if there is no room on the road.
 func drives(p: int, id: String, way: PackedInt32Array, s: float, ends: float, from: Variant) -> Car:

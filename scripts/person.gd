@@ -18,6 +18,7 @@ static var falling := 0 ## how many tumble at the moment: each costs eleven bodi
 var state := WALK
 var line: Array[Vector3] = [Vector3.ZERO, Vector3(0, 0, -5)]
 var pace := 1.25
+var size := 1.0 ## a child is smaller
 var falls := 0
 var _goal := 1
 var _phase := 0.0 ## rounds of the movement, one is two steps
@@ -56,6 +57,8 @@ const HAIR := ["15100d", "2b1b12", "5a3420", "8a5a2b", "8b8680", "b5472f"]
 const CLOTH := ["e4572e", "2a9d8f", "f4f1e8", "e9c46a", "6d597a", "3f7fbf", "d1495b", "8ab17d", "2b2d42", "f2a65a"]
 const LEGS := ["3d5a80", "2b2d42", "8d7b68", "264653", "4a4e69", "1f1f24", "a9b4c2"]
 
+static var ages := Callable() ## how old somebody with this number is, from scripts/inhabitants.gd
+const GREY := ["8b8680", "b9b5ae", "dcd9d2"]
 ## The same number gives the same person every time.
 ## who: student and hospital wear what one wears there.
 static func make(points: Array[Vector3], number: int, p: Person = null, who := "") -> Person:
@@ -64,9 +67,12 @@ static func make(points: Array[Vector3], number: int, p: Person = null, who := "
 	var r := RandomNumberGenerator.new()
 	r.seed = number * 7919 + 13
 	var pick := func(a: Array) -> Variant: return a[r.randi() % a.size()]
-	p.pace = r.randf_range(0.9, 1.45)
+	p.pace = r.randf_range(0.9, 1.45); var old: float = ages.call(number) if number >= 1000 and ages.is_valid() else 6.0 + number * 37 % 12 if who == "student" else 60.0 + number % 20 if number % 9 == 4 and not p is Player else 30.0
+	if old < 18.0: p.size = lerpf(0.7, 1.0, clampf((old - 6.0) / 11.0, 0.0, 1.0)); p.pace = minf(p.pace, 1.2) # 1.13 m at six
+	elif old >= 60.0: p.size = 0.97; p.pace = lerpf(1.1, 0.75, clampf((old - 60.0) / 25.0, 0.0, 1.0))
 	var skin: String = pick.call(SKIN)
-	var hair: String = pick.call(HAIR)
+	var hair: String = pick.call(HAIR); if old >= 55.0: hair = GREY[0 if old < 64.0 else 1 if old < 73.0 else 2]
+	elif hair == GREY[0] and old < 45.0: hair = HAIR[0]
 	var top: String = pick.call(["T Shirt", "T Shirt", "Dress Shirt", "Long Sleeve", "Sweater", "Tank Top"] if who == "" else ["Dress Shirt"] if who == "student" else ["T Shirt", "Long Sleeve"])
 	var legs: String = pick.call(["Long", "Long", "Long", "Shorts", "Short Skirt", "Long Skirt"] if who == "" else ["Long", "Long", "Long Skirt"] if who == "student" else ["Long"])
 	var skirt := legs.contains("Skirt")
@@ -78,7 +84,7 @@ static func make(points: Array[Vector3], number: int, p: Person = null, who := "
 	if top in ["Tank Top", "T Shirt"]: wear["body_uarm"] = skin; wear["body_farm"] = skin
 	if legs != "Long": wear["body_leg"] = skin
 	if skirt: wear["body_hip"] = skin
-	if not skirt and r.randf() < 0.3: wear["Facial Hair_" + pick.call(["Beard", "Goatee", "Chevron Mustache"])] = hair
+	if not skirt and r.randf() < 0.3 and old > 19.0: wear["Facial Hair_" + pick.call(["Beard", "Goatee", "Chevron Mustache"])] = hair
 	if r.randf() < 0.25: wear["Accessories_" + pick.call(["Round Glasses", "Square Glasses"])] = "1f1f24"
 	p._dress(wear)
 	return p
@@ -146,7 +152,7 @@ func _show(t: Array[Transform3D]) -> void:
 	if t.size() == 11: for i in 2: t.append(t[8 + i * 2] * REST[8 + i * 2].affine_inverse() * REST[11 + i]) # while tumbling the feet stay straight
 	_now = t
 	var o := t[0].origin
-	_skeleton.global_transform = Transform3D(Basis(), o)
+	_skeleton.global_transform = Transform3D(Basis(), o) if size == 1.0 else Transform3D(Basis.from_scale(Vector3.ONE * size), _base.origin + (o - _base.origin) * size if state == WALK else o)
 	for i in t.size():
 		_skeleton.set_bone_pose_position(i, t[i].origin - o)
 		_skeleton.set_bone_pose_rotation(i, t[i].basis.get_rotation_quaternion())

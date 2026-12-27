@@ -12,6 +12,8 @@ Rain of every hour of 2025: [Open-Meteo](https://open-meteo.com), from ERA5 of t
 
 How the inhabitants travel to work: [Census of India 2011, table B-28](https://censusindia.gov.in/nada/index.php/catalog/13983), Office of the Registrar General & Census Commissioner, India. All inhabitants are made up.
 
+How long they live and how many children are born: [SRS based abridged life tables 2016-20](https://www.lifetable.de/File/GetDocument/data%5CIND%5CIND020220162020AU1.pdf), Registrar General of India; [National Family Health Survey 2019-21, Karnataka](https://www.dhsprogram.com/pubs/pdf/FR374/FR374_Karnataka.pdf), IIPS and ICF; Economic Survey 2025-26, table 8.2, Government of India.
+
 - **Open question.** Mangalore OSS says that many sizes were read from Google Street View and that it has not confirmed that Google's terms allow this. See its [THIRD-PARTY.md](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io/blob/main/THIRD-PARTY.md).
 - Names and signs of real shops, schools and companies stay out of the game.
 

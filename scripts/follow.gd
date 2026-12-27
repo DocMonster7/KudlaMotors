@@ -14,6 +14,7 @@ var body: Person
 var car: Traffic.Car
 var done := [] ## [minute, what happened], for the checks and the diary
 var ended := 0 ## trips made to the end
+var last := "" ## what became of the one before
 var _leg := 0
 var _wait := 0.0
 var _here := Vector3.ZERO
@@ -30,7 +31,8 @@ func anybody() -> int:
 	if best >= 0 and who < 0: return best
 	var m := int(folk.now)
 	for go in 4000: var p := randi() % folk.size; if not folk.trips.has(p) and folk.role[p] in [1, 2, 4, 5, 6, 7] and folk.how[p] != 0: var n := folk.next(p, m); if n - m < 90: return p
-	return randi() % folk.size
+	for go in 1000: var p := randi() % folk.size; if folk.role[p] != Inhabitants.GONE: return p
+	return 0
 
 func start(p: int) -> bool:
 	if not main.city or not main.day or main.builder.on: return false
@@ -85,7 +87,9 @@ func _place(to: Vector3, leap := false) -> void:
 	_here = to; var pl: Player = main.player; pl._before = pl._base; pl._base.origin = to; if body and stage != RIDES: pl._base.basis = body._base.basis
 	pl._body.global_position = to; if leap: pl._before = pl._base; pl._now = Person.pose(pl._base, "stand", 0.0)
 
-func _clock(minutes: float) -> void: if main.day: main.day.sky.minutes_per_day = minutes
+func _clock(minutes: float) -> void: if main.day: main.day.sky.minutes_per_day = minutes / Engine.time_scale # the sky looks at the real clock
+## Of the vehicle they sit in, in the register.
+func line() -> int: return car.v.line if car and stage in [RIDES, DRIVES] and is_instance_valid(car.v) else -1
 func _door(place: int, what: int) -> Vector3: var q: Vector2 = folk.side(folk.lane[place], folk.s[place] / 10.0)[what]; return main.city.on_ground(q.x, q.y) # 0 at the kerb, 1 behind the wall
 func _at(place: int) -> String: var s := folk.place(who, place); return "at " + s if not s.begins_with("a place") else "outside the city"
 func _to(place: int) -> String: var s := folk.place(who, place); return s if s in ["home"] else "to " + s if not s.begins_with("a place") else "out of the city"
@@ -191,6 +195,7 @@ func skip() -> void:
 
 func _physics_process(dt: float) -> void:
 	if who < 0 or not folk.ready(): return
+	if folk.role[who] == Inhabitants.GONE: last = "%s has died, %d years old" % [folk.title(who), folk.age(who)]; start(anybody()); return
 	_clock(48.0 if stage == STAYS else 1440.0)
 	match stage:
 		STAYS:
@@ -221,4 +226,4 @@ func says() -> String:
 		RIDES: s += "Rides in the bus, goes " + _to(trip.b)
 		DRIVES: s += "Goes %s %s" % [_to(trip.b), folk.HOW[trip.how]]
 	var l := PackedStringArray(); for i in range(0, _plan.size(), 4): l.append("%s %s" % [Inhabitants.clock(_plan[i]), _to(_plan[i + 1])])
-	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home")
+	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home") + "\n%d people live here; this year %d were born and %d died" % [folk.alive, folk.births, folk.deaths] + ("\n" + last if last else "")
