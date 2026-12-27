@@ -106,7 +106,7 @@ static func people(id: String, d: Dictionary, way: int) -> ArrayMesh:
 ## All of it at once, while the city is loaded: later it would be a stutter.
 static func warm() -> void:
 	for id: String in COLOURS:
-		var v := Vehicle.make(id); v.free()
+		var v := Vehicle.make(id); v.signed_off(); v.free() # gives its number back
 		for way in WAYS: people(id, JSON.parse_string(FileAccess.get_file_as_string("res://data/vehicles/%s.json" % id)).deck, way)
 static func look() -> ShaderMaterial:
 	if not _mats.has("people"): var k := ShaderMaterial.new(); k.shader = load("res://scripts/passengers.gdshader"); _mats["people"] = k
