@@ -29,6 +29,7 @@
   [1.685, 0.581, 4.26, 0, 0.496, 0],
   [1.299, 0.643, 2.365, 0, 1.108, 0.745]
  ],
+ "cabin": {"rows": [0.15, 0.9], "seat": 0.45, "x": 0.34, "size": 0.86, "floor": 0.25, "belt": 0.9, "front": -0.95, "back": 1.95},
  "model": {"file": "res://models/vehicles/wagon.glb", "picture": "res://models/vehicles/wagon.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.92},
  "camera": [7, 3.1],

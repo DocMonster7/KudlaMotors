@@ -177,6 +177,7 @@ func _process(_dt: float) -> void:
 	if not is_instance_valid(who): return
 	var sq := _square(who.global_position)
 	if sq != _at: _choose(sq)
+	if Engine.get_process_frames() % 15 == 0: var eye := get_viewport().get_camera_3d(); peep(eye.global_position if eye else who.global_position)
 	while _tasks.size() < 5 and not _wanted.is_empty(): _start(_wanted.pop_front())
 	_lock.lock()
 	var d: Array = _done.pop_front() if not _done.is_empty() else []
@@ -533,17 +534,34 @@ func take_parked(p: Vector3) -> Array:
 	for sq: Vector2i in _parked: for q: Array in _parked[sq][2]: var t: Transform3D = q[2]; var v := t.affine_inverse() * p; var h: Vector3 = Vehicle.still(q[0])[1]; var e := Vector2(maxf(0, absf(v.x) - h.x), maxf(0, absf(v.z) - h.z)).length(); if e < near and absf(v.y) < 1.5: near = e; best = q; home = _parked[sq]
 	if best.is_empty() or near > 1.3: return []
 	home[1][best[0]].set_instance_transform(best[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))); PhysicsServer3D.body_set_shape_disabled(home[0].get_rid(), best[3], true); home[2].erase(best); gone[best[4]] = true
+	for m: MultiMesh in home[4].get(best[0], []): m.set_instance_transform(best[1], NOWHERE)
 	for j: int in best[6]: home[3].set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
 	Register.give_back(best[5]); return [best[0], best[2], best[5]]
+const NOWHERE := Transform3D(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001), Vector3(0, -50, 0))
+var _open := {} ## parked cars that are so near that one can look in: key -> [square, entry in the list]
+## Near the eye a parked car has windows and seats, farther away dark panes.
+func peep(eye: Vector3) -> void:
+	for k: Variant in _open.keys():
+		var q: Array = _open[k]; if not _parked.has(q[0]) or not q[1] in _parked[q[0]][2]: _open.erase(k); continue
+		if q[1][2].origin.distance_to(eye) > Cabin.FAR + 4.0: _pane(q[0], q[1], false); _open.erase(k)
+	for sq: Vector2i in _parked:
+		var c := _corner(sq); if eye.x < c.x - 55.0 or eye.x > c.x + _ch + 55.0 or eye.z > c.z + 55.0 or eye.z < c.z - _ch - 55.0: continue
+		for q: Array in _parked[sq][2]: if not _open.has(q[4]) and _parked[sq][4].has(q[0]) and q[2].origin.distance_squared_to(eye) < Cabin.FAR * Cabin.FAR: _pane(sq, q, true); _open[q[4]] = [sq, q]
+func _pane(sq: Vector2i, q: Array, open: bool) -> void:
+	var l: Array = _parked[sq][4][q[0]]; var here := Transform3D(q[2].basis, q[2].origin - _corner(sq)); for i in 3: l[i].set_instance_transform(q[1], here if open == (i > 0) else NOWHERE)
 func _unpark(q: Vector2i) -> void: # their numbers may be used elsewhere
 	if _parked.has(q): for l: Array in _parked[q][2]: Register.give_back(l[5])
 	_parked.erase(q)
 func _stand(n: Node3D, q: Vector2i, l: Array) -> void: # on the main thread
 	var body := StaticBody3D.new(); body.collision_layer = Vehicle.LAYER_WORLD; body.collision_mask = 0; n.add_child(body); var kinds := {}; var list := []; var i := 0; var signs := []
 	for c: Array in l: if not gone.has(c[2]): kinds.get_or_add(c[0], []).append(c)
-	var all := {}
+	var all := {}; var panes := {}
 	for id: String in kinds:
 		var still := Vehicle.still(id); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = still[0]; mm.use_custom_data = true; mm.instance_count = kinds[id].size(); var m := MultiMeshInstance3D.new(); m.multimesh = mm; m.name = "parked-" + id; n.add_child(m); all[id] = mm
+		for g: Array in still[5]: # windows, and what is behind them
+			var gm := MultiMesh.new(); gm.transform_format = MultiMesh.TRANSFORM_3D; gm.use_custom_data = g[2] == &"far"; gm.mesh = g[0]; gm.instance_count = kinds[id].size(); var gi := MultiMeshInstance3D.new(); gi.multimesh = gm; gi.material_override = g[1]; gi.name = "%s-%s" % [g[2], id]; n.add_child(gi); panes.get_or_add(id, []).append(gm)
+			if g[2] != &"far": gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; gi.custom_aabb = AABB(Vector3(0, -60, -_ch), Vector3(_ch, 260, _ch))
+			for k in kinds[id].size(): gm.set_instance_transform(k, Transform3D(kinds[id][k][1].basis, kinds[id][k][1].origin - _corner(q)) if g[2] == &"far" else NOWHERE)
 		for k in kinds[id].size():
 			var t: Transform3D = kinds[id][k][1]; var here := Transform3D(t.basis, t.origin - _corner(q)); mm.set_instance_transform(k, here)
 			var line := Register.take(id, absi(hash(kinds[id][k][2]))); var own := []
@@ -554,7 +572,7 @@ func _stand(n: Node3D, q: Vector2i, l: Array) -> void: # on the main thread
 	var plates := MultiMesh.new(); plates.transform_format = MultiMesh.TRANSFORM_3D; plates.use_custom_data = true; var one := QuadMesh.new(); one.size = Vector2.ONE; plates.mesh = one; plates.instance_count = signs.size()
 	for k in signs.size(): plates.set_instance_transform(k, signs[k][0]); plates.set_instance_custom_data(k, signs[k][1])
 	var pm := MultiMeshInstance3D.new(); pm.multimesh = plates; pm.material_override = Register.plate_look(); pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pm.name = "plates"; n.add_child(pm)
-	_parked[q] = [body, all, list, plates]
+	_parked[q] = [body, all, list, plates, panes]
 
 func _dividers(s: Soup, sq: Vector2i, o: Vector3) -> void:
 	for q: Array in _in.get(sq, {}).get("dividers", []):

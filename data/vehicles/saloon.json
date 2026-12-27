@@ -29,6 +29,7 @@
   [1.685, 0.552, 4.27, 0, 0.483, 0],
   [1.567, 0.621, 2.258, 0, 1.069, 0.49]
  ],
+ "cabin": {"rows": [0.15, 0.9], "seat": 0.45, "x": 0.34, "size": 0.86, "floor": 0.25, "belt": 0.9, "front": -0.95, "back": 1.55},
  "model": {"file": "res://models/vehicles/saloon.glb", "picture": "res://models/vehicles/saloon.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
  "camera": [6.7, 2.8],

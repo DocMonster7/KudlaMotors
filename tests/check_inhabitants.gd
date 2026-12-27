@@ -55,7 +55,8 @@ func _run() -> void:
 	if m.args.has("riding"): # --riding: begins when they stand at the stop
 		var l := f.plan(ids[only], day); var q := Inhabitants.Trip.new(); q.a = f.home[ids[only]] if one == 0 else l[one * 4 - 3]; q.b = l[one * 4 + 1]; q.t = l[one * 4]; q.how = l[one * 4 + 2]; q.long = l[one * 4 + 3]
 		for k in q.long: f.now = q.t + k; if f.leg(ids[only], q)[0] == 1: at = q.t + k + 1 - day * 1440; break
-	m.day.sky.current_time = at / 60.0; await wait(0.2); f.start(int(m.traffic.now * 60.0)); f.wait(); var fo: Follow = m.follow; var before: Vector3 = m.player._base.origin; ok(fo.start(ids[only]), "follows %s, who %s, %s" % [f.title(ids[only]), f.does(ids[only]), f.HOW[by[only]]])
+	m.day.sky.current_time = at / 60.0; await wait(0.2); at += int(m.args.get("late", 0)); m.day.sky.current_time = at / 60.0; for i in 2: await process_frame # the sky looks at the real clock: on a busy computer minutes have gone by; --late=5: on purpose
+	f.start(int(m.traffic.now * 60.0)); f.wait(); var fo: Follow = m.follow; var before: Vector3 = m.player._base.origin; ok(fo.start(ids[only]), "follows %s, who %s, %s" % [f.title(ids[only]), f.does(ids[only]), f.HOW[by[only]]])
 	var told := 0; var t0 := Time.get_ticks_msec(); var trips := 1 if one >= 0 else fo._plan.size() / 4; var leap := 0.0; var last := fo._here; var stage := fo.stage; var far_ := 0.0; var spent := 0.0; var most := float(m.args.get("most", 2400))
 	while fo.ended < trips and spent < most:
 		if fo.stage == Follow.STAYS and fo._enters <= 0.0: fo.skip()
@@ -64,6 +65,7 @@ func _run() -> void:
 		if m.args.has("trace") and fo.stage == Follow.WALKS and fo.body and int(spent * 60) % 300 == 0: var b := fo.body; print("       on foot at %s, goes to %s, state %d, waits %s, in the way %s, on the road %s, held %.1f, pace %.2f, near %s" % [b._base.origin.snappedf(0.1), b.line[b._goal].snappedf(0.1), b.state, b.waits, b._in_way, b.on_road, b._held, b.pace, b._near.map(func(v: Vehicle) -> String: return "%s %.1f m %.1f m/s" % [v.id, v.global_position.distance_to(b._base.origin), v.speed])])
 		if fo.done.size() > told: told += 1; print("       %4d s, %d ms  %s  %s" % [spent, Time.get_ticks_msec() - t0, Inhabitants.clock(fo.done[told - 1][0]), fo.done[told - 1][1]])
 		if fo.stage == stage and stage != Follow.STAYS: leap = maxf(leap, Vector2(fo._here.x - last.x, fo._here.z - last.z).length())
+		if m.args.has("trace") and fo.stage == stage and stage != Follow.STAYS and Vector2(fo._here.x - last.x, fo._here.z - last.z).length() > 0.9: print("       LEAP %.2f m at %.1f s, stage %d, from %s to %s, body %s, car %s" % [Vector2(fo._here.x - last.x, fo._here.z - last.z).length(), spent, stage, last.snappedf(0.1), fo._here.snappedf(0.1), [fo.body.state, fo.body._base.origin.snappedf(0.1), fo.body.line[1].snappedf(0.1), fo.body.on_road] if fo.body else null, [fo.car.v.id, fo.car.state, fo.car.v.speed, fo.car.path.lane, fo.car.s, fo.car.dwell, fo.car.side] if fo.car else null])
 		last = fo._here; stage = fo.stage
 	ok(fo.ended == trips, "%d of %d trips made to the end, in %d s" % [fo.ended, trips, spent]); ok(leap < 1.0, "never leaps: at most %.2f m from one picture to the next" % leap)
 	if one != 0: ok(f.at[ids[only]] == f.home[ids[only]], "is at home again")

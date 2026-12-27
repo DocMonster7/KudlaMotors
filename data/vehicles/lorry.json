@@ -30,6 +30,7 @@
   [1.665, 0.846, 3.628, 0, 1.457, 0.271]
  ],
  "camera": [6.8, 2.9],
+ "cabin": {"rows": [-0.98], "seat": 0.56, "x": 0.36, "size": 0.9, "floor": 0.35, "belt": 1.04, "front": -1.85, "back": -0.8, "roof": 1.48},
  "model": {"file": "res://models/vehicles/lorry.glb", "picture": "res://models/vehicles/lorry.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.8},
  "plates": [[0.0,0.66,-2.055,0.5,0.12,180.0,-6.6,false],[0.0,0.64,2.039,0.34,0.2,0.0,0.0,true]],

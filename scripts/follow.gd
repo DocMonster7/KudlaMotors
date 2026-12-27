@@ -119,6 +119,7 @@ func _how() -> String: return folk.HOW[trip.how] + (" with " + folk.title(with) 
 func _walks(pieces: Array, from: Variant = null) -> void:
 	var at: Transform3D = from if from != null else body._base if body else Transform3D(Basis(), _here)
 	if not body: var l: Array[Vector3] = [at.origin, at.origin + Vector3.FORWARD]; body = Person.make(l, Inhabitants.LOOKS + with, null, folk.wears(with)); body.set_meta("number", Inhabitants.LOOKS + with); body.set_meta("role", folk.wears(with)); main.crowd.add_child(body); body.ask = main.crowd._next; body.back = main.crowd._back; body.move_to(at.origin + Vector3(0, City.KERB, 0)); body._base.basis = at.basis
+	if from != null: _place(body._base.origin, true) # not one picture later
 	stage = WALKS; body.show(); main.cam.who = main.player; main.crowd.leads(body, with, pieces, 0, _walked); _family(pieces)
 ## Those who walk with them: one behind the other, all as fast as the slowest.
 func _family(pieces: Array) -> void:

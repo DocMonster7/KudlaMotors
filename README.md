@@ -30,7 +30,7 @@
 - **Everybody grows older.** Children are born, go to school, to college or to work, people retire at 60 and die, as often as the life table and the family survey for the towns of Karnataka say: about 1,280 births and 700 deaths a year among 100,000 people. Children are smaller, old people have grey hair and walk more slowly.
 - **People come and go:** about 3,900 move into the city in a year, to work, to study, to marry or with the family, and about 3,500 move away. How many come is from the census of Mangaluru.
 - **Evenings and weekends:** families go out to eat together and to the cinema, friends meet, some go to clubs on Friday and Saturday until after midnight, and on Sunday some leave the city for the day. Small children never go without a grown-up, nobody under 21 goes to a club, and nobody drives home from one. Restaurants, bars and cinemas stand where OpenStreetMap has them; their names are not in the game.
-- **Nobody needs to play:** `godot -- --watch=10 --speed=2` goes from one inhabitant to the next for ten minutes, twice as fast, and writes down how many pictures a second the computer makes. `--evening --date=2025-03-07` shows a Friday evening.
+- **Nobody needs to play:** `godot -- --watch=10 --speed=2` goes from one inhabitant to the next for ten minutes, twice as fast, and writes down how many pictures a second the computer makes. `--evening --date=2025-03-07` shows a Friday evening. `--inside --date=2025-03-09` looks from the side into autos and cars while families go out for lunch on a Sunday.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and the lamps of every vehicle come on; brake lamps too.
 - **The city remembers:** stop and go on later, and it is as you left it: day and hour, the traffic of every road, the vehicles and people near you, the traffic lights, the vehicle you drove and those you took and left somewhere. It is saved once a minute and when you leave, in `user://city.cfg`. While the game is closed the city stands still. *Begin a new city* on the start screen goes back to the first day; what you put up in build mode stays.
 - **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
@@ -79,7 +79,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 - Traffic has no lights at night. At busy junctions there can be a queue. How fast people really drive in Mangaluru nobody has measured; the speeds are a guess.
 - People walk through lamp posts, and dogs and crows only stand there.
 - Edges of footpaths are rough in places.
-- Rain is only a word on the screen so far. Restaurants, clubs and cinemas are only places at the street until there are buildings. Passengers can be seen in autos and on two-wheelers, but not in cars and buses, and not a small child who is carried.
+- Rain is only a word on the screen so far. Restaurants, clubs and cinemas are only places at the street until there are buildings. Passengers can be seen in autos, in cars and on two-wheelers, but not in buses, and not a small child who is carried. Farther than 50 m away the windows of a car are dark.
 - Inhabitants go in and out through the wall, as long as there are no houses with doors. Fewer of them take the bus than in the census, because only 14 lines are in the game.
 
 ## Work on it

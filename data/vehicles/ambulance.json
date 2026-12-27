@@ -29,6 +29,7 @@
   [1.88, 1.17, 5.38, 0, 0.785, 0],
   [1.236, 1.121, 3.828, 0, 1.93, 0.324]
  ],
+ "cabin": {"rows": [-1.0], "seat": 0.8, "x": 0.38, "size": 0.98, "floor": 0.32, "belt": 1.24, "front": -2.2, "back": -0.55, "roof": 1.62},
  "model": {"file": "res://models/vehicles/ambulance.glb", "picture": "res://models/vehicles/ambulance.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.8},
  "camera": [7.8, 3.4],

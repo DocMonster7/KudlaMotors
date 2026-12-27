@@ -29,6 +29,7 @@
   [1.41, 0.647, 3.37, 0, 0.579, 0],
   [1.404, 0.738, 2.697, 0, 1.271, 0.057]
  ],
+ "cabin": {"rows": [-0.4, 0.45], "seat": 0.62, "x": 0.31, "size": 0.94, "floor": 0.3, "belt": 1.05, "front": -1.45, "back": 1.5},
  "model": {"file": "res://models/vehicles/minivan.glb", "picture": "res://models/vehicles/minivan.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 0.88},
  "camera": [7, 3.1],

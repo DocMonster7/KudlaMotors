@@ -3,6 +3,8 @@ extends Node
 ## Nobody plays: the game goes from one inhabitant to the next by itself, from morning to evening, and writes down how fast the pictures come.
 ##   godot -- --watch=10 --speed=2      ten minutes, everything twice as fast; then the game closes. Results: --out=/folder/watch.json
 ## --evening: from seven in the evening on, those who go out; best with --date=2025-03-07, a Friday.
+## --inside: looks from the side into autos and cars in which several people ride; best with --date=2025-03-09, a Sunday, when families go out for lunch.
+const IN := [["in an auto", 5, 0, 99], ["in a car", 4, 0, 99]]
 const OUT := [["a child out to eat with the family", 8, 0, 17], ["an adult out to eat", 8, 19, 59], ["to the club", 9, 21, 40], ["an old person out to eat", 8, 60, 99], ["home from the restaurant", -8, 0, 17], ["to the club", 9, 21, 40], ["home from the restaurant", -8, 19, 99], ["home from the club", -9, 21, 40]] ## what one calls it, to which kind of place (from there: -), youngest, oldest
 const WHO := [["a child on foot", 1, 0, 14], ["an adult on a two-wheeler", 3, 19, 59], ["an old person on foot", 1, 60, 99], ["an adult by car", 4, 19, 59], ["a pupil or student by bus", 2, 6, 23], ["an old person driving", 3, 60, 99], ["somebody in an auto", 5, 6, 99], ["an adult on foot", 1, 19, 59], ["a child in an auto", 5, 6, 14], ["an old person by car", 4, 60, 99], ["an adult by bus", 2, 24, 99]] ## what one calls it, how they go, youngest, oldest
 var LOOKS := 38.0 ## seconds with each; by bus twice that; --each=8 for a quick try, --pictures=/folder for one picture of each, which costs time
@@ -13,28 +15,29 @@ var _left := 0.0; var _t := 0.0; var _i := 0; var _ready_ := false; var _last :=
 var _minutes := 10.0; var _hours := 0.0
 
 func _init(m: Node) -> void:
-	main = m; _out = m.args.has("evening"); LOOKS = float(m.args.get("each", LOOKS)); _minutes = float(m.args.watch) if float(m.args.watch) > 0.0 else 10.0; process_priority = 200
+	main = m; _out = m.args.has("evening"); _in = m.args.has("inside"); LOOKS = float(m.args.get("each", LOOKS)); _minutes = float(m.args.watch) if float(m.args.watch) > 0.0 else 10.0; process_priority = 200
 	Engine.time_scale = clampf(float(m.args.get("speed", 1)), 0.25, 4.0) # the steps of the physics get longer, not more
 func _ready() -> void: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0; _next.call_deferred() # as fast as the computer can: that is what is measured
 
 func _next() -> void:
 	_row(); var f: Inhabitants = main.folk; var h: float = main.day.sky.current_time
-	_hours = 12.5 / maxf(1.0, _minutes * 60.0 / (LOOKS * 1.25)); main.day.sky.current_time = (19.3 if _out else 7.6) if _i == 0 else minf(h + (4.4 / maxf(1.0, _minutes * 60.0 / (LOOKS * 1.25)) if _out else _hours), 23.7 if _out else 21.5); _ready_ = false; _left = 3.0
+	_hours = 12.5 / maxf(1.0, _minutes * 60.0 / (LOOKS * 1.25)); main.day.sky.current_time = (19.3 if _out else 12.2 if _in else 7.6) if _i == 0 else minf(h + (2.6 / maxf(1.0, _minutes * 60.0 / (LOOKS * 1.25)) if _in else 4.4 / maxf(1.0, _minutes * 60.0 / (LOOKS * 1.25)) if _out else _hours), 23.7 if _out else 14.9 if _in else 21.5); _ready_ = false; _left = 3.0
 	await get_tree().process_frame; await get_tree().process_frame; f.start(int(main.traffic.now * 60.0)); _ready_ = true
 ## One who is on the way like this, with a good part of it before them.
 func _pick() -> int:
 	var f: Inhabitants = main.folk
-	var list := OUT if _out else WHO
+	var list := OUT if _out else IN if _in else WHO; main.cam.beside = _in
 	for go in list.size():
 		var w: Array = list[_i % list.size()]; _i += 1; var l := []
 		for p: int in f.trips:
 			var t: Inhabitants.Trip = f.trips[p]; if (f.kind[t.b if w[1] > 0 else t.a] != absi(w[1]) if _out else t.how != w[1]) or f.drawn.has(p) or (f.now - t.t) / t.long > 0.35 or t.long < 5: continue
 			var a := int(f.age(p)); if a < w[2] or a > w[3] or rows.any(func(r: Dictionary) -> bool: return r.p == p): continue
+			if _in and f.along(p).filter(func(q: Array) -> bool: return q[2] == p).is_empty(): continue
 			if not _out and w[1] == 2 and f.leg(p, t)[0] != 0 and f.legs(p, t).size() > 1 and f.legs(p, t)[0][0] == 1: continue
 			l.append(p)
 		if l: _kind = w[0]; return l[randi() % l.size()]
 	_kind = "anybody"; return main.follow.anybody()
-var _kind := ""; var _out := false
+var _kind := ""; var _out := false; var _in := false
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_usec(); var dt := (now - _last) / 1e6 if _last else 0.0; _last = now; if get_tree().paused: return

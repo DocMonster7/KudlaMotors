@@ -282,8 +282,8 @@ func _somebody(first: bool) -> bool:
 func _inhabitant(p: int, pieces: Array, k: int, at: Vector3) -> void:
 	var b := _new(folk.wears(p), Inhabitants.LOOKS + p); b.show(); b.move_to(at + Vector3(0, City.KERB, 0)); folk.draw(p); leads(b, p, pieces, k, Callable())
 ## Somebody walks along these pieces of lanes, beside the kerb. there: is called at the end; without it they go in at the door, or wait for the bus if there is a stop.
-func leads(b: Person, p: int, pieces: Array, k: int, there: Callable) -> void:
-	_own[b] = [p, pieces, k, [], 0, there]; b.waits = false; _piece(b, Vector2(b._base.origin.x, b._base.origin.z)); _goes_on(b)
+func leads(b: Person, p: int, pieces: Array, k: int, there: Callable) -> void: # until the way is free they stay here, and do not go on to where they went before
+	_own[b] = [p, pieces, k, [], 0, there]; b.waits = false; b.line[1] = b._base.origin; b._goal = 1; b._round.clear(); _piece(b, Vector2(b._base.origin.x, b._base.origin.z)); _goes_on(b)
 func _piece(b: Person, from: Vector2) -> void: # the corners of the next piece
 	var o: Array = _own[b]; var q: Array = o[1][o[2]]; var l := folk.kerb(q[0], q[1], q[2])
 	if from.distance_to(l[0]) > 5.0 and l.size() > 1: # round the corner: along both kerbs, not across the middle of the junction

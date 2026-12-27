@@ -29,6 +29,7 @@
   [1.695, 0.631, 4.265, 0, 0.515, 0],
   [1.488, 0.679, 3.014, 0, 1.17, 0.533]
  ],
+ "cabin": {"rows": [0.15, 0.9], "seat": 0.48, "x": 0.34, "size": 0.88, "floor": 0.29, "belt": 1.0, "front": -1.1, "back": 1.65},
  "model": {"file": "res://models/vehicles/taxi.glb", "picture": "res://models/vehicles/taxi.png"},
  "sound": {"file": "res://sounds/engine.ogg", "pitch": 1.0},
  "camera": [5.6, 3.4],
