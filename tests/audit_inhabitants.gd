@@ -7,6 +7,7 @@ func _run() -> void:
 	m = load("res://main.tscn").instantiate(); root.add_child(m); m.traffic.sound = false; var f: Inhabitants = m.folk; var t: Traffic = m.traffic; var fo: Follow = m.follow; var a: Dictionary = m.args; DirAccess.make_dir_recursive_absolute(a.out); m._help = false
 	for i in range(int(a.from), int(a.from) + int(a.n)):
 		var r := RandomNumberGenerator.new(); r.seed = 500 + i; var h := r.randf_range(6.5, 21.0); m.day.sky.current_time = h
+		if a.has("year"): var q := t.flow.date_of(r.randi_range(0, 364) * 24.0 + 12.0); m.day.sky.tod.year = q.year; m.day.sky.tod.month = q.month; m.day.sky.tod.day = q.day # --year: another day for each
 		for k in 3: await process_frame
 		f.start(int(t.now * 60.0)); f.wait(); var going := f.trips.keys().filter(func(p: int) -> bool: return not f.drawn.has(p)); var want: int = [1, 1, 2, 3, 1, 4, 5, 0][i % 8]; going = going.filter(func(p: int) -> bool: return f.trips[p].how == want)
 		going.sort(); var p: int = going[r.randi() % going.size()] if going else r.randi() % f.size; var t0 := Time.get_ticks_msec(); fo.start(p); var jump := Time.get_ticks_msec() - t0
@@ -24,5 +25,5 @@ func _run() -> void:
 		if fo.stage in [Follow.WALKS, Follow.DRIVES, Follow.RIDES] and walked < 1.0 and waits < 30: bad["does not get on"] = walked
 		if most > 1.2: bad["leaps"] = most
 		await RenderingServer.frame_post_draw; root.get_texture().get_image().save_jpg("%s/%03d.jpg" % [a.out, i], 0.85)
-		print("RESULT ", JSON.stringify({ "i": i, "p": p, "hour": snappedf(h, 0.01), "how": want, "stage": fo.stage, "m": snappedf(walked, 0.1), "waits": waits, "jump_ms": jump, "bad": bad, "at": [snappedf(last.x, 0.1), snappedf(last.z, 0.1)], "cars": t.cars.size(), "folk_cars": t.cars.filter(func(c: Traffic.Car) -> bool: return c.folk_ >= 0).size(), "people": m.crowd.all.size(), "folk_people": m.crowd._own.size(), "near": f.near.size() }))
+		print("RESULT ", JSON.stringify({ "i": i, "p": p, "hour": snappedf(h, 0.01), "date": m.day.date(t.flow), "how": want, "stage": fo.stage, "m": snappedf(walked, 0.1), "waits": waits, "jump_ms": jump, "bad": bad, "at": [snappedf(last.x, 0.1), snappedf(last.z, 0.1)], "cars": t.cars.size(), "folk_cars": t.cars.filter(func(c: Traffic.Car) -> bool: return c.folk_ >= 0).size(), "people": m.crowd.all.size(), "folk_people": m.crowd._own.size(), "near": f.near.size() }))
 	quit()
