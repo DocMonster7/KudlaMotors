@@ -13,6 +13,8 @@ var args := {}
 var city: City
 var traffic: Traffic
 var crowd: Crowd
+var folk: Inhabitants
+var follow: Follow
 var info: Info
 var picture: Look
 var map: CityMap
@@ -87,14 +89,17 @@ func _ready() -> void:
 		elif plays: traffic.many = Settings.now.traffic
 		traffic.now = traffic.flow.day_of(date) * 24 + hour
 		if args.has("cars"): traffic.many = int(args.cars)
-		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; traffic.crowd = crowd; add_child(crowd); add_child(Street.new(city, traffic))
+		folk = Inhabitants.new(traffic); traffic.folk = folk; folk.start(int(traffic.now * 60.0)); folk.wait()
+		crowd = Crowd.new(city); crowd.folk = folk; crowd.who = player; crowd.traffic = traffic; traffic.crowd = crowd; add_child(crowd); add_child(Street.new(city, traffic))
 		if empty: crowd.many = 0
 		elif plays: crowd.many = Settings.now.people
 		if args.has("people"): crowd.many = int(args.people)
 		if memory.same and traffic.flow.again(old.flow_hour, old.n, old.wait): traffic.signals.again(old.lights); if traffic.many > 0: traffic.again(old.cars)
+		for i in 60: folk.look(Vector2(player.where().x, player.where().z), Traffic.REACH) # who passes here
 		traffic.fill(traffic.cars.is_empty()); crowd.fill(old.get("people", []) if crowd.many > 0 else [])
 	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
 	menu = Menu.new(self); add_child(menu)
+	if city: follow = Follow.new(self, folk); add_child(follow)
 	if city and (args.has("tour") or args.has("shots")): add_child(Tour.new(self))
 	if plays: Settings.apply(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if plays and not straight and args.is_empty(): run(false); menu.open("start")
@@ -198,7 +203,7 @@ func _light() -> void:
 
 func _keys() -> void:
 	if InputMap.has_action("gas"): return # known since the first scene
-	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N],
+	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N], "people": [KEY_P],
 		"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN] }
 	for a in map:
 		InputMap.add_action(a, 0.12)
@@ -213,6 +218,11 @@ func _keys() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not running: return
+	if follow and e.is_action_pressed("people") and not builder.on: follow.start(follow.anybody()); return
+	if follow and follow.who >= 0:
+		if e.is_action_pressed("door") or e.is_action_pressed("reset"): follow.stop(); return
+		if e.is_action_pressed("hour"): follow.skip(); return
+		if e.is_action_pressed("build") or e.is_action_pressed("horn") or e.is_action_pressed("track") or e is InputEventKey and e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9: return
 	if e.is_action_pressed("free") and builder.on: builder.toggle()
 	elif e.is_action_pressed("free"): menu.pause()
 	elif e.is_action_pressed("map") and map and not builder.on: map.open()
@@ -242,7 +252,7 @@ func _to_start() -> void:
 
 func _physics_process(dt: float) -> void:
 	if city: _far_ones(dt)
-	if not running: player.go = Vector3.ZERO; return
+	if not running or player.away: player.go = Vector3.ZERO; return
 	if me: me.listen(dt)
 	if builder.on: player.go = Vector3.ZERO; if me: me.gas = 0.0; me.turn = 0.0; me.handbrake = true
 	if builder.on: return
@@ -301,6 +311,7 @@ var _road := ""
 var _ahead := Vector3.FORWARD ## where one looks at the start
 
 func _process(dt: float) -> void:
+	if folk: folk.run_to(traffic.now); var at_ := player.where() if not me else me.global_position; folk.look(Vector2(at_.x, at_.z), Traffic.REACH)
 	_t += dt; _help_for -= dt; if _help_for < 0: _help = false; _help_for = INF
 	if not running: # the start screen: round the place, seen from above
 		var c := (_seen if city else start) + Vector3(0, 7, 0); cam.fov = 55; cam.global_position = c + Vector3(sin(_t * 0.05) * 62, 24, cos(_t * 0.05) * 62); cam.look_at(c)
@@ -308,8 +319,10 @@ func _process(dt: float) -> void:
 	else: cam.h_offset = 0.0
 	var near := player.near()
 	var say := "%s   %d km/h   gear %d" % [me.title(), roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.title() if near else "")
+	if follow and follow.who >= 0: say = follow.says()
 	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "") + ("\n" + day.date(traffic.flow) if day else "")
-	if _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
+	if _help and follow and follow.who >= 0: say += "\nP somebody else   E back to yourself   N on to when they leave   mouse look   wheel nearer   C from above   F1 hide this\nMap: Mangalore OSS, © OpenStreetMap contributors"
+	elif _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   P follow somebody   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say
 	if args.has("clean"): label.hide()
 	if args.has("look"): # for pictures of people: godot -- --look=3 --seconds=2 --shot=...

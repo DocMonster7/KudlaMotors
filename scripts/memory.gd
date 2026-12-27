@@ -79,7 +79,7 @@ func save(wait := true) -> void:
 		if v == main.me: sits = l.size()
 		l.append({ "id": v.id, "line": v.line, "at": v.global_transform, "fleet": main.cars.get(v.id) == v })
 	var date := "%04d-%02d-%02d" % [main.day.sky.tod.year, main.day.sky.tod.month, main.day.sky.tod.day] if main.day else str(main.date)
-	var p: Transform3D = main.player._base; if main.player.state != Person.WALK: p.origin = _feet(main.player.where())
+	var p: Transform3D = main.player._base if not main.player.away else main.follow._from; if main.player.state != Person.WALK: p.origin = _feet(main.player.where())
 	var all := { "form": FORM, "date": date, "hour": main.day.sky.current_time if main.day else main.hour, "map": map_mark(), "place": main.me.global_transform if main.me else p, "sits_in": sits, "busy": City.busy, "vehicles": l, "gone": main.city.gone.keys().filter(func(k: Vector2i) -> bool: return not _before.has(k)) }
 	for k: String in all: c.set_value("city", k, all[k])
 	var near := { "flow_hour": t.flow.hour, "n": t.flow.n.duplicate(), "wait": t.flow._wait.duplicate(), "cars": t.keep(), "people": main.crowd.keep(), "lights": t.signals.keep() }

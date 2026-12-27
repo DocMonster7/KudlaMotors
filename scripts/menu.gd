@@ -80,7 +80,7 @@ func _pause() -> void:
 	_button(side, "To the start screen", func() -> void: get_tree().paused = false; main.restart()); _button(side, "Quit", main.quit)
 	var keys := PanelContainer.new(); keys.set_anchors_preset(Control.PRESET_CENTER_RIGHT); keys.grow_horizontal = Control.GROW_DIRECTION_BEGIN; keys.grow_vertical = Control.GROW_DIRECTION_BOTH; keys.offset_left = -60; keys.offset_right = -60; _page.add_child(keys)
 	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 5); keys.add_child(g)
-	for k: Array in [["W A S D", "drive or walk"], ["Space", "handbrake"], ["Shift", "run"], ["E", "get in, get out"], ["Mouse, wheel", "look, nearer"], ["C", "seen from above"], ["G", "horn"], ["R", "upright again"], ["1 to 0", "another vehicle"], ["M", "map"], ["B", "build"], ["N", "an hour later"], ["F3", "speed of the game"], ["F1", "hide the text"]]:
+	for k: Array in [["W A S D", "drive or walk"], ["Space", "handbrake"], ["Shift", "run"], ["E", "get in, get out"], ["Mouse, wheel", "look, nearer"], ["C", "seen from above"], ["G", "horn"], ["R", "upright again"], ["1 to 0", "another vehicle"], ["M", "map"], ["P", "follow somebody"], ["B", "build"], ["N", "an hour later"], ["F3", "speed of the game"], ["F1", "hide the text"]]:
 		_text(g, k[0], 20, YELLOW); _text(g, k[1], 20)
 
 func _settings() -> void:
