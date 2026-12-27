@@ -589,6 +589,12 @@
    "truck": 2.2
   }
  },
+ "fares": {
+  "how": "assumed",
+  "source": "Errol, 2026-12-27: half of the autos that none of the inhabitants has taken carry somebody. one_two_three = how often one, two or three people",
+  "busy": 0.5,
+  "one_two_three": [0.6, 0.3, 0.1]
+ },
  "driving": {
   "how": "paper",
   "source": "Kanagaraj and Treiber 2018, Table 1, measured in Chennai (https://arxiv.org/abs/1805.05076). gap = seconds to the vehicle in front, stand = metres when standing, faster and slower in m/s2",

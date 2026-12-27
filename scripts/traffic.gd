@@ -238,9 +238,20 @@ func _spawn(first: bool) -> void:
 			if e.distance_squared_to(q) < 300.0 and _meet(q, way, c.long / 2 + 1.0, c.half + 0.25, e, Vector2(-o.v.global_basis.z.x, -o.v.global_basis.z.z), o.long / 2, o.half): room = false; break
 		if not room: _back_to_pool(c.v); continue
 		if c.folk_ >= 0: folk.draw(c.folk_)
+		_pillion(c)
 		_on[i].append(c); cars.append(c); here += 1; _buses += int(c.run >= 0); _choose(c); _pose(c, 0.0)
 		return
 
+## Who sits in an auto that none of the inhabitants has taken: always the same for the same number plate, none in half of them. Never the look of the driver.
+func fares(line: int, driver: int) -> Array:
+	var r := RandomNumberGenerator.new(); r.seed = hash(line * 7919 + 13); var f: Dictionary = flow.d.fares; if line < 0 or r.randf() >= f.busy: return []
+	var q := r.randf(); var n := 1 if q < f.one_two_three[0] else 2 if q < f.one_two_three[0] + f.one_two_three[1] else 3; var first := r.randi() % 7; return range(n).map(func(i: int) -> int: return (driver + 1 + (first + i * 2) % 7) % 8)
+func _pillion(c: Car) -> void: # somebody on the back seat
+	if c.folk_ < 0 and c.v.id == "auto" and c.run < 0: var g := fares(c.v.line, c.v.rider); if g: c.v.ridden_by(c.v.rider, g)
+	if c.folk_ < 0 or not c.v.spec.has("seat"): return
+	var l := [Inhabitants.LOOKS + c.folk_] if c.v.spec.has("bench") else [] # an auto: somebody else drives
+	for q: Array in folk.along(c.folk_): if q[2] == c.folk_: l.append(Inhabitants.LOOKS + q[0])
+	if l: c.v.ridden_by(c.v.rider, l)
 func _number(c: Car) -> void: # one's own vehicle has the same number every day
 	if c.folk_ < 0 or c.v.id == "auto": c.v.register(); return
 	c.v.signed_off(); var own := Register.own(c.folk_, not c.v.id in ["bike", "scooter"]); c.v.register(Register.take(c.v.id) if Register._out.has(own) else own) # the player may have taken it
@@ -249,7 +260,7 @@ func _number(c: Car) -> void: # one's own vehicle has the same number every day
 func drives(p: int, id: String, way: PackedInt32Array, s: float, ends: float, from: Variant) -> Car:
 	s = clampf(s, 3.0, lanes[way[0]].long - 1.0)
 	if _on[way[0]].any(func(o: Car) -> bool: return absf(o.s - s) < 8.0): return null
-	var c := Car.new(); c.folk_ = p; c.way = way; c.ends = ends; c.path = lanes[way[0]]; c.s = s; _dress(c, id, _r.randi() % 8 if id == "auto" else Inhabitants.LOOKS + p); _number(c)
+	var c := Car.new(); c.folk_ = p; c.way = way; c.ends = ends; c.path = lanes[way[0]]; c.s = s; _dress(c, id, _r.randi() % 8 if id == "auto" else Inhabitants.LOOKS + p); _number(c); _pillion(c)
 	c.rides = -0.6 if c.group == "two" else 0.0; c.lat = c.rides; _on[way[0]].append(c); cars.append(c); _choose(c); folk.draw(p)
 	if from is Transform3D: c.state = BACK; c.from = from
 	_pose(c, 0.0); c.v.reset_physics_interpolation(); return c
@@ -291,7 +302,8 @@ func again(l: Array) -> void:
 		c.link = link(from, c.next, turn); c.path = lanes[from] if on else c.link; c.s = clampf(c.s, 0.0, c.path.long)
 		var was: Variant = q.get("was"); if was is int and was >= 0 and was < lanes.size() and _turn(was, from) >= 0: c.was = link(was, from, _turn(was, from))
 		var f: Variant = q.get("folk"); if folk and f is Array and f.size() == 4 and f[0] is int and f[0] >= 0 and f[0] < folk.size and f[1] is PackedInt32Array and f[1].size() > 0 and Array(f[1]).all(func(n: int) -> bool: return n >= 0 and n < lanes.size()) and f[2] is int and f[2] >= 0 and f[2] < f[1].size() and f[3] is float: c.folk_ = f[0]; c.way = f[1]; c.leg_ = f[2]; c.ends = f[3]; folk.draw(c.folk_)
-		_dress(c, q.id, int(q.get("rider", 0))); c.v.register(q.line); c.tick = cars.size() % 8; cars.append(c)
+		_dress(c, q.id, int(q.get("rider", 0)))
+		c.v.register(q.line); _pillion(c); c.tick = cars.size() % 8; cars.append(c)
 		if q.get("loose") == true: c.state = LOOSE; c.go = false; c.v.global_transform = q.at; c.v.speed = 0.0; c.v.let_go(); c.v.freeze = not city.solid_at(q.at.origin); continue
 		c.v.speed = float(q.get("speed", 0.0)); if on: _on[from].append(c)
 		if c.go or not on: _in.get_or_add(int(info[c.next][0]), []).append(c)

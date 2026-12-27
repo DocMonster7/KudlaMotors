@@ -10,6 +10,7 @@ var folk: Inhabitants
 var who := -1 ## nobody
 var stage := STAYS
 var trip: Inhabitants.Trip
+var with := -1 ## who takes them along on this trip; else it is who themselves
 var body: Person
 var car: Traffic.Car
 var done := [] ## [minute, what happened], for the checks and the diary
@@ -31,9 +32,12 @@ func anybody() -> int:
 	if best >= 0 and who < 0: return best
 	var m := int(folk.now)
 	for go in 4000: var p := randi() % folk.size; if not folk.trips.has(p) and folk.role[p] in [1, 2, 4, 5, 6, 7] and folk.how[p] != 0: var n := folk.next(p, m); if n - m < 90: return p
-	for go in 1000: var p := randi() % folk.size; if folk.role[p] != Inhabitants.GONE: return p
+	for go in 1000: var p := randi() % folk.size; if folk.role[p] < Inhabitants.GONE: return p
 	return 0
 
+## The date went back to before they came, or before the one came who takes them along: somebody else.
+func still_here() -> void:
+	if who >= folk.size or who >= 0 and trip and with >= folk.size: if not start(anybody()): stop()
 func start(p: int) -> bool:
 	if not main.city or not main.day or main.builder.on: return false
 	folk.wait(); if main.me: main.get_out(); if main.me: return false # drives: stop first
@@ -57,9 +61,9 @@ func start(p: int) -> bool:
 
 ## Somebody who is drawn already goes on from where they are.
 func _take_over() -> bool:
-	for b: Person in main.crowd._own: if main.crowd._own[b][0] == who:
-		var o: Array = main.crowd._own[b]; var w: Array = o[1].slice(mini(o[2], o[1].size() - 1)); var at := b._base; w[0] = w[0].duplicate(); w[0][1] = _along(w[0][0], at.origin); main.crowd._gone(b); folk.draw(who); _here = at.origin; _walks(w, at); return true
-	for c: Traffic.Car in main.traffic.cars: if c.folk_ == who: car = c; c.there = _arrived; stage = DRIVES; _here = c.v.global_position; main.cam.who = c.v; return true
+	for b: Person in main.crowd._own: if main.crowd._own[b][0] == with:
+		var o: Array = main.crowd._own[b]; var w: Array = o[1].slice(mini(o[2], o[1].size() - 1)); var at := b._base; w[0] = w[0].duplicate(); w[0][1] = _along(w[0][0], at.origin); main.crowd._gone(b); folk.draw(with); _here = at.origin; _walks(w, at); return true
+	for c: Traffic.Car in main.traffic.cars: if c.folk_ == with: car = c; c.there = _arrived; stage = DRIVES; _here = c.v.global_position; main.cam.who = c.v; return true
 	return false
 func _along(i: int, p: Vector3) -> float:
 	var l: Traffic.Path = main.traffic.lanes[i]; var q := Vector2(p.x, p.z); var best := INF; var s := 0.0
@@ -73,7 +77,8 @@ func _let_go() -> void:
 	if body: main.crowd._own.erase(body); for z: int in main.crowd.on_zebra: main.crowd.on_zebra[z].erase(body)
 	_gone()
 	if car: car.there = Callable(); car = null
-	main.cam.who = main.player; folk.release(who); trip = null
+	main.cam.who = main.player; folk.release(who); if trip and with != who: folk.release(with)
+	trip = null; with = who
 
 func _gone() -> void: if body: main.crowd._own.erase(body); main.traffic.forget(body); body.remove_from_group("people"); body.queue_free(); body = null
 
@@ -97,11 +102,12 @@ func _in(i: int) -> String: return " in " + main.traffic.street(i) if main.traff
 func _note(s: String) -> void: done.append([int(folk.now), s])
 
 func _trip(from: int) -> Inhabitants.Trip:
-	var t := Inhabitants.Trip.new(); t.a = from; t.b = _plan[_k + 1]; t.t = _plan[_k]; t.how = _plan[_k + 2]; t.long = _plan[_k + 3]; folk.legs(who, t); return t
+	with = who; if _plan[_k + 2] == Inhabitants.WITH: with = folk.lead(who, _plan[_k]); folk.draw(with)
+	var t := Inhabitants.Trip.new(); t.a = from; t.b = _plan[_k + 1]; t.t = _plan[_k]; t.how = _plan[_k + 2] if with == who else folk.evening(with, _day)[2]; t.long = _plan[_k + 3]; folk.legs(who, t); return t
 
 # ---- on the way
 func _leaves() -> void:
-	trip = _trip(folk.at[who]); _leg = 0; _note("leaves %s, goes %s %s" % [folk.place(who, trip.a), _to(trip.b), folk.HOW[trip.how]]); _next_leg(true)
+	trip = _trip(folk.at[who]); _leg = 0; _note("leaves %s, goes %s %s" % [folk.place(who, trip.a), _to(trip.b), _how()]); _next_leg(true)
 func _next_leg(first := false) -> void:
 	if _leg >= trip.legs.size(): _arrived(); return
 	var g: Array = trip.legs[_leg]
@@ -109,10 +115,22 @@ func _next_leg(first := false) -> void:
 		Inhabitants.FOOT: _walks(g[2], Transform3D(Basis(), _door(trip.a, 1)) if first else null)
 		Inhabitants.BUS: _to_bus()
 		_: _drives(g[2], g[3], true)
+func _how() -> String: return folk.HOW[trip.how] + (" with " + folk.title(with) if with != who else "")
 func _walks(pieces: Array, from: Variant = null) -> void:
 	var at: Transform3D = from if from != null else body._base if body else Transform3D(Basis(), _here)
-	if not body: var l: Array[Vector3] = [at.origin, at.origin + Vector3.FORWARD]; body = Person.make(l, Inhabitants.LOOKS + who, null, folk.wears(who)); body.set_meta("number", Inhabitants.LOOKS + who); body.set_meta("role", folk.wears(who)); main.crowd.add_child(body); body.ask = main.crowd._next; body.back = main.crowd._back; body.move_to(at.origin + Vector3(0, City.KERB, 0)); body._base.basis = at.basis
-	stage = WALKS; body.show(); main.cam.who = main.player; main.crowd.leads(body, who, pieces, 0, _walked)
+	if not body: var l: Array[Vector3] = [at.origin, at.origin + Vector3.FORWARD]; body = Person.make(l, Inhabitants.LOOKS + with, null, folk.wears(with)); body.set_meta("number", Inhabitants.LOOKS + with); body.set_meta("role", folk.wears(with)); main.crowd.add_child(body); body.ask = main.crowd._next; body.back = main.crowd._back; body.move_to(at.origin + Vector3(0, City.KERB, 0)); body._base.basis = at.basis
+	stage = WALKS; body.show(); main.cam.who = main.player; main.crowd.leads(body, with, pieces, 0, _walked); _family(pieces)
+## Those who walk with them: one behind the other, all as fast as the slowest.
+func _family(pieces: Array) -> void:
+	var k := 0; var l: Array[Person] = [body]
+	for q: Array in folk.along(with):
+		if q[1] != Inhabitants.FOOT or q[0] == with: continue
+		if folk.drawn.has(q[0]): for b: Person in main.crowd._own.keys(): if main.crowd._own[b][0] == q[0]: main.crowd._gone(b); break
+		k += 1; var w := pieces.duplicate(true); var a := body._base; var on: float = w[0][1]; w[0][1] = clampf(on - signf(w[0][2] - on) * 0.95 * k, 0.5, main.traffic.lanes[w[0][0]].long - 0.5); var o: Vector2 = folk.side(w[0][0], w[0][1])[0]
+		if Vector2(a.origin.x, a.origin.z).distance_to(o) < 0.9 * k: o = Vector2(a.origin.x, a.origin.z) + Vector2(a.basis.z.x, a.basis.z.z) * 0.95 * k
+		main.crowd._inhabitant(q[0], w, 0, main.city.on_ground(o.x, o.y)); l.append(main.crowd.all[-1])
+	var slow := 9.0; for b in l: slow = minf(slow, b.pace)
+	for b in l: b.pace = slow
 func _walked() -> void:
 	_leg += 1
 	if _leg < trip.legs.size(): _next_leg(); return
@@ -170,11 +188,12 @@ func _gets_going(dt: float) -> void:
 	_wait += dt; var t: Traffic = main.traffic; var way: PackedInt32Array = _want[0]; var s := clampf(_want[1], 3.0, t.lanes[way[0]].long - 1.0); var from: Variant = null; var g: Array = trip.legs[_leg]
 	if _want[2]: var q := folk.side(way[0], s); var a: Vector2 = t._point(t.lanes[way[0]], s); var d: Vector2 = (a - q[1]).normalized(); var e: Vector2 = q[1] - d * 1.5; from = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), main.city.on_ground(e.x, e.y))
 	if _wait > 20.0: for o: Traffic.Car in t._on[way[0]].duplicate(): if absf(o.s - s) < 8.0: t._drop(o) # nobody lets them in
-	car = t.drives(who, folk.vehicle(who, trip.how), way, s, g[4], from); if not car: return
+	car = t.drives(with, folk.vehicle(with, trip.how), way, s, g[4], from); if not car: return
 	car.there = _arrived; _gone()
 	_place(car.v.global_position, true); main.cam.who = car.v; main.cam.jump()
 
 func _arrived() -> void:
+	if with != who: folk.release(with)
 	ended += 1; var to := trip.b; folk.at[who] = to; folk.trips.erase(who); _note("is %s" % _at(to)); car = null; main.cam.who = main.player; stage = STAYS; _k += 4; _enters = 6.0; if not body: _place(_door(to, 0), true); return
 	if folk.kind[to] == Inhabitants.GATE: _gone(); return
 	body.ask = func(b: Person) -> void: b.waits = true; b.hide() # through the wall, as long as there are no doors
@@ -195,7 +214,7 @@ func skip() -> void:
 
 func _physics_process(dt: float) -> void:
 	if who < 0 or not folk.ready(): return
-	if folk.role[who] == Inhabitants.GONE: last = "%s has died, %d years old" % [folk.title(who), folk.age(who)]; start(anybody()); return
+	if folk.role[who] >= Inhabitants.GONE: last = "%s has died, %d years old" % [folk.title(who), folk.age(who)] if folk.role[who] == Inhabitants.GONE else folk.title(who) + " has moved away"; start(anybody()); return
 	_clock(48.0 if stage == STAYS else 1440.0)
 	match stage:
 		STAYS:
@@ -224,6 +243,6 @@ func says() -> String:
 		WALKS: s += ("Walks to the bus stop" if _leg + 1 < trip.legs.size() else "Walks") + ", goes " + _to(trip.b)
 		WAITS, BOARDS: s += "Waits for the bus, goes " + _to(trip.b)
 		RIDES: s += "Rides in the bus, goes " + _to(trip.b)
-		DRIVES: s += "Goes %s %s" % [_to(trip.b), folk.HOW[trip.how]]
+		DRIVES: s += "Goes %s %s" % [_to(trip.b), _how()]
 	var l := PackedStringArray(); for i in range(0, _plan.size(), 4): l.append("%s %s" % [Inhabitants.clock(_plan[i]), _to(_plan[i + 1])])
-	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home") + "\n%d people live here; this year %d were born and %d died" % [folk.alive, folk.births, folk.deaths] + ("\n" + last if last else "")
+	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home") + "\n%d people live here; this year %d were born, %d died, %d moved in, %d moved out\nNow %d are in restaurants, %d in clubs, %d at the cinema" % [folk.alive, folk.births, folk.deaths, folk.came_in, folk.moved_out, folk.inside[0], folk.inside[1], folk.inside[2]] + ("\n" + last if last else "")

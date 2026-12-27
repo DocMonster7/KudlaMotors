@@ -2,6 +2,7 @@
 # dependencies = ["shapely"]
 # ///
 """Areas and landmarks for finding one's way in the map editor -> data/city/places.json. Not used by the game.
+And where one can go in the evening -> data/city/evening.json, for tools/inhabitants.py: only what it is and where, no names.
 
     uv run tools/make_places.py <map work folder>
 
@@ -22,3 +23,8 @@ for f in json.load(open(sys.argv[1] + '/geofabrik/area.json'))['features']:
         out.append([k, name, [round(v, 1) for x, y in c for v in ((x - LO) * MX + 1.5, (y - LA) * MY + 3)]])
 out.sort(key=lambda o: ['homes', 'trade', 'bare'].index(o[0]) if o[0] in ('homes', 'trade', 'bare') else 9)
 json.dump({'about': 'Made by tools/make_places.py for the map editor. © OpenStreetMap contributors, ODbL 1.0', 'places': out}, open(ROOT + '/data/city/places.json', 'w'), separators=(',', ':'), ensure_ascii=False); print(len(out), 'places')
+GO = {'restaurant': 'eat', 'fast_food': 'eat', 'cafe': 'eat', 'food_court': 'eat', 'ice_cream': 'eat', 'bar': 'bar', 'pub': 'bar', 'nightclub': 'bar', 'cinema': 'film'}; go = {k: [] for k in ('eat', 'bar', 'film')}
+for f in json.load(open(sys.argv[1] + '/geofabrik/area.json'))['features']:
+    k = GO.get(f['properties'].get('amenity'))
+    if k: c = shape(f['geometry']).centroid; go[k].append([round((c.x - LO) * MX + 1.5, 1), round((c.y - LA) * MY + 3, 1)])
+json.dump({'about': 'Made by tools/make_places.py. © OpenStreetMap contributors, ODbL 1.0', **{k: sorted(v) for k, v in go.items()}}, open(ROOT + '/data/city/evening.json', 'w'), separators=(',', ':')); print({k: len(v) for k, v in go.items()})
