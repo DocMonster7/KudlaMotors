@@ -46,6 +46,12 @@ func _run() -> void:
 			if seen.has(l[5]): twice += 1; print("       twice, parked: ", Register.say(l[5]))
 			seen[l[5]] = true; paint[Register.rows[l[5]][4]] = true
 			if Register.rows[l[5]][1] != l[0]: other += 1
+	var t: Traffic = m.traffic; var l: Array = Register._of.auto; var sat := [0, 0, 0, 0]; var twin := 0 # autos that nobody of the inhabitants has taken
+	for line: int in l: var g := t.fares(line, line % 8); sat[g.size()] += 1; for i in g.size(): twin += int(g[i] == line % 8 or g.find(g[i]) != i)
+	ok(absf(sat[0] / float(l.size()) - 0.5) < 0.07 and twin == 0, "of %d autos %d are empty, %d with one passenger, %d with two, %d with three; two who look the same %d" % [l.size(), sat[0], sat[1], sat[2], sat[3], twin])
+	var autos := 0; var amiss := 0; var busy := 0
+	for c: Traffic.Car in t.cars: if c.v.id == "auto" and c.folk_ < 0: autos += 1; busy += int(not c.v._behind.is_empty()); amiss += int(c.v._behind.size() != t.fares(c.v.line, c.v.rider).size())
+	ok(autos > 0 and amiss == 0, "%d of %d such autos on the road here carry somebody, wrong %d" % [busy, autos, amiss])
 	ok(n > 10 and parked > 10, "%d vehicles on the road and %d parked" % [n, parked])
 	ok(none == 0, "without a number: %d" % none); ok(twice == 0, "with a number that another one has too: %d" % twice); ok(other == 0, "with the number of another kind: %d" % other)
 	ok(paint.size() >= 6, "%d colours at this place" % paint.size())
