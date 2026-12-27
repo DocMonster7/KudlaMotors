@@ -6,6 +6,7 @@ const RUNS := 4.8
 var go := Vector3.ZERO ## where to, over the ground; length 0 to 1
 var run := false
 var vehicle: Vehicle ## what they sit in, or nothing
+var away := false ## follows somebody else with their eyes, see scripts/follow.gd: nobody sees them, nothing stops them
 var _v := Vector3.ZERO
 var _drop := 0.0
 var _before := Transform3D.IDENTITY
@@ -37,6 +38,7 @@ func _turn_to(_p: Vector3) -> void: pass # you turn them yourself
 func put(at: Vector3) -> void: _base.origin = at; _before = _base; _v = Vector3.ZERO; _drop = 0.0
 
 func _walk(dt: float) -> void:
+	if away: return
 	_before = _base
 	if vehicle: return
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"):

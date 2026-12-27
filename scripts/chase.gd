@@ -35,6 +35,8 @@ func _process(dt: float) -> void:
 	if s != Vector2.ZERO: turn(s * dt * Vector2(2.4, 1.5))
 	_idle += dt
 	if who is Vehicle and _own and _idle > 2.0 and absf(who.speed) > 2.0: _own = false
+	if who is Player and who.away and _own and _idle > 4.0: _own = false
+	if who is Player and who.away and not _own: var b: Vector3 = who._base.basis.z; yaw = lerp_angle(yaw, atan2(b.x, b.z), 1.0 - exp(-dt * 1.5)) # goes with the one who is followed
 	_place(1.0 - exp(-dt * 5.0))
 
 var _near := 0.0

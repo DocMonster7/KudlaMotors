@@ -22,6 +22,18 @@ After a change: `uv run tools/traffic.py`. It takes about 45 seconds and writes 
 3. **People on foot.** Counted at noon at PVS, Bunts Hostel and Jyoti, spread over the other streets by the floor area of the houses beside them.
 4. **In the game** a bus follows its line, stops in its box, and people get on and off.
 
+## The people who live here
+
+`people.json` holds what is known about them, again with **how** for each part. After a change: `uv run tools/inhabitants.py` (after `tools/buses.py`, about 20 seconds). It writes `data/city/people.json` and `people.bin`. **Every single person is made up; no data about real people is used.**
+
+1. **How many.** 100,000, estimated from the wards of the Census 2011. Where the wards begin was not checked, so it can be wrong by a third.
+2. **Homes, work, school.** Households live in the houses, by floor area. Work is where the big streets, shops, hospitals, schools and offices are. This split is assumed.
+3. **The way to work.** How many go how far, and with what: Census 2011, table B-28, urban Dakshina Kannada. What lies too far away is behind one of the 17 places where streets leave the map. Since 2011 more people have vehicles; how many more is assumed.
+4. **The day.** When somebody leaves, shops, visits friends or stays at home in the rain is assumed. It follows from the person and the date, so the same day is always the same.
+5. **In the game** only those on their way near the player are drawn. How much drives and walks there is still what was counted; inhabitants take the place of some of the strangers.
+
+**Does not fit yet:** in the census 49 % of those who travel to work take the bus, here 23 %, because only 14 lines are in the game. Whoever finds no line walks or takes an auto.
+
 ## The law the traffic follows
 
 | Rule | From | In the game |

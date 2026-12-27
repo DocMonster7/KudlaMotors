@@ -44,6 +44,7 @@ static func _read(f: String) -> Dictionary:
 		for q: Dictionary in out[k]: if q.line < 0 or q.line >= Register.rows.size() or Register.rows[q.line][1] != q.id: q.line = -1 # the list of vehicles is another one now
 	return out
 
+## Whoever follows an inhabitant while it is saved stands at their own place again afterwards; the streets there fill up anew.
 ## Everything but the traffic and the people, which take care of themselves: see keep() and again() in flow.gd, traffic.gd, signals.gd and crowd.gd.
 func vehicles() -> void:
 	_before = main.city.gone.duplicate()
@@ -79,10 +80,10 @@ func save(wait := true) -> void:
 		if v == main.me: sits = l.size()
 		l.append({ "id": v.id, "line": v.line, "at": v.global_transform, "fleet": main.cars.get(v.id) == v })
 	var date := "%04d-%02d-%02d" % [main.day.sky.tod.year, main.day.sky.tod.month, main.day.sky.tod.day] if main.day else str(main.date)
-	var p: Transform3D = main.player._base; if main.player.state != Person.WALK: p.origin = _feet(main.player.where())
+	var p: Transform3D = main.player._base if not main.player.away else main.follow._from; if main.player.state != Person.WALK: p.origin = _feet(main.player.where())
 	var all := { "form": FORM, "date": date, "hour": main.day.sky.current_time if main.day else main.hour, "map": map_mark(), "place": main.me.global_transform if main.me else p, "sits_in": sits, "busy": City.busy, "vehicles": l, "gone": main.city.gone.keys().filter(func(k: Vector2i) -> bool: return not _before.has(k)) }
 	for k: String in all: c.set_value("city", k, all[k])
-	var near := { "flow_hour": t.flow.hour, "n": t.flow.n.duplicate(), "wait": t.flow._wait.duplicate(), "cars": t.keep(), "people": main.crowd.keep(), "lights": t.signals.keep() }
+	var near := { "flow_hour": t.flow.hour, "n": t.flow.n.duplicate(), "wait": t.flow._wait.duplicate(), "cars": [] if main.player.away else t.keep(), "people": [] if main.player.away else main.crowd.keep(), "lights": t.signals.keep() }
 	for k: String in near: c.set_value("near", k, near[k])
 	_task = WorkerThreadPool.add_task(_write.bind(c, file)); if wait: _written()
 	_due = EVERY; ms = (Time.get_ticks_usec() - t0) / 1000.0

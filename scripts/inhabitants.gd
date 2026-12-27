@@ -1,0 +1,272 @@
+class_name Inhabitants
+extends RefCounted
+## The people who live in the city: 100,000, all made up by tools/inhabitants.py from the numbers in data/traffic/people.json. Each has a home, work or school, a way to get there and a plan for the day.
+## Far away somebody is only two numbers: when they leave and when they arrive. What a person does follows from who they are and which day it is, so it need not be saved, and starting at any hour gives the same city as waiting for it.
+## Near the player scripts/crowd.gd and scripts/traffic.gd draw those who pass there. Whoever is drawn takes as long as it really takes; out of sight they are again where their plan says.
+enum { HOME, WORK, SHOP, LEARN, HOSPITAL, WORSHIP, GREEN, GATE } ## kinds of places
+enum { SMALL, PUPIL, COLLEGE, AT_HOME, DAY, SHOPS, EARLY, LATE } ## who somebody is
+enum { NONE, FOOT, BUS, TWO, CAR, AUTO } ## how they go
+const DAWN := 240 ## minutes: a day of the city goes from 4 in the morning to 4 in the morning, when everybody is at home
+const HOW := ["", "on foot", "by bus", "on a two-wheeler", "by car", "in an auto"]
+
+class Trip:
+	var a := 0; var b := 0 ## places
+	var t := 0; var long := 0 ## minutes
+	var how := FOOT
+	var legs: Array = [] ## [FOOT, metres, [[lane, from, to], ...]], [BUS, metres, run, stop, stop] or [how, metres, lanes, from, to]; worked out only when somebody may see it
+
+var d: Dictionary
+var size := 0
+var kind: PackedByteArray; var x: PackedInt32Array; var y: PackedInt32Array; var lane: PackedInt32Array; var s: PackedInt32Array ## of each place; tenths of a metre
+var home: PackedInt32Array; var work: PackedInt32Array; var bus: PackedInt32Array; var role: PackedByteArray; var how: PackedByteArray; var begins: PackedByteArray; var hours: PackedByteArray; var own: PackedByteArray ## of each person
+var at := PackedInt32Array() ## the place where they are, or where they go
+var trips := {} ## who is on the way now
+var drawn := {} ## who is drawn near the player: they take their time
+var now := -1.0 ## minutes since 1 January 0:00
+var left := 0; var came := 0 ## trips begun and ended, for the checks
+var ms := 0.0 ## for a picture
+var _drive: PackedByteArray; var _foot: PackedByteArray; var _n := 0; var _j := 0
+var _due := {} ## minute -> who has something to do then
+var _m := 0; var _k := 0 ## the minute it works on, and how far it has come in it
+var _cells := {} ## kind and square of 200 m -> places
+var _days := {} ## what sort of day it is
+var _r := RandomNumberGenerator.new()
+var _t: Traffic
+var _task := -1
+var _then: PackedInt32Array ## the minute at which each has something to do again
+var _goes := PackedFloat32Array(); var _goes_to := PackedInt32Array()
+
+func _init(t: Traffic) -> void:
+	_t = t; d = JSON.parse_string(FileAccess.get_file_as_string("res://data/city/people.json")); size = int(d.people); _n = int(d.lanes); _j = int(d.junctions)
+	var raw := FileAccess.get_file_as_bytes("res://data/city/people.bin").decompress(int(d.raw), FileAccess.COMPRESSION_GZIP); var o := [0]; var many := int(d.places)
+	var u1 := func(n: int) -> PackedByteArray: o[0] += n; return raw.slice(o[0] - n, o[0])
+	var two := func(n: int, minus: bool) -> PackedInt32Array:
+		var l := PackedInt32Array(); l.resize(n); var from: int = o[0]; o[0] += n * 2
+		for i in n: l[i] = raw.decode_s16(from + i * 2) if minus else raw.decode_u16(from + i * 2)
+		return l
+	kind = u1.call(many); x = two.call(many, true); y = two.call(many, true); lane = two.call(many, false); s = two.call(many, false)
+	home = two.call(size, false); work = two.call(size, false); bus = two.call(size, false); role = u1.call(size); how = u1.call(size); begins = u1.call(size); hours = u1.call(size); own = u1.call(size); _drive = u1.call(_n * _n); _foot = u1.call(_j * _j)
+	for i in many: _cells.get_or_add(Vector3i(kind[i], floori(x[i] / 2000.0), floori(y[i] / 2000.0)), PackedInt32Array()).append(i)
+	for k: String in d.day.goes: _goes.append(d.day.goes[k]); _goes_to.append({ "shop": SHOP, "visit": HOME, "worship": WORSHIP, "green": GREEN }[k])
+	at = home.duplicate(); _then.resize(size)
+
+# ---- places
+## Of a place, on the plan: x east, y towards the south like everything in the game.
+func spot(p: int) -> Vector2: return Vector2(x[p], -y[p]) / 10.0
+func far(a: int, b: int) -> float: return Vector2(x[a] - x[b], y[a] - y[b]).length() / 10.0
+## Minutes from door to door.
+func takes(a: int, b: int, by: int) -> int: return maxi(1, roundi(far(a, b) * d.speed.detour / d.speed[["foot", "foot", "bus", "two", "car", "auto"][by]] / 60.0 + (d.speed.wait_bus + 6.0 if by == BUS else 0.0 if by == FOOT else 1.0)))
+## A place of this kind not far away, or -1.
+func _some(k: int, from: int) -> int:
+	for go in 6:
+		var w := _r.randf() * TAU; var f: float = -log(maxf(_r.randf(), 0.01)) * d.day.near * 0.7 * (1.0 + go * 0.4); var l: PackedInt32Array = _cells.get(Vector3i(k, floori((x[from] + cos(w) * f * 10.0) / 2000.0), floori((y[from] + sin(w) * f * 10.0) / 2000.0)), PackedInt32Array())
+		if not l.is_empty(): var p := l[_r.randi() % l.size()]; if p != from: return p
+	return -1
+
+# ---- a day
+func _day(n: int) -> Array: # [0 working day, 1 Saturday, 2 Sunday or holiday; is there school; rain of each hour]
+	if not _days.has(n):
+		var k := _t.buses.day_kind(_t.flow, n * 24.0 + 12.0); var rain := PackedFloat32Array(); for h in 30: rain.append(_t.flow.rain(n * 24.0 + h))
+		_days[n] = [2 if k == "Sunday" else 1 if k == "Saturday" else 0, 1.0 if k == "school" else 0.5 if k == "Saturday" else 0.0, rain]
+	return _days[n]
+
+## What somebody does on this day, always the same: [leaves at, goes to, how, minutes it takes, ...], ends at home.
+func plan(p: int, n: int) -> PackedInt32Array:
+	var l := PackedInt32Array(); var r := role[p]
+	if r == SMALL: return l
+	var q := _day(n); var rule: Dictionary = d.day; var zero := n * 1440; _r.seed = p * 1000003 + n * 7919; var h := home[p]; var free := zero + DAWN + 30; var who := "home"
+	var goes := false
+	if r == PUPIL or r == COLLEGE: goes = _r.randf() < q[1] * (1.0 - rule.ill); who = "pupil" if goes else "free"
+	elif r >= DAY: goes = _r.randf() < rule.at_work[d.roles[r]][q[0]] * (1.0 - rule.ill); who = "worker" if goes else "free"
+	if goes and how[p] != NONE and work[p] != h:
+		var w := work[p]; var by := how[p]; var one := takes(h, w, by); var off := zero + roundi(begins[p] * 6.0) - one - _r.randi() % 9; var back := zero + roundi((begins[p] + hours[p]) * 6.0) + _r.randi() % 20; off = maxi(off, free)
+		l.append_array([off, w, by, one])
+		if r >= DAY and kind[w] != GATE and hours[p] >= 70 and _r.randf() < rule.lunch: var e := _some(SHOP, w); if e >= 0 and far(w, e) < 900: var z := zero + roundi((begins[p] + hours[p] * 0.45) * 6.0); var f := takes(w, e, FOOT); if z > off + one + 30: l.append_array([z, e, FOOT, f, z + f + 25, w, FOOT, f])
+		back = mini(maxi(back, l[-4] + l[-1] + 20), zero + 1440 + DAWN - one - 5); l.append_array([back, h, by, one]); free = back + one + 15
+	elif goes: who = "home"
+	var often: Array = rule.errands[who]
+	for k in 2:
+		if _r.randf() > often[k]: break
+		var z := zero + roundi((_r.randf_range(7.5, 12.0) if k == 0 and _r.randf() < 0.5 else _r.randf_range(16.0, 20.0)) * 60.0) if free < zero + 600 else free + _r.randi() % 75
+		z = maxi(z, free); if z > zero + 21 * 60: break
+		var wet: float = q[2][mini((z - zero) / 60, 29)]; var dry := _r.randf(); var stop := false; for m: Array in rule.rain: if wet >= m[0] and dry > m[1]: stop = true
+		if stop: break
+		var to := _some(_goes_to[_r.rand_weighted(_goes)], h); if to < 0: break
+		var by := FOOT if far(h, to) < 900 else TWO if own[p] == 1 else CAR if own[p] == 2 else AUTO; var one := takes(h, to, by); var stay := roundi(_r.randf_range(rule.stay[0], rule.stay[1]) * 60.0)
+		l.append_array([z, to, by, one, z + one + stay, h, by, one]); free = z + one * 2 + stay + 15
+	return l
+
+## Where they are at this minute, and when they have something to do again.
+func _be(p: int, m: int) -> void:
+	near.erase(p) # that was the trip before
+	var n := floori((m - DAWN) / 1440.0); var l := plan(p, n); var from := home[p]
+	for i in range(0, l.size(), 4):
+		if m < l[i]: at[p] = from; trips.erase(p); _later(p, l[i]); return
+		if m < l[i] + l[i + 3]: var t := Trip.new(); t.a = from; t.b = l[i + 1]; t.t = l[i]; t.how = l[i + 2]; t.long = l[i + 3]; left += int(not trips.has(p)); trips[p] = t; at[p] = t.b; _later(p, t.t + t.long); return
+		from = l[i + 1]
+	came += int(trips.has(p)); at[p] = home[p]; trips.erase(p); l = plan(p, n + 1); _later(p, l[0] if l else (n + 2) * 1440 + DAWN)
+func _later(p: int, m: int) -> void:
+	if not _due.has(m): _due[m] = PackedInt32Array()
+	_due[m].append(p); _then[p] = m
+## When does this one leave next?
+func next(p: int, m: int) -> int:
+	for n in range(floori((m - DAWN) / 1440.0), floori((m - DAWN) / 1440.0) + 8): var l := plan(p, n); for i in range(0, l.size(), 4): if l[i] >= m: return l[i]
+	return m + 1440
+
+## The whole city at this minute, beside the game on another processor core.
+func start(m: int) -> void:
+	wait(); _due.clear(); trips.clear(); near.clear(); _keys.clear(); _m = m; _k = 0; now = m
+	_task = WorkerThreadPool.add_task(func() -> void: for p in size: _be(p, m); _m = m + 1)
+func ready() -> bool:
+	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): wait()
+	return _task < 0 and now >= 0.0
+func wait() -> void: if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
+
+## The city lives on until this hour of the year. most: microseconds it may take now; what is left is done in the next pictures.
+func run_to(hour: float, most := 1500) -> void:
+	var to := hour * 60.0
+	if now >= 0.0 and not ready(): return
+	if now < 0.0 or to < now - 2.0 or to - _m > 1500.0: start(int(to)); return
+	now = to; var t0 := Time.get_ticks_usec(); var end := int(to)
+	while _m <= end:
+		var l: PackedInt32Array = _due.get(_m, PackedInt32Array())
+		while _k < l.size():
+			var p := l[_k]; _k += 1
+			if _then[p] != _m or drawn.has(p): continue # has been drawn in the meantime; or is drawn now and gets its turn when that ends
+			_be(p, _m)
+			if _k % 16 == 0 and Time.get_ticks_usec() - t0 > most: ms = lerpf(ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.05); return
+		_due.erase(_m); _m += 1; _k = 0
+	ms = lerpf(ms, (Time.get_ticks_usec() - t0) / 1000.0, 0.05)
+
+func draw(p: int) -> void: drawn[p] = true
+## Nobody sees them any more, or they are there: from here on their plan holds again.
+func release(p: int) -> void: if drawn.erase(p) and ready(): _be(p, int(now))
+
+# ---- ways
+## The lanes from one place to another for a vehicle.
+func road(i: int, to: int, round_ := false) -> PackedInt32Array: # round_: it is the same lane, but the place lies behind
+	var l := PackedInt32Array([i])
+	if i == to and not round_: return l
+	for go in 400:
+		var k := _drive[i * _n + to]
+		if i == to or k == 255: k = 0 # round the block
+		i = int(_t.info[i][7][k][0]); l.append(i)
+		if i == to: return l
+	return PackedInt32Array()
+## The way on foot between two points on lanes: [[lane, from, to], ...], along the left kerb of each.
+func path(la: int, sa: float, lb: int, sb: float) -> Array:
+	if la == lb: return [[la, sa, sb]]
+	var best := []; var least := INF
+	for e in 2: for f in 2: # over which end of the first street, and into which end of the last
+		var i := int(_t.info[la][1 - e]); var to := int(_t.info[lb][f]); var w := [[la, sa, _t.lanes[la].long if e == 0 else 0.0]]; var far_ := absf(w[0][1] - w[0][2]); var go := 0
+		while i != to and go < 300 and far_ < least:
+			var k := _foot[i * _j + to]; if k == 255: break
+			var o: Array = d.near[i][k]; var on := int(o[1]) if o[1] >= 0 else int(o[2]); var long := _t.lanes[on].long; w.append([on, 0.0, long] if o[1] >= 0 else [on, long, 0.0]); far_ += long; i = int(o[0]); go += 1
+		var from := 0.0 if f == 0 else _t.lanes[lb].long; w.append([lb, from, sb]); far_ += absf(from - sb)
+		if i == to and far_ < least: least = far_; best = w
+	return best
+func _walk(la: int, sa: float, lb: int, sb: float) -> Array:
+	var w := path(la, sa, lb, sb); var m := 0.0; for q: Array in w: m += absf(q[2] - q[1])
+	return [FOOT, maxf(m, 1.0), w]
+func _metres(l: PackedInt32Array) -> float:
+	var m := 0.0
+	for i in l: m += _t.lanes[i].long
+	return m
+func legs(p: int, t: Trip) -> Array:
+	if not t.legs.is_empty(): return t.legs
+	var sa := s[t.a] / 10.0; var sb := s[t.b] / 10.0
+	if t.how == BUS and bus[p] < d.bus.size():
+		var w: Array = d.bus[bus[p]]; var back := t.b == home[p]; var run := int(w[3 if back else 0]); var on := int(w[4 if back else 1]); var off := int(w[5 if back else 2]); var z: Array = _t.buses.stops
+		if on >= 0: t.legs.append(_walk(lane[t.a], sa, int(z[on][0]), z[on][1]))
+		t.legs.append([BUS, 1500.0, run, on, off])
+		if off >= 0: t.legs.append(_walk(int(z[off][0]), z[off][1], lane[t.b], sb))
+	elif t.how == FOOT: t.legs = [_walk(lane[t.a], sa, lane[t.b], sb)]
+	else: var l := road(lane[t.a], lane[t.b], s[t.b] < s[t.a] + 80); t.legs = [[t.how, maxf(_metres(l), 1.0), l, sa, sb]] if l else [_walk(lane[t.a], sa, lane[t.b], sb)]
+	return t.legs
+## On which leg somebody is by now, and which part of it is done: [leg, 0 to 1]
+func leg(p: int, t: Trip) -> Array:
+	var l := legs(p, t); var all := 0.0; var each := []
+	for q: Array in l: var c: float = q[1] / (d.speed.foot if q[0] == FOOT else 6.0) + (300.0 if q[0] == BUS else 0.0); each.append(c); all += c
+	var x_ := clampf((now - t.t) / maxf(t.long, 1), 0.0, 1.0) * all
+	for i in l.size():
+		if x_ <= each[i] or i == l.size() - 1: return [i, clampf(x_ / each[i], 0.0, 1.0)]
+		x_ -= each[i]
+	return [0, 0.0]
+
+# ---- who passes near the player
+var near := {} ## person -> [FOOT, which piece of the way, metres along that lane] or [how, lanes]
+var _keys := []; var _i := 0
+## Looks at some of those who are on the way, all of them about once a second.
+func look(who: Vector2, reach: float) -> void:
+	if not ready(): return
+	if _i >= _keys.size():
+		_keys = trips.keys(); _i = 0; for p: int in near.keys(): if not trips.has(p) or drawn.has(p): near.erase(p)
+	var made := 0
+	for go in maxi(20, _keys.size() / 50):
+		if _i >= _keys.size() or made > 2: return
+		var p: int = _keys[_i]; _i += 1; var t: Trip = trips.get(p)
+		if t == null or drawn.has(p): continue
+		var a := spot(t.a); var b := spot(t.b)
+		if who.distance_to(a) + who.distance_to(b) > a.distance_to(b) * 1.5 + reach * 2.0: near.erase(p); continue
+		made += int(t.legs.is_empty()); var l := legs(p, t); var q := leg(p, t); var g: Array = l[q[0]]; near.erase(p)
+		if g[0] == FOOT:
+			var m: float = g[1] * q[1]
+			for i in g[2].size():
+				var w: Array = g[2][i]; var long := absf(w[2] - w[1])
+				if m > long and i < g[2].size() - 1: m -= long; continue
+				var f: float = move_toward(w[1], w[2], m); if _t._point(_t.lanes[w[0]], f).distance_to(who) < reach: near[p] = [FOOT, i, f, q[0]]
+				break
+		elif g[0] != BUS: near[p] = [g[0], g[2]]
+## Somebody who drives along here at about this time, with a vehicle of this group. -1: nobody
+func driver(i: int, m: float, group: String) -> int:
+	var by := TWO if group == "two" else AUTO if group == "three" else CAR if group == "car" else NONE; var l := PackedInt32Array()
+	if by == NONE or not ready(): return -1
+	for p: int in near:
+		if near[p][0] != by or not trips.has(p) or drawn.has(p): continue
+		var w: PackedInt32Array = near[p][1]; var k := w.rfind(i); if k < 0: continue
+		var t: Trip = trips[p]; if (k > 0 or m > s[t.a] / 10.0 + 5.0) and (k < w.size() - 1 or m < s[t.b] / 10.0 - 12.0): l.append(p)
+	return l[_t._r.randi() % l.size()] if l else -1
+## What they drive: always the same one, with the same number.
+func vehicle(p: int, by: int) -> String: return "auto" if by == AUTO else ["bike", "scooter"][p % 2] if by == TWO else ["hatchback", "sedan", "compact", "saloon", "wagon", "minivan", "mpv"][p % 7]
+const LOOKS := 1000 ## the person with this number looks like number 1000 + p of scripts/person.gd, wherever one sees them
+func wears(p: int) -> String: return "student" if role[p] == PUPIL else "hospital" if work[p] < kind.size() and kind[work[p]] == HOSPITAL else ""
+
+# ---- beside the road
+var _sides := {}
+## To the left of a lane: [beside the kerb, where one walks; behind the wall, where the houses will stand]
+func side(i: int, m: float) -> Array:
+	var p := _t.lanes[i]; m = clampf(m, 0.5, p.long - 0.5); var q := _t._point(p, m); var d := (_t._point(p, m + 0.5) - _t._point(p, m - 0.5)).normalized(); var left := Vector2(d.y, -d.x); var f := q + left * 1.2; var kerb := f; var found := false; var c := _t.city
+	for k in 56:
+		if c.edge(f.x, f.y, 1) < 0.3: return [kerb, f + left * 1.3]
+		if not found: kerb = f; found = c.edge(f.x, f.y) > 0.55
+		f += left * 0.25
+	return [kerb, kerb + left * 2.5]
+## Metres from the lane to where one walks, every 5 m. Where a side street comes in, as far as beside it.
+func _off(i: int) -> PackedFloat32Array:
+	if not _sides.has(i):
+		var l := PackedFloat32Array(); var p := _t.lanes[i]; var n := maxi(1, roundi(p.long / 5.0))
+		for k in n + 1: var m := clampf(p.long * k / n, 0.5, p.long - 0.5); l.append(_t._point(p, m).distance_to(side(i, m)[0]))
+		var o := l.duplicate(); o.sort(); var most := o[o.size() / 2] + 1.2; for k in l.size(): l[k] = minf(l[k], most)
+		_sides[i] = l
+	return _sides[i]
+## Where one walks along this piece of a lane, against its direction too.
+func kerb(i: int, from: float, to: float) -> PackedVector2Array:
+	var out := PackedVector2Array(); var l := _off(i); var p := _t.lanes[i]; var n := l.size() - 1; var at_ := [from]; var step := p.long / n
+	for k in n + 1: var m := step * (k if to > from else n - k); if (m - from) * (m - to) < 0 and absf(m - from) > 1.5 and absf(m - to) > 1.5: at_.append(m)
+	at_.append(to)
+	for m: float in at_:
+		m = clampf(m, 0.5, p.long - 0.5); var x_ := m / step; var k := clampi(int(x_), 0, n - 1); var d := (_t._point(p, m + 0.5) - _t._point(p, m - 0.5)).normalized(); var q := _t._point(p, m) + Vector2(d.y, -d.x) * lerpf(l[k], l[k + 1], x_ - k)
+		if out.size() > 0 and m != to and _t.city.edge(q.x, q.y) < -0.7: continue # in the mouth of a side street: straight over it
+		out.append(q)
+	return out
+
+# ---- words
+func title(p: int) -> String: return "%s %s." % [d.names[p % d.names.size()], "ABCDEFGHJKLMNPRSTUV"[p / 31 % 19]]
+func does(p: int) -> String: # who somebody is
+	var w: int = kind[work[p]] if work[p] < kind.size() else HOME
+	return "too small to go out alone" if role[p] == SMALL else "goes to school" if role[p] == PUPIL else "goes to college" if role[p] == COLLEGE else "has no work to go to" if role[p] == AT_HOME else "works at home" if how[p] == NONE else "works at a hospital" if w == HOSPITAL else "works outside the city" if w == GATE else "works in " + _t.street(lane[work[p]]) if _t.street(lane[work[p]]) else "works in the city"
+func place(p: int, q: int) -> String: # a place, as this person calls it
+	if q == home[p]: return "home"
+	if q == work[p]: return "school" if role[p] == PUPIL else "college" if role[p] == COLLEGE else "work"
+	return ["friends", "work", "the shops", "school", "the hospital", "prayer", "the park", "a place outside the city"][kind[q]]
+static func clock(m: int) -> String: return "%02d:%02d" % [posmod(m, 1440) / 60, posmod(m, 1440) % 60]

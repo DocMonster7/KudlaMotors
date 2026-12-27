@@ -6,7 +6,7 @@ const REACH := 230.0 ## metres round the player
 const SPEED := [11.5, 10.5, 9.0, 6.5] ## m/s on main, larger, middle and small streets
 const KINDS := { "auto": [6, 6, 7, 9], "hatchback": [5, 5, 5, 4], "sedan": [4, 4, 4, 3], "compact": [4, 4, 4, 3], "saloon": [4, 4, 4, 3], "wagon": [3, 3, 2, 0], "minivan": [3, 3, 2, 0], "mpv": [3, 3, 3, 3], "car": [4, 4, 4, 4], "taxi": [3, 3, 2, 1], "bike": [6, 6, 7, 9], "scooter": [6, 6, 7, 9], "bus": [3, 2, 0, 0], "bus-express": [3, 2, 0, 0], "bus-state": [3, 2, 0, 0], "van": [2, 2, 1, 0], "lorry": [2, 2, 2, 2], "truck": [1, 0, 0, 0], "ambulance": [0.4, 0.3, 0, 0], "police": [0.6, 0.5, 0.3, 0] }
 const GROUP := { "bike": "two", "scooter": "two", "auto": "three", "bus": "bus", "bus-express": "bus", "bus-state": "bus", "van": "truck", "lorry": "truck", "truck": "truck" } ## all others are cars
-enum { DRIVE, LOOSE, BACK }
+enum { DRIVE, LOOSE, BACK, OUT }
 
 class Path: ## a lane, or the turn from one lane into another
 	var over: Variant = null ## the zebra crossings it goes over: [metres along it, which one, metres along the crossing]
@@ -71,6 +71,12 @@ class Car:
 	var leg := 0 ## on which of its lanes
 	var done := -1 ## the last stop it served
 	var dwell := 0.0 ## seconds it still stands at a stop
+	var folk_ := -1 ## which inhabitant drives it, see scripts/inhabitants.gd
+	var way := PackedInt32Array() ## the lanes to where they want to go
+	var leg_ := 0 ## on which of these
+	var ends := 0.0 ## and how far along the last one
+	var to := Transform3D.IDENTITY ## in there it goes at the end
+	var there := Callable() ## who wants to know when it is there
 
 var city: City
 var who: Player
@@ -82,6 +88,7 @@ var flow: Flow
 var signals: Signals
 var buses: Buses
 var crowd: Crowd ## people who wait for a bus
+var folk: Inhabitants ## who sits in the vehicles, as far as they live here
 var kind := "school" ## what day it is for the buses
 var halts := 0 ## how often a bus stood at a stop, for the checks
 var now := 0.0 ## hour of the year
@@ -184,6 +191,9 @@ var _past := {}
 func _choose(c: Car) -> void:
 	var l: Array = info[c.path.lane]; var opts: Array = l[7]; var w := PackedFloat32Array()
 	if c.plan.is_valid(): var n: int = c.plan.call(c.path.lane); for o: Array in opts: if int(o[0]) == n: c.next = n; c.link = link(c.path.lane, n, int(o[1])); c.go = false; c.since = 0.0; return
+	if c.way: # an inhabitant knows where to go; whoever was knocked onto another lane looks for the way again
+		if c.way[c.leg_] != c.path.lane: c.way = folk.road(c.path.lane, c.way[-1]); c.leg_ = 0
+		if c.leg_ + 1 < c.way.size(): for o: Array in opts: if int(o[0]) == c.way[c.leg_ + 1]: c.next = int(o[0]); c.link = link(c.path.lane, c.next, int(o[1])); c.go = false; c.since = 0.0; return
 	if c.run >= 0: # a bus follows its line
 		var way: Array = buses.runs[c.run].lanes
 		if c.leg + 1 < way.size(): for o: Array in opts: if int(o[0]) == int(way[c.leg + 1]): c.next = int(o[0]); c.link = link(c.path.lane, c.next, int(o[1])); c.go = false; c.since = 0.0; return
@@ -215,7 +225,9 @@ func _spawn(first: bool) -> void:
 			if _on[i].any(func(o: Car) -> bool: return absf(o.s - s) < 14.0): continue
 		if c.run >= 0 and p.long < 14: continue
 		if c.run >= 0: for q1: Array in buses.here.get(i, []): if s > q1[1] - 9.0: c.done = q1[0]
-		_dress(c, id, _r.randi() % 8); c.v.register()
+		if c.run < 0 and folk: c.folk_ = folk.driver(i, s, GROUP.get(id, "car"))
+		if c.folk_ >= 0: var t: Inhabitants.Trip = folk.trips[c.folk_]; id = folk.vehicle(c.folk_, t.how); c.way = t.legs[0][2]; c.leg_ = c.way.rfind(i); c.ends = t.legs[0][4]
+		_dress(c, id, _r.randi() % 8 if c.folk_ < 0 or id == "auto" else Inhabitants.LOOKS + c.folk_); _number(c)
 		c.rides = (0.6 if _r.randf() < 0.5 else -0.6) if GROUP.get(id, "") == "two" else 0.0; c.lat = c.rides
 		c.path = p; c.s = s; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0
 		if _comes_out(i, c.v.half().x, c.group): _back_to_pool(c.v); continue
@@ -225,8 +237,35 @@ func _spawn(first: bool) -> void:
 			var e := Vector2(o.v.global_position.x, o.v.global_position.z)
 			if e.distance_squared_to(q) < 300.0 and _meet(q, way, c.long / 2 + 1.0, c.half + 0.25, e, Vector2(-o.v.global_basis.z.x, -o.v.global_basis.z.z), o.long / 2, o.half): room = false; break
 		if not room: _back_to_pool(c.v); continue
+		if c.folk_ >= 0: folk.draw(c.folk_)
 		_on[i].append(c); cars.append(c); here += 1; _buses += int(c.run >= 0); _choose(c); _pose(c, 0.0)
 		return
+
+func _number(c: Car) -> void: # one's own vehicle has the same number every day
+	if c.folk_ < 0 or c.v.id == "auto": c.v.register(); return
+	c.v.signed_off(); c.v.register(Register.take(c.v.id, c.folk_))
+
+## An inhabitant drives off from here, out of the gate at `from`. Nothing if there is no room on the road.
+func drives(p: int, id: String, way: PackedInt32Array, s: float, ends: float, from: Variant) -> Car:
+	s = clampf(s, 3.0, lanes[way[0]].long - 1.0)
+	if _on[way[0]].any(func(o: Car) -> bool: return absf(o.s - s) < 8.0): return null
+	var c := Car.new(); c.folk_ = p; c.way = way; c.ends = ends; c.path = lanes[way[0]]; c.s = s; _dress(c, id, _r.randi() % 8 if id == "auto" else Inhabitants.LOOKS + p); _number(c)
+	c.rides = -0.6 if c.group == "two" else 0.0; c.lat = c.rides; _on[way[0]].append(c); cars.append(c); _choose(c); folk.draw(p)
+	if from is Transform3D: c.state = BACK; c.from = from
+	_pose(c, 0.0); c.v.reset_physics_interpolation(); return c
+## A bus of this line comes to this stop, from where one does not see it. Nothing if it cannot.
+func bring(r: int, z: int, first := false, seen := false) -> Car: # first: at the beginning of its line; seen: from the farthest place near here if there is none out of sight
+	var l: Array = buses.runs[r].lanes; var at := who.where(); var c := Car.new(); c.run = r; c.leg = 0
+	if not first: for k in l.size(): if buses.here.get(int(l[k]), []).any(func(q: Array) -> bool: return q[0] == z): c.leg = k; break
+	var i := int(l[0]) if first else _comes_in(c, Vector2(at.x, at.z), get_viewport().get_camera_3d())
+	if i < 0 and seen:
+		var here_ := c.leg
+		for k in range(here_, -1, -1):
+			var p := lanes[int(l[k])]; if p.p[0].distance_to(Vector2(at.x, at.z)) > REACH: break
+			if p.long >= 14.0 and not info[int(l[k])][9]: i = int(l[k]); c.leg = k
+	if i < 0: return null
+	c.s = minf(9.0, lanes[i].long * 0.7); if _on[i].any(func(o: Car) -> bool: return absf(o.s - c.s) < 14.0): return null
+	_dress(c, buses.vehicle(r), _r.randi() % 8); c.v.register(); c.path = lanes[i]; c.v.speed = 4.0; _on[i].append(c); cars.append(c); _choose(c); _pose(c, 0.0); return c
 
 ## A vehicle of this kind for it, one that was put aside or a new one.
 func _dress(c: Car, id: String, rider: int) -> void:
@@ -240,6 +279,7 @@ func keep() -> Array:
 	return cars.map(func(c: Car) -> Dictionary:
 		var q := { "id": c.v.id, "line": c.v.line, "rider": c.v.rider, "speed": c.v.speed, "at": c.v.global_transform, "loose": c.state == LOOSE, "lane": c.path.lane, "from": c.path.from, "was": c.was.from if c.was else -1 }
 		for k: String in KEPT: q[k] = c.get(k)
+		if c.folk_ >= 0: q.folk = [c.folk_, c.way, c.leg_, c.ends]
 		return q)
 ## The vehicles that were here, each on its way again.
 func again(l: Array) -> void:
@@ -250,6 +290,7 @@ func again(l: Array) -> void:
 		var turn := _turn(from, c.next); if turn < 0 or not is_finite(c.s) or c.run >= buses.runs.size(): continue
 		c.link = link(from, c.next, turn); c.path = lanes[from] if on else c.link; c.s = clampf(c.s, 0.0, c.path.long)
 		var was: Variant = q.get("was"); if was is int and was >= 0 and was < lanes.size() and _turn(was, from) >= 0: c.was = link(was, from, _turn(was, from))
+		var f: Variant = q.get("folk"); if folk and f is Array and f.size() == 4 and f[0] is int and f[0] >= 0 and f[0] < folk.size and f[1] is PackedInt32Array and f[1].size() > 0 and Array(f[1]).all(func(n: int) -> bool: return n >= 0 and n < lanes.size()) and f[2] is int and f[2] >= 0 and f[2] < f[1].size() and f[3] is float: c.folk_ = f[0]; c.way = f[1]; c.leg_ = f[2]; c.ends = f[3]; folk.draw(c.folk_)
 		_dress(c, q.id, int(q.get("rider", 0))); c.v.register(q.line); c.tick = cars.size() % 8; cars.append(c)
 		if q.get("loose") == true: c.state = LOOSE; c.go = false; c.v.global_transform = q.at; c.v.speed = 0.0; c.v.let_go(); c.v.freeze = not city.solid_at(q.at.origin); continue
 		c.v.speed = float(q.get("speed", 0.0)); if on: _on[from].append(c)
@@ -308,7 +349,7 @@ var _odds := PackedFloat32Array()
 
 func _drop(c: Car, keep := false) -> void: # keep: it is no longer ours, but stays where it is
 	_why.erase(c)
-	cars.erase(c); _leave(c)
+	cars.erase(c); _leave(c); if c.folk_ >= 0 and not c.there.is_valid(): folk.release(c.folk_)
 	if keep: return
 	_back_to_pool(c.v)
 func _leave(c: Car) -> void:
@@ -330,14 +371,15 @@ func _physics_process(_dt: float) -> void: # just before something with real phy
 		if c.fresh > 0: # solid only once it stands in its place: on the way there it would throw whatever it touches through the air
 			c.fresh -= 1
 			if c.fresh == 0: c.v.solid(true)
-		if c.state == LOOSE or not c.near: continue
+		if c.state in [LOOSE, OUT] or not c.near: continue
 		for t: Array in _things: if t[3] is Vehicle and t[3] != c.v and t[2] > 0.5 and t[3].touches(c.v, 0.06 + (t[2] + c.v.speed) * 0.017): _knock(c); break
 
 func forget(what: Node) -> void: _things = _things.filter(func(t: Array) -> bool: return t[3] != what)
 func _gather() -> void:
 	_things.clear()
 	var at := who.where()
-	if not who.vehicle and who.state == Person.WALK: _things.append([who._base.origin, 0.35, who._v.length(), who])
+	if who.away: pass # looks on, is not there
+	elif not who.vehicle and who.state == Person.WALK: _things.append([who._base.origin, 0.35, who._v.length(), who])
 	elif not who.vehicle: _things.append([at, 0.8, 0.0, who])
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"): if not v.towed and v.global_position.distance_squared_to(at) < REACH * REACH: _things.append([v.global_position, v.half().x, v.linear_velocity.length(), v])
 	for p: Person in get_tree().get_nodes_in_group("people"): if p != who and p.visible: _things.append([p.where(), 0.45 if p.on_road or p.state != Person.WALK else 0.2, p.pace, p])
@@ -346,7 +388,7 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.1); _t += dt; _look -= dt
 	if _look <= 0: _look = 0.1; _gather()
 	var at := who.where() if not who.vehicle else who.vehicle.global_position
-	var cam := get_viewport().get_camera_3d(); var out: Array[Car] = []; var thought := 0 # not all of them think in the same picture
+	var cam := get_viewport().get_camera_3d(); var out: Array[Car] = []; var in_: Array[Car] = []; var thought := 0 # not all of them think in the same picture
 	for c in cars:
 		var d := c.v.global_position.distance_to(at); c.near = d < 60; c.tick += 1
 		if c.plan.is_valid() or c.fresh > 0: d = 0.0 # just put here: for one step of the physics it is still where it was before, far below the ground
@@ -354,6 +396,8 @@ func _process(dt: float) -> void:
 		if c.stuck > 30 and d > 30 and cam and not cam.is_position_in_frustum(c.v.global_position + Vector3.UP): out.append(c); continue # a knot that does not come undone is taken away where nobody looks
 		c.clock += dt
 		if c.state == LOOSE: _loose(c); continue
+		if c.state == OUT: _goes_in(c, dt); if c.clock > 3.2: in_.append(c)
+		if c.state == OUT: continue
 		c.rest += dt
 		if c.rest > (0.12 if c.near else 0.17) and (thought < 5 or c.rest > 0.3): thought += 1; _think(c, c.rest); c.rest = 0.0; c.v.lit(true, c.want < c.v.speed - 0.4 or c.want < 0.3)
 		c.v.speed = move_toward(c.v.speed, c.want, (c.faster if c.want > c.v.speed else 7.5 if c.want < c.v.speed - 2 else 4.0) * dt)
@@ -373,9 +417,12 @@ func _process(dt: float) -> void:
 			var most := _nudges(c, c.v.speed * dt)
 			if most < c.v.speed: c.aside = x0; c.tail = x1; c.v.speed = minf(c.v.speed, maxf(most, _nudges(c, c.v.speed * dt)))
 		c.s += c.v.speed * dt
+		if c.way and c.leg_ == c.way.size() - 1 and c.state == DRIVE and c.path.lane == c.way[-1] and c.s >= c.ends: _turns_in(c); continue
 		if c.s >= c.path.long: _on_to(c)
 		if c.near or c.fresh > 0 or c.tick % 3 == 0: _pose(c, dt * (1 if c.near else 3))
 	for c in out: _drop(c)
+	for c in in_: arrived += 1; if c.there.is_valid(): c.there.call()
+	for c in in_: _drop(c)
 	flow.run_to(now); _due -= dt
 	if _due < 0:
 		_due = 0.5; _plan(at)
@@ -405,7 +452,19 @@ func _on_to(c: Car) -> void:
 	else:
 		var j := int(info[c.next][0])
 		if _in.has(j): _in[j].erase(c)
-		c.was = c.path; c.missed = false; c.path = lanes[c.next]; _on[c.next].append(c); c.leg += 1; _choose(c)
+		c.was = c.path; c.missed = false; c.path = lanes[c.next]; _on[c.next].append(c); c.leg += 1; c.leg_ = mini(c.leg_ + 1, maxi(c.way.size() - 1, 0)); _choose(c)
+
+## Is there: turns in at the house, through the wall as long as there are no gates.
+func _turns_in(c: Car) -> void:
+	var q: Array = folk.side(c.path.lane, c.s); var a := _point(c.path, c.s); var d: Vector2 = (q[1] - a).normalized(); var e: Vector2 = q[1] + d * c.long * 0.6
+	c.state = OUT; c.clock = 0.0; c.from = c.v.global_transform; c.to = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y)), city.on_ground(e.x, e.y)); c.v.solid(false); c.v.lit(true, true)
+func _goes_in(c: Car, dt: float) -> void: # a bend from the lane to the gate, at the pace of somebody who turns off
+	var k := smoothstep(0.0, 3.2, c.clock); var a := c.from.origin; var z := -c.from.basis.z; var m := a + z * minf(a.distance_to(c.to.origin) * 0.6, 5.0); var b := c.to.origin
+	var p := a.lerp(m, k).lerp(m.lerp(b, k), k); var d := (m - a).lerp(b - m, k); d.y = 0; p.y = city.height(p.x, p.z); c.v.speed = d.length() * 2.0 / 3.2
+	if d.length() > 0.05: c.v.global_transform = Transform3D(Basis.looking_at(d), p)
+	for w in c.v.wheels: w.roll.rotate_x(-c.v.speed / w.r * dt)
+	if c.clock > 1.6: _leave(c)
+var arrived := 0 ## inhabitants who have turned in somewhere, for the checks
 
 func _point(p: Path, s: float) -> Vector2:
 	s = clampf(s, 0, p.long); var i := clampi(p.at.bsearch(s), 1, p.p.size() - 1)
@@ -580,6 +639,7 @@ func _think(c: Car, dt: float) -> void:
 	if city.zebra: var q := _crossing(c, room, lead); if q < w: w = q
 	if c.run >= 0 and on_lane: var q := _halt(c, dt); if q < w: w = q; c.why = "stop"
 	if _t < c.rest_: w = 0.0; c.why = "has backed up"
+	if c.way and on_lane and c.leg_ == c.way.size() - 1 and c.path.lane == c.way[-1]: w = minf(w, 2.6 + _stop(c.ends - c.s) * 0.8) # looks for the house
 	c.want = w if w > 0.35 else 0.0
 	c.stuck = 0.0 if c.dwell > 0 or (on_lane and signals.red(c.path.lane)) else c.stuck + dt if v < 0.3 else 0.0
 	if c.stuck > 4 and seen[1] != null and _t - c.honked > 7 and c.near and sound: c.honked = _t + _r.randf() * 5; c.v.honk()

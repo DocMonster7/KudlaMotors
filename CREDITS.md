@@ -10,6 +10,8 @@ The rest of the city comes from **© [OpenStreetMap](https://www.openstreetmap.o
 
 Rain of every hour of 2025: [Open-Meteo](https://open-meteo.com), from ERA5 of the Copernicus Climate Change Service, CC BY 4.0. Bus stops, colleges and hospitals: © OpenStreetMap contributors. All sources of the traffic: [data/traffic](data/traffic/README.md).
 
+How the inhabitants travel to work: [Census of India 2011, table B-28](https://censusindia.gov.in/nada/index.php/catalog/13983), Office of the Registrar General & Census Commissioner, India. All inhabitants are made up.
+
 - **Open question.** Mangalore OSS says that many sizes were read from Google Street View and that it has not confirmed that Google's terms allow this. See its [THIRD-PARTY.md](https://github.com/Mangalore-OSS/Mangalore-OSS.github.io/blob/main/THIRD-PARTY.md).
 - Names and signs of real shops, schools and companies stay out of the game.
 
