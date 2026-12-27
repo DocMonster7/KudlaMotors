@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 import shapely
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); F = lambda *p: os.path.join(HERE, *p); J = lambda *p: json.load(open(F(*p)))
 P, B, R, NET, BUS, AREAS = J('data/traffic/people.json'), J('data/traffic/buses.json'), J('data/traffic/rules.json'), J('data/city/net.json')['lanes'], J('data/city/buses.json'), J('data/city/places.json')['places']; rnd = np.random.default_rng(11); N = len(NET)
-KIND = ['home', 'work', 'shop', 'learn', 'hospital', 'worship', 'green', 'gate']; ROLE = ['small', 'pupil', 'college', 'home', 'day', 'shop', 'early', 'late']; MODE = ['', 'foot', 'bus', 'two', 'car', 'auto']; NONE = 65535
+KIND = ['home', 'work', 'shop', 'learn', 'hospital', 'worship', 'green', 'gate', 'eat', 'bar', 'film']; ROLE = ['small', 'pupil', 'college', 'home', 'day', 'shop', 'early', 'late']; MODE = ['', 'foot', 'bus', 'two', 'car', 'auto']; NONE = 65535
 pts = [np.array(l[8]).reshape(-1, 2) for l in NET]; seg = [np.hypot(*np.diff(p, axis=0).T) for p in pts]; long = np.array([s.sum() for s in seg]); rank = np.array([l[2] for l in NET]); shut = np.array([l[9] for l in NET], bool)
 _, part_ = connected_components(csr_matrix((np.ones(sum(len(l[7]) for l in NET)), ([i for i, l in enumerate(NET) for _ in l[7]], [t[0] for l in NET for t in l[7]])), shape=(N, N)), connection='strong'); round_ = part_ == np.bincount(part_).argmax() # from each of these lanes one can drive to each other one; the rest are closed, or only lead in from the edge of the map
 
@@ -43,7 +43,11 @@ for key, rows in J('data/city/buildings.json').items():
         if part > .2 and not kinds & {'learn', 'hospital', 'worship'}: shops.append(put('shop', x, y)); sw.append(min(a, 600) * part)
 hw, ww, sw = (np.array(v) / sum(v) for v in (hw, ww, sw)); S = B['groups']['student']; learn = [(put('learn', s[0], s[1]), s[2], s[3], s[4]) for s in S['schools']]; college = [put('learn', *c) for c in S['colleges']]
 beds = [(put('hospital', h[0], h[1]), h[3] or B['groups']['hospital']['beds_else']) for h in B['groups']['hospital']['at']]; mid = lambda q: np.array(q).reshape(-1, 2).mean(0)
-other = {k: [put(k, *mid(q)) for a, _, q in AREAS if a == k] for k in ('worship', 'green')}; gates = [put('gate', *g[:2]) for g in R['gates']['at']]; gw = np.array([g[2] for g in R['gates']['at']], float); XY = np.array([p[1:3] for p in place])
+other = {k: [put(k, *mid(q)) for a, _, q in AREAS if a == k] for k in ('worship', 'green')}; gates = [put('gate', *g[:2]) for g in R['gates']['at']]; gw = np.array([g[2] for g in R['gates']['at']], float)
+for k in ('eat', 'bar', 'film'):
+    for q in J('data/city/evening.json')[k]:
+        if tree.query(q)[0] < 120: put(k, *q)
+XY = np.array([p[1:3] for p in place])
 print('doors', len(place), {k: sum(p[0] == i for p in place) for i, k in enumerate(KIND)})
 
 # ---------- 2. households
@@ -138,5 +142,5 @@ life = {'die': [round(float(v), 6) for v in die], 'give': give.tolist(), 'colleg
 A = np.array([p[0] for p in place]); cols = [A.astype('u1'), np.round(XY[:, 0] * 10).astype('<i2'), np.round(XY[:, 1] * 10).astype('<i2'), np.array([p[3] for p in place], '<u2'), np.array([p[4] * 10 for p in place]).astype('<u2'),
     home.astype('<u2'), work.astype('<u2'), bus.astype('<u2'), role.astype('u1'), mode.astype('u1'), np.round(begin * 10).astype('u1'), np.round(hours * 10).astype('u1'), own_.astype('u1'), born.astype('<u2'), drive, foot]
 assert len(place) < NONE; raw = b''.join(c.tobytes() for c in cols); open(F('data/city/people.bin'), 'wb').write(gzip.compress(raw, 9, mtime=0)); D = P['day']
-json.dump({'about': 'Made by tools/inhabitants.py from data/traffic/people.json. Everybody is made up. people.bin: places (kind, x, y, lane, metres), people (home, work, bus way, role, mode, begins, hours, own vehicle, days lived before 2025), ways of vehicles, ways on foot.', 'raw': len(raw), 'places': len(place), 'people': people, 'lanes': N, 'junctions': nJ, 'near': near, 'kinds': KIND, 'roles': ROLE, 'modes': MODE, 'bus': [list(map(int, k)) for k in ways], 'gates': gates, 'day': {k: v for k, v in D.items() if not k.endswith('_is') and k != 'how'}, 'speed': {k: v for k, v in P['speed'].items() if isinstance(v, (int, float))}, 'names': P['names']['first'], 'ages': {k: v for k, v in P['ages'].items() if not isinstance(v, str)}, 'life': life}, open(F('data/city/people.json'), 'w'), separators=(',', ':'))
+json.dump({'about': 'Made by tools/inhabitants.py from data/traffic/people.json. Everybody is made up. people.bin: places (kind, x, y, lane, metres), people (home, work, bus way, role, mode, begins, hours, own vehicle, days lived before 2025), ways of vehicles, ways on foot.', 'raw': len(raw), 'places': len(place), 'people': people, 'lanes': N, 'junctions': nJ, 'near': near, 'kinds': KIND, 'roles': ROLE, 'modes': MODE, 'bus': [list(map(int, k)) for k in ways], 'gates': gates, 'day': {k: v for k, v in D.items() if not k.endswith('_is') and k != 'how'}, 'speed': {k: v for k, v in P['speed'].items() if isinstance(v, (int, float))}, 'names': P['names']['first'], 'ages': {k: v for k, v in P['ages'].items() if not isinstance(v, str)}, 'life': life, 'moves': {k: v for k, v in P['moves'].items() if not isinstance(v, str)}, 'out': {k: v for k, v in P['out'].items() if not isinstance(v, str)}}, open(F('data/city/people.json'), 'w'), separators=(',', ':'))
 print('people.bin', os.path.getsize(F('data/city/people.bin')) // 1024, 'kB, open', len(raw) // 1024, 'kB; people.json', os.path.getsize(F('data/city/people.json')) // 1024, 'kB')

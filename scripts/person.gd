@@ -240,8 +240,8 @@ static func sitting(number: int) -> Node3D:
 	if not _sitters.has(number):
 		var l: Array[Vector3] = [Vector3.ZERO, Vector3.FORWARD]
 		var p := make(l, number if number >= 1000 else 900 + number); var m: MeshInstance3D = p._skeleton.get_child(0)
-		_sitters[number] = [m.mesh, m.skin]; p.free()
-	var k := Skeleton3D.new(); var t := pose(Transform3D.IDENTITY, "drive", 0.0)
+		_sitters[number] = [m.mesh, m.skin, p.size]; p.free()
+	var k := Skeleton3D.new(); k.scale = Vector3.ONE * _sitters[number][2]; var t := pose(Transform3D.IDENTITY, "drive", 0.0)
 	for i in REST.size(): k.add_bone(P[i] if i < P.size() else "foot_%d" % i); k.set_bone_rest(i, REST[i]); k.set_bone_pose_position(i, t[i].origin); k.set_bone_pose_rotation(i, t[i].basis.get_rotation_quaternion())
 	var m := MeshInstance3D.new()
 	m.mesh = _sitters[number][0]; m.skin = _sitters[number][1]; m.material_override = _cloth()

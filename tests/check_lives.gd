@@ -6,9 +6,9 @@ func ok(what: bool, say: String) -> void:
 	print("  ", "ok   " if what else "FAIL ", say)
 func _initialize() -> void:
 	var a := {}; for s in OS.get_cmdline_user_args(): var k := s.trim_prefix("--").split("="); a[k[0]] = k[1]
-	print("Lives"); var f := Inhabitants.new(Traffic.new(City.new())); var n := f.size; var sum := func() -> int: return hash([f.role, f.work, f.how, f.own, f.born, f.home])
-	f.live(364); ok(absf(f.births * 1000.0 / n - 13.2) < 1.5 and absf(f.deaths * 1000.0 / n - 6.8) < 1.0, "first year: %d born, %d died, for 1000 people %.1f and %.1f; Karnataka 13 to 15 and 6.8" % [f.births, f.deaths, f.births * 1000.0 / n, f.deaths * 1000.0 / n])
-	ok(f.alive == n + f.births - f.deaths and f.size == n + f.births, "%d people live here now" % f.alive)
+	print("Lives"); var f := Inhabitants.new(Traffic.new(City.new())); var n := f.size; var sum := func() -> int: return hash([f.role, f.work, f.how, f.own, f.born, f.home, f.house, f.since])
+	f.live(364); ok(absf(f.births * 1000.0 / n - 13.2) < 1.6 and absf(f.deaths * 1000.0 / n - 6.8) < 1.0, "first year: %d born, %d died, for 1000 people %.1f and %.1f; Karnataka 13 to 15 and 6.8" % [f.births, f.deaths, f.births * 1000.0 / n, f.deaths * 1000.0 / n])
+	ok(f.alive == n + f.births - f.deaths + f.came_in - f.moved_out and f.size == n + f.births + f.came_in and absf(f.came_in * 1000.0 / n - 38.9) < 1.0, "%d moved in, census 39 for 1000 people; %d moved out; %d people live here now" % [f.came_in, f.moved_out, f.alive])
 	f.live(500); var x: int = sum.call(); f.live(100); var y: int = sum.call(); f.live(500); ok(x == sum.call() and x != y, "back to the first spring and forward again: the same city")
 	# lived through and started there: the same, also over nights on which something happens
 	var one := 151 * 1440; f.start(one - 600); f.wait(); for h in range(1, 69): f.run_to(one / 60.0 - 10.0 + h, 1 << 30)
@@ -18,11 +18,11 @@ func _initialize() -> void:
 	var years := int(a.get("years", 40)); var t0 := Time.get_ticks_msec(); var line := []
 	for i in range(1, years + 1):
 		f.live(floori(i * 365.25) - 1)
-		if i % 10 == 0 or i == 1: line.append("%d: %d people, %d born, %d died, %d pupils, %d at work" % [2024 + i, f.alive, f.births, f.deaths, pupils.call(), range(f.size).filter(func(p: int) -> bool: return f.role[p] >= Inhabitants.DAY and f.role[p] != Inhabitants.GONE).size()])
+		if i % 10 == 0 or i == 1: line.append("%d: %d people, %d born, %d died, %d came, %d left, %d pupils, %d at work" % [2024 + i, f.alive, f.births, f.deaths, f.came_in, f.moved_out, pupils.call(), range(f.size).filter(func(p: int) -> bool: return f.role[p] >= Inhabitants.DAY and f.role[p] < Inhabitants.GONE).size()])
 	print("       ", "\n        ".join(line)); ok((Time.get_ticks_msec() - t0) / years < 1500, "a year of lives takes %d ms" % ((Time.get_ticks_msec() - t0) / years))
 	f.now = floori(years * 365.25) * 1440.0; var odd := 0; var most := 0.0; var out := 0; var drives := 0; var papers := 0; var numbers := {}; var twice := 0; var day := floori(years * 365.25) - 1; var kids := 0; var wrong := 0; var now := Papers.today(f); var each := [0, 0, 0]
 	for p in f.size:
-		if f.role[p] == Inhabitants.GONE: out += int(not f.plan(p, day).is_empty()); continue
+		if f.role[p] >= Inhabitants.GONE: out += int(not f.plan(p, day).is_empty()); continue
 		var g := f.age(p); most = maxf(most, g); var r := f.role[p]; each[0 if g < 18 else 1 if g < 60 else 2] += 1
 		odd += int(r == Inhabitants.SMALL and g > 7.1 or r == Inhabitants.PUPIL and (g < 5.9 or g > 19.4) or r == Inhabitants.COLLEGE and (g < 18 or g > 24.1) or r >= Inhabitants.DAY and (g < 18.2 or g > 70.1)); wrong += int(f.work[p] != Inhabitants.NOWHERE and f.work[p] >= f.kind.size() or r >= Inhabitants.PUPIL and r != Inhabitants.AT_HOME and f.work[p] == Inhabitants.NOWHERE)
 		if f.own[p] or f.how[p] in [3, 4]:

@@ -32,6 +32,7 @@ var _parts := {} ## wheels of a ready-made model, by name
 var _look := Node3D.new() ## everything one sees; on two wheels it leans
 var rider := -1 ## which of the eight looks they have
 var _rider: Node3D ## somebody of the traffic who sits in it
+var _behind: Node3D ## and whom they take along on the back seat
 var towed := false ## the traffic moves it along its lane, no physics of its own
 var hum := 0.0 ## engine of a vehicle in the traffic, 0 to 1
 static var _models := {} ## one mesh for each model, for all vehicles of its kind
@@ -394,12 +395,14 @@ func seat() -> Transform3D:
 	var s: Array = spec.seat
 	return (global_transform if towed else get_global_transform_interpolated()) * _look.transform * Transform3D(Basis(), Vector3(s[0], s[1], s[2]))
 
-func ridden_by(number: int) -> void: # -1: nobody
+func ridden_by(number: int, behind := -1) -> void: # -1: nobody
 	rider = number
 	if _rider: _rider.queue_free(); _rider = null
+	if _behind: _behind.queue_free(); _behind = null
 	if number < 0 or not spec.has("seat"): return
 	_rider = Person.sitting(number)
 	_look.add_child(_rider); _rider.position = Vector3(spec.seat[0], spec.seat[1], spec.seat[2])
+	if behind >= 0: _behind = Person.sitting(behind); _look.add_child(_behind); _behind.position = _rider.position + Vector3(0, 0.07, 0.36)
 
 func honk() -> void:
 	if not has_node("horn"): var p := AudioStreamPlayer3D.new(); p.name = "horn"; p.unit_size = 7.0; p.max_distance = 90.0; p.volume_db = -9.0; add_child(p)

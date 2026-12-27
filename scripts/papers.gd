@@ -23,7 +23,7 @@ static func good_until(a: float) -> float: return 40.0 if a < 30 else a + 10.0 i
 ## { number, given, till, classes }, or nothing.
 static func licence(f: Inhabitants, p: int, now: float) -> Dictionary:
 	var y := f.age(p); var r := _dice(p, 2); var car: bool = f.own[p] == 2 or f.how[p] == Inhabitants.CAR; var two: bool = f.own[p] == 1 or f.how[p] == Inhabitants.TWO
-	if y < 18.2 or f.role[p] == Inhabitants.GONE or r.randf() > (1.0 - f.d.ages.no_licence if car or two else 0.15): return {}
+	if y < 18.2 or f.role[p] >= Inhabitants.GONE or r.randf() > (1.0 - f.d.ages.no_licence if car or two else 0.15): return {}
 	var first := r.randf_range(18.1, clampf(-f.born[p] / 365.25, 18.2, 30.0)); var from := first; var to := good_until(from); var lazy: bool = r.randf() < f.d.ages.forgets
 	while to < y and not (lazy and to > y - 2.0): from = to; to = good_until(from)
 	var b := born(f, p); return { "number": "KA19 %s O%06d" % [Time.get_datetime_dict_from_unix_time(int(b + first * YEAR)).year, p], "given": b + from * YEAR, "till": b + to * YEAR, "classes": "MCWG, LMV" if car else "MCWG" if two else ["MCWG", "LMV"][p % 2] }
@@ -52,13 +52,16 @@ static func work(f: Inhabitants, p: int, a: int) -> String:
 	return f.does(p)
 static func card(f: Inhabitants, p: int, line := -1) -> String:
 	var now := today(f); var a := int(f.age(p)); var s := "[b]CITY CARD[/b]   KM-%06d\n%s\nborn %s, %s\n%s\nlives %s" % [p, f.title(p), day(born(f, p)), "%d years" % a if a else "%d months" % int(f.age(p) * 12.0), work(f, p, a), "in " + f._t.street(f.lane[f.home[p]]) if f._t.street(f.lane[f.home[p]]) else "in a lane without a name"]
+	if f.since[f.house[p]] != Inhabitants.LONG and f.born[p] < f.since[f.house[p]]: s += "\nin the city since %d" % Time.get_datetime_dict_from_unix_time(int(FIRST + f.since[f.house[p]] * 86400.0)).year
 	var l := licence(f, p, now)
 	if l: s += "\n\n[b]DRIVING LICENCE[/b]   %s\nfor %s, good %s" % [l.number, l.classes, till(l.till, now)]
 	else: s += "\n\n[b]DRIVING LICENCE[/b]   " + ("too young" if a < 18 else "[color=#d1301f]none[/color]" if line >= 0 and Register.row(line)[1] in ["bike", "scooter"] or line >= 0 and not Register.row(line)[6].ends_with("hire") else "none")
 	if line < 0: return s
-	var hire: bool = Register.row(line)[6].ends_with("hire") and Register.row(line)[1] != "bike" and Register.row(line)[1] != "scooter"; var v := vehicle(f, line, driver(f, line, now).get_slice(",", 0) if Register.row(line)[1] == "auto" else "a bus company" if hire else f.title(p), now)
+	var hire: bool = Register.row(line)[6].ends_with("hire") and Register.row(line)[1] != "bike" and Register.row(line)[1] != "scooter"; var v := vehicle(f, line, driver(f, line, now).get_slice(",", 0) if Register.row(line)[1] == "auto" else "a bus company" if hire else f.title((line - Register.PEOPLE) / 2 if line >= Register.PEOPLE else p), now)
 	s += "\n\n[b]REGISTRATION (RC)[/b]   %s\n%s, %s\n%s\nregistered %s, good %s\nowner: %s\ninsurance: %s\n%s: %s" % [v.number, v["class"], v.fuel, v.make, day(v.from), till(v.till, now), v.owner, till(v.insured, now), "fitness" if hire else "smoke test", till(v.fit if hire else v.smoke, now)]
 	if hire: s += "\n\n[b]DRIVER[/b]   " + driver(f, line, now)
+	elif line >= Register.PEOPLE and (line - Register.PEOPLE) / 2 != p: # taken along by the family
+		var q := (line - Register.PEOPLE) / 2; var k := licence(f, q, now); s += "\n\n[b]DRIVER[/b]   %s, %d years\n%s" % [f.title(q), f.age(q), "Licence %s\nfor %s, good %s" % [k.number, k.classes, till(k.till, now)] if k else "[color=#d1301f]no licence[/color]"]
 	return s
 
 # ---- the panel
