@@ -79,7 +79,7 @@ A gamepad should work too (triggers and left stick); nobody has tried it yet.
 - Traffic has no lights at night. At busy junctions there can be a queue. How fast people really drive in Mangaluru nobody has measured; the speeds are a guess.
 - People walk through lamp posts, and dogs and crows only stand there.
 - Edges of footpaths are rough in places.
-- Rain is only a word on the screen so far. Restaurants, clubs and cinemas are only places at the street until there are buildings. Passengers can be seen in autos, in cars and on two-wheelers, but not in buses, and not a small child who is carried. Farther than 50 m away the windows of a car are dark.
+- Rain is only a word on the screen so far. Restaurants, clubs and cinemas are only places at the street until there are buildings. Passengers can be seen in autos, cars and buses and on two-wheelers, but not a small child who is carried. Farther than 50 m away the windows of a car are dark, from 60 m those of a bus. The people in a bus sit still, and those one sees inside are not the same ones who wait at the stop.
 - Inhabitants go in and out through the wall, as long as there are no houses with doors. Fewer of them take the bus than in the census, because only 14 lines are in the game.
 
 ## Work on it

@@ -25,8 +25,10 @@ func _run() -> void:
 	var m: Node = load("res://main.tscn").instantiate(); root.add_child(m); m.traffic.sound = false; m.running = true; var t: Traffic = m.traffic; for i in 60: await process_frame
 	var b := t.buses; var rush := 0; var night := 0; for r in b.runs.size(): rush = maxi(rush, b.aboard(r, 0, 8.5, "school")); night = maxi(night, b.aboard(r, 0, 21.5, "Sunday"))
 	ok(rush > 45 and night < rush * 0.6, "the fullest line carries %d in the morning and %d on Sunday night" % [rush, night])
+	var order := range(b.stops.size()); order.sort_custom(func(x: int, y: int) -> bool: return b._buses_at(x, t.now, t.kind) > b._buses_at(y, t.now, t.kind))
+	var s: Vector3 = m.crowd._spots[order[0]][0]; m.player.move_to(m.city.on_ground(s.x, s.z) + Vector3(0, 0.1, 0)); m.player.show(); t.fill(); m.crowd.fit() # the busiest stop
 	var seen := {}; var got_on := 0; var got_off := 0; var wrong := 0; var halts := {}; var sum := 0.0; var want := 0.0
-	for i in 60 * 100:
+	for i in 60 * 150:
 		await process_frame
 		for c: Traffic.Car in t.cars:
 			if c.run < 0 or not c.v.spec.has("deck"): continue
