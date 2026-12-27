@@ -25,6 +25,7 @@
 - **The sides of the main roads:** kerb, a covered drain with openings for the rain water every 30 m at most (IRC:SP:50-2013), then parking for cars and bikes (IRC:SP:12-2015). A parked vehicle can be taken with E. Which places are taken is invented.
 - **No houses for now:** one wall stands where they begin, at least 5 m behind the kerb of a main road. The houses are still in the data (`godot -- --everything` shows them) and come back with better models.
 - **Day and night:** a day lasts 48 minutes; windows, shops, street lamps and the lamps of every vehicle come on; brake lamps too.
+- **The city remembers:** stop and go on later, and it is as you left it: day and hour, the traffic of every road, the vehicles and people near you, the traffic lights, the vehicle you drove and those you took and left somewhere. It is saved once a minute and when you leave, in `user://city.cfg`. While the game is closed the city stands still. *Begin a new city* on the start screen goes back to the first day; what you put up in build mode stays.
 - **Build mode:** put your own houses, streets, trees and shops into the city. They are solid, and still there next time.
 - A **test track** to try the vehicles.
 

@@ -56,11 +56,20 @@ func _start() -> void:
 	var side := _panel(Control.PRESET_LEFT_WIDE, 470); side.add_theme_constant_override("separation", 14)
 	var logo := TextureRect.new(); logo.texture = load("res://art/logo.png"); logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; logo.custom_minimum_size = Vector2(390, 150); side.add_child(logo)
 	_gap(side, 24)
-	_button(side, "Test track" if main.track else "Play in the city", play).grab_focus.call_deferred()
+	var old: Dictionary = main.memory.old
+	_button(side, "Test track" if main.track else "Play in the city" if old.is_empty() else "Go on: %d %s, %s" % [main.day.sky.tod.day, Day.MONTHS[main.day.sky.tod.month - 1], main.day.clock()] if main.day else "Go on", play).grab_focus.call_deferred()
+	if not old.is_empty(): _new_city(side)
 	_button(side, "Go to the city" if main.track else "Go to the test track", main.change_place)
-	_button(side, "Settings", _to.bind("settings")); _button(side, "Credits", _to.bind("credits")); _button(side, "Quit", get_tree().quit)
+	_button(side, "Settings", _to.bind("settings")); _button(side, "Credits", _to.bind("credits")); _button(side, "Quit", main.quit)
 	_gap(side, 0, true)
 	_text(side, "Version %s\nMap: Mangalore OSS,\n© OpenStreetMap contributors" % ProjectSettings.get_setting("application/config/version", ""), 16)
+
+## Asks once more before the city begins on its first day again.
+func _new_city(side: Node) -> void:
+	var b := _button(side, "Begin a new city", Callable()); b.set_meta("sure", false)
+	b.pressed.connect(func() -> void:
+		if b.get_meta("sure"): main.anew()
+		else: b.set_meta("sure", true); b.text = "Really? The old city ends")
 
 func _pause() -> void:
 	var side := _panel(Control.PRESET_LEFT_WIDE, 470); side.add_theme_constant_override("separation", 14)
@@ -68,7 +77,7 @@ func _pause() -> void:
 	_button(side, "Go on", play).grab_focus.call_deferred()
 	if main.map: _button(side, "Map", func() -> void: open(""); main.map.open())
 	_button(side, "Settings", _to.bind("settings")); _button(side, "Credits", _to.bind("credits"))
-	_button(side, "To the start screen", func() -> void: get_tree().paused = false; main.restart()); _button(side, "Quit", get_tree().quit)
+	_button(side, "To the start screen", func() -> void: get_tree().paused = false; main.restart()); _button(side, "Quit", main.quit)
 	var keys := PanelContainer.new(); keys.set_anchors_preset(Control.PRESET_CENTER_RIGHT); keys.grow_horizontal = Control.GROW_DIRECTION_BEGIN; keys.grow_vertical = Control.GROW_DIRECTION_BOTH; keys.offset_left = -60; keys.offset_right = -60; _page.add_child(keys)
 	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 26); g.add_theme_constant_override("v_separation", 5); keys.add_child(g)
 	for k: Array in [["W A S D", "drive or walk"], ["Space", "handbrake"], ["Shift", "run"], ["E", "get in, get out"], ["Mouse, wheel", "look, nearer"], ["C", "seen from above"], ["G", "horn"], ["R", "upright again"], ["1 to 0", "another vehicle"], ["M", "map"], ["B", "build"], ["N", "an hour later"], ["F3", "speed of the game"], ["F1", "hide the text"]]:

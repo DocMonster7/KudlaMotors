@@ -61,6 +61,11 @@ func _post(a: Dictionary) -> void: # on the left, behind the edge of the street
 		var m := MeshInstance3D.new(); var q := ArrayMesh.new(); q.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays()); m.mesh = q; m.material_override = _t.city._mats["paint"]; m.position = o; m.visibility_range_end = 200; add_child(m)
 	for k in 3: var b := SphereMesh.new(); b.radius = 0.13; b.height = 0.2; b.radial_segments = 12; b.rings = 6; a.lamps.append(add.call(b, Vector3(0, 3.92 - k * 0.32, 0.12), _dark))
 
+func keep() -> Array: return all.map(func(s: Dictionary) -> Array: return [s.now, s.left, s.age, s.state])
+func again(l: Array) -> void:
+	if l.size() != all.size(): return
+	for i in l.size(): var s := all[i]; if s.works and l[i] is Array and l[i].size() == 4 and int(l[i][0]) < s.phases: s.now = maxi(0, int(l[i][0])); s.left = float(l[i][1]); s.age = float(l[i][2]); s.state = clampi(int(l[i][3]), 0, 2); _show(s)
+
 ## Must whoever comes along this lane stop at its end?
 func red(lane: int) -> bool:
 	if not by_day or not _arm.has(lane): return false

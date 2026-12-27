@@ -66,7 +66,7 @@ func _near(p: Vector2) -> Array: # line, corner before it, distance
 			if d < best[2]: best = [i, k - 1, d]
 	return best
 
-func fill() -> void:
+func fill(before: Array = []) -> void:
 	for z: Array in traffic.buses.stops: # they wait in a row behind the sign, beside the road
 		var p := traffic.lanes[int(z[0])]; var l: Array[Vector3] = []
 		for i in 60: # where the shops stand at the road there is no room beside it: then at the very edge, but never where the bus drives
@@ -79,7 +79,23 @@ func fill() -> void:
 				f = next
 			if city.edge(f.x, f.y) > -0.45 and city.edge(f.x, f.y, 1) > 0.2 and f.distance_to(q) > 1.7 and l.all(func(o: Vector3) -> bool: return Vector2(o.x, o.z).distance_to(f) > 0.5): l.append(Vector3(f.x, city.height(f.x, f.y) + City.KERB, f.y))
 		_spots.append(l)
-	_plan(); fit()
+	again(before); _plan(); if all.is_empty(): fit() # those who were here stay
+
+## Everybody who is here, for scripts/memory.gd: who they are, where they are and where they go. Who gets on a bus at this moment waits for the next one.
+func keep() -> Array:
+	return all.filter(func(p: Person) -> bool: return p.visible and (_wait.has(p) or _way.has(p))).map(func(p: Person) -> Array:
+		var o := p._base.origin if p.state == Person.WALK else city.on_ground(p.where().x, p.where().z)
+		return [p.get_meta("number"), p.get_meta("role"), o, _wait[p][0] if _wait.has(p) else -1, _way.get(p, []).duplicate(true)])
+func again(l: Array) -> void:
+	for q: Variant in l:
+		if not q is Array or q.size() != 5 or not q[0] is int or not q[1] is String or not q[2] is Vector3 or not q[3] is int or not q[4] is Array: continue
+		var w: Array = q[4]; var ok: bool = q[3] < _spots.size() and not _spots[q[3]].is_empty() if q[3] >= 0 else w.size() == 5 and w[0] is int and w[0] >= 0 and w[0] < _lines.size() and w[1] is int and w[1] >= 0 and w[1] < _lines[w[0]].size() and w[4] is Array
+		if not ok or not q[2].is_finite(): continue
+		var p := _new(q[1], q[0]); p.show(); p.move_to(q[2])
+		if q[3] >= 0: _stand(p, q[3], _free_spot(q[3])); continue
+		_way[p] = w
+		if w[4].size() < 4 or not w[4][3] is int or w[4][3] >= city.zebra.size(): w[4] = []; _aim(p); continue
+		p._goal = 1; p.line[1] = w[4][1][1 + int(w[4][0])]; p.on_road = w[4][0] == 1; if p.on_road: on_zebra.get_or_add(w[4][3], []).append(p)
 
 ## How many people belong here now, and how many of them wait for a bus.
 func _plan() -> void:
@@ -115,11 +131,13 @@ func _gone(p: Person) -> void:
 	all.erase(p); _way.erase(p); _wait.erase(p); p.hide(); p.remove_from_group("people"); traffic.forget(p)
 	if p.state != Person.WALK: Person.falling -= int(p.state == Person.FALL); p.queue_free(); return
 	p.process_mode = Node.PROCESS_MODE_DISABLED; _pool.append(p)
-func _new(role := "") -> Person:
-	for p in _pool: if p.get_meta("role") == role: _pool.erase(p); p.process_mode = Node.PROCESS_MODE_INHERIT; p.add_to_group("people"); p.state = Person.WALK; p.waits = false; p.on_road = false; p.through = null; all.append(p); return p
+func _new(role := "", number := -1) -> Person: # number: this one and nobody else
+	for p in _pool: if p.get_meta("role") == role and number < 0: _pool.erase(p); p.process_mode = Node.PROCESS_MODE_INHERIT; p.add_to_group("people"); p.state = Person.WALK; p.waits = false; p.on_road = false; p.through = null; all.append(p); return p
 	if _pool.size() > 12: _pool.pop_front().queue_free()
 	var l: Array[Vector3] = [Vector3(0, -50, 0), Vector3(0, -50, -1)]
-	var p := Person.make(l, 100 + _made, null, role); _made += 1; p.set_meta("role", role); add_child(p); all.append(p); p.ask = _next; p.back = _back; return p
+	if number < 0: number = 100 + _made; _made += 1
+	else: _made = maxi(_made, number - 99)
+	var p := Person.make(l, number, null, role); p.set_meta("role", role); p.set_meta("number", number); add_child(p); all.append(p); p.ask = _next; p.back = _back; return p
 
 ## One more: at a stop where somebody is missing, else on the way.
 func _come(first := false) -> void:

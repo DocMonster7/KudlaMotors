@@ -22,8 +22,8 @@ func _init(m: Node) -> void: main = m
 func _ready() -> void:
 	process_priority = 100 # after Sky3D, which writes its own brown ambient light ten times a second
 	sky = Sky3D.new(); add_child(sky)
-	sky.fog_enabled = false; sky.minutes_per_day = 48.0; sky.current_time = float(main.args.get("hour", 9.5)); sky.update_interval = 0.1
-	var first: PackedStringArray = str(main.args.get("date", FIRST)).split("-"); sky.tod.year = int(first[0]); sky.tod.month = int(first[1]); sky.tod.day = int(first[2])
+	sky.fog_enabled = false; sky.minutes_per_day = 48.0; sky.current_time = main.hour; sky.update_interval = 0.1
+	var first: PackedStringArray = str(main.date).split("-"); sky.tod.year = int(first[0]); sky.tod.month = int(first[1]); sky.tod.day = int(first[2])
 	sky.tod.latitude = deg_to_rad(12.88); sky.tod.longitude = deg_to_rad(74.85); sky.tod.utc = 5.5
 	sky.sun_energy = 1.0; sky.ambient_energy = 0.6; sky.sky.cirrus_visible = false; sky.sky.sun_horizon_light_color = Color(1.0, 0.74, 0.5); sky.sky.horizon_offset = 0.03; sky.sky.cumulus_coverage = 0.5
 	var e := sky.environment
