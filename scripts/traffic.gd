@@ -67,6 +67,8 @@ class Car:
 	var gap := 1.0 ## seconds to the one in front
 	var faster := 2.2 ## m/s2
 	var plan := Callable() ## says which lane comes after this one, for whoever has a way of its own (scripts/tour.gd)
+	var load := -1 ## a bus out of a saved city: how many people were in it
+	var gets_on := 0 ## at this stop
 	var run := -1 ## the bus line, see scripts/buses.gd
 	var leg := 0 ## on which of its lanes
 	var done := -1 ## the last stop it served
@@ -121,7 +123,7 @@ func _init(c: City) -> void:
 		for i in range(0, l[8].size(), 2): q.append(Vector2(l[8][i], -l[8][i + 1]))
 		var p := Path.new(q); p.lane = lanes.size(); lanes.append(p); info.append(l); _on.append([]); _other.get_or_add(int(l[6]), []).append(p.lane)
 
-func _ready() -> void: signals = Signals.new(self); add_child(signals)
+func _ready() -> void: signals = Signals.new(self); add_child(signals); Deck.warm()
 
 func street(i: int) -> String: return city.net.names[int(info[i][5])]
 ## The lane nearest to a place, and how far it is.
@@ -292,13 +294,14 @@ func _dress(c: Car, id: String, rider: int) -> void:
 	c.group = GROUP.get(id, "car"); var how: Dictionary = flow.d.driving[c.group]; c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster; var spare: Array = _pool.get(id, [])
 	if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
 	else: c.v = spare.pop_back(); c.v.show()
-	c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(rider); c.long = c.v.half().z * 2; c.half = c.v.half().x
+	c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(rider); if c.run >= 0: c.v.aboard(c.load if c.load >= 0 else roundi(buses.aboard(c.run, buses.behind(c.run, c.leg, c.s), now, kind) * _r.randf_range(0.7, 1.3))); c.long = c.v.half().z * 2; c.half = c.v.half().x
 
 const KEPT := ["next", "s", "pace", "aside", "side", "tail", "rides", "lat", "run", "leg", "done", "dwell", "since", "go", "missed", "clock"] ## of each car, for scripts/memory.gd
 func keep() -> Array:
 	return cars.map(func(c: Car) -> Dictionary:
 		var q := { "id": c.v.id, "line": c.v.line, "rider": c.v.rider, "speed": c.v.speed, "at": c.v.global_transform, "loose": c.state == LOOSE, "lane": c.path.lane, "from": c.path.from, "was": c.was.from if c.was else -1 }
 		for k: String in KEPT: q[k] = c.get(k)
+		if c.run >= 0: q.load = c.v.on_board()
 		if c.folk_ >= 0: q.folk = [c.folk_, c.way, c.leg_, c.ends]
 		return q)
 ## The vehicles that were here, each on its way again.
@@ -311,6 +314,7 @@ func again(l: Array) -> void:
 		c.link = link(from, c.next, turn); c.path = lanes[from] if on else c.link; c.s = clampf(c.s, 0.0, c.path.long)
 		var was: Variant = q.get("was"); if was is int and was >= 0 and was < lanes.size() and _turn(was, from) >= 0: c.was = link(was, from, _turn(was, from))
 		var f: Variant = q.get("folk"); if folk and f is Array and f.size() == 4 and f[0] is int and f[0] >= 0 and f[0] < folk.size and f[1] is PackedInt32Array and f[1].size() > 0 and Array(f[1]).all(func(n: int) -> bool: return n >= 0 and n < lanes.size()) and f[2] is int and f[2] >= 0 and f[2] < f[1].size() and f[3] is float: c.folk_ = f[0]; c.way = f[1]; c.leg_ = f[2]; c.ends = f[3]; folk.draw(c.folk_)
+		if q.get("load") is int: c.load = clampi(q.load, 0, 90)
 		_dress(c, q.id, int(q.get("rider", 0)))
 		c.v.register(q.line); _pillion(c); c.tick = cars.size() % 8; cars.append(c)
 		if q.get("loose") == true: c.state = LOOSE; c.go = false; c.v.global_transform = q.at; c.v.speed = 0.0; c.v.let_go(); c.v.freeze = not city.solid_at(q.at.origin); continue
@@ -819,6 +823,7 @@ func _crossing(c: Car, room: float, lead: float) -> float:
 			elif lead < 1.0 and c.stuck < PATIENCE[c.group] and room < d + BEFORE + wide * 2 + c.long + 1.0: w = minf(w, _stop(d)); c.why = "keeps the crossing free"
 	return w
 
+func _some(x: float) -> int: return int(x) + int(_r.randf() < x - int(x)) # 2.3 people are two, and in three of ten cases three
 ## A bus at its stops: how fast may it still go?
 func _halt(c: Car, dt: float) -> float:
 	for h: Array in buses.here.get(c.path.lane, []):
@@ -828,12 +833,13 @@ func _halt(c: Car, dt: float) -> float:
 		if d < -3.0: continue
 		if c.dwell > 0:
 			c.dwell -= dt
-			if c.dwell <= 0: c.dwell = 0.0; c.done = z; return INF
+			if c.dwell <= 0: c.dwell = 0.0; c.done = z; c.v.aboard(c.v.on_board() + c.gets_on); c.gets_on = 0; return INF
 			return 0.0
 		var second: bool = d < 28.0 and c.v.speed < 0.3 and _on[c.path.lane].any(func(o: Car) -> bool: return o.dwell > 0 and o.s > c.s and o.s - c.s < (o.long + c.long) / 2 + 4.0) # right behind one that stands there: people get on and off here too
 		if (d < 0.9 and c.v.speed < 0.4) or second:
 			var q := buses.change(z, now, kind); c.dwell = q[2]; halts += 1
-			if crowd: crowd.bus(z, c, q[0], q[1])
+			var off := mini(_some(q[1]), c.v.on_board()); c.gets_on = _some(q[0]); c.v.aboard(c.v.on_board() - off) # those who get on are seen inside when it drives off
+			if crowd: crowd.bus(z, c, c.gets_on, off)
 			return 0.0
 		return maxf(_stop(d - 0.3), 0.6 if d > 0.5 else 0.0)
 	return INF

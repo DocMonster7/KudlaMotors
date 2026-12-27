@@ -172,6 +172,12 @@ func _build_model() -> void:
 			var g := MeshInstance3D.new(); g.name = q[0]; g.mesh = q[1]; g.material_override = q[2]; g.transform = q[3]; _look.add_child(g)
 			if q[0] == "far": g.visibility_range_begin = Cabin.FAR
 			else: g.visibility_range_end = Cabin.FAR; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if spec.has("deck"):
+		var c := Deck.of(id, spec, m.mesh); m.mesh = c.shell
+		for q: Array in [["far", c.far, look(id, spec.model.picture), m.transform], ["glass", c.glass, Cabin.look("glass"), m.transform], ["inside", c.inside, Cabin.look("inside"), Transform3D()]]:
+			var g := MeshInstance3D.new(); g.name = q[0]; g.mesh = q[1]; g.material_override = q[2]; g.transform = q[3]; _look.add_child(g)
+			if q[0] == "far": g.visibility_range_begin = Deck.FAR
+			else: g.visibility_range_end = Deck.FAR; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if spec.model.has("picture"): m.material_override = look(id, spec.model.picture); _painted.append(m)
 	_look.add_child(m)
 
@@ -410,6 +416,7 @@ func ridden_by(number: int, behind: Array = []) -> void: # -1: nobody; behind: u
 	for b in _behind: b.queue_free()
 	_behind.clear()
 	if number >= 0 and spec.has("cabin"): _take_seats(number, behind); return
+	if spec.has("deck"): aboard(0); if number >= 0: _rider = _sit(Vector3(spec.deck.driver[0], spec.deck.seat, spec.deck.driver[1]), Person.sitting(number, false, Cabin.WHEEL + Vector3(0.2, 0, 0)), 1.0, Deck.FAR)
 	if number < 0 or not spec.has("seat"): return
 	_rider = Person.sitting(number, false, Person.grips_of(spec))
 	_look.add_child(_rider); _rider.position = Vector3(spec.seat[0], spec.seat[1], spec.seat[2])
@@ -427,9 +434,43 @@ func _take_seats(number: int, others: Array) -> void:
 	var back := others.filter(func(n: int) -> bool: return id == "taxi" or n >= Inhabitants.LOOKS and Person.ages.is_valid() and Person.ages.call(n) < 13.0); var rest := others.filter(func(n: int) -> bool: return not n in back)
 	if rest: _behind.append(_sit(l[1], Person.sitting(rest.pop_front(), true, Vector3.ZERO, ahead)))
 	free.erase(1); for n: int in rest + back: if free: _behind.append(_sit(l[free.pop_front()], Person.sitting(n, true, Vector3.ZERO, ahead)))
-func _sit(at: Vector3, who: Node3D) -> Node3D:
-	who.scale *= float(spec.cabin.size); var k := who.scale.x; who.position = Vector3(at.x, at.y - 0.02 - HIPS.x * k, at.z - 0.256 * k); _look.add_child(who)
-	for m: GeometryInstance3D in who.get_children(): m.visibility_range_end = Cabin.FAR; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## In a bus: so many people, on the seats first, then in the aisle. Whoever is already there stays where they are.
+var _places := PackedByteArray(); var _crowd: MeshInstance3D; var _guest := -1
+func aboard(n: int) -> void:
+	if not spec.has("deck"): return
+	if _places.is_empty(): _places.resize(Deck.places(spec.deck).size())
+	var seats := Deck.seats(spec.deck); n = clampi(n, 0, _places.size()); if n == 0: _guest = -1
+	while _places.count(1) > n: # somebody gets off, more often one who stands
+		var l := []; for i in _places.size(): if _places[i] and i != _guest: l.append(i)
+		if l.is_empty(): break
+		_places[l.pick_random()] = 0
+	while _places.count(1) < n: _places[_free_place(seats)] = 1
+	for i in range(seats, _places.size()): if _places[i] and _places.slice(0, seats).has(0): _places[i] = 0; _places[_free_place(seats)] = 1 # one who stands takes a seat that is free
+	_show_aboard()
+func _free_place(seats: int) -> int: # a window first
+	var l := []; for i in _places.size(): if not _places[i] and (l.is_empty() or i < seats or l[0] >= seats): l.append(i)
+	var best: int = l.pick_random(); if best < seats: for go in 2: var o: int = l.pick_random(); if absf(Deck.places(spec.deck)[o][0].x) > absf(Deck.places(spec.deck)[best][0].x): best = o
+	return best
+func on_board() -> int: return _places.count(1)
+func _show_aboard() -> void:
+	if not _crowd:
+		if on_board() == 0: return
+		_crowd = MeshInstance3D.new(); _crowd.name = "people"; _crowd.mesh = Deck.people(id, spec.deck, get_instance_id() % Deck.WAYS); _crowd.material_override = Deck.look(); _crowd.visibility_range_end = Deck.FAR; _crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _look.add_child(_crowd)
+	var bits := [0, 0, 0, 0]; for i in _places.size(): if _places[i] and i != _guest: bits[i / 24] |= 1 << (i % 24)
+	_crowd.visible = bits != [0, 0, 0, 0]; _crowd.set_instance_shader_parameter("aboard", Vector4i(bits[0], bits[1], bits[2], bits[3]))
+## Somebody one follows gets a seat at a window on the right, and whoever sat there moves. -1: gets off.
+func guest(number: int) -> void:
+	for b in _behind: b.queue_free()
+	_behind.clear(); if _guest >= 0: _places[_guest] = 0
+	_guest = -1
+	if number >= 0 and spec.has("deck"):
+		var l := Deck.places(spec.deck); if _places.is_empty(): _places.resize(l.size())
+		_guest = 8; if _places[8]: _places[8] = 0; if _places.has(0) and on_board() < _places.size() - 1: _places[8] = 1; _places[_free_place(Deck.seats(spec.deck))] = 1
+		_places[8] = 1; _behind.append(_sit(l[8][0], Person.sitting(number, true), 1.0, Deck.FAR))
+	if _places: _show_aboard()
+func _sit(at: Vector3, who: Node3D, size: float = spec.cabin.size if spec.has("cabin") else 1.0, far := Cabin.FAR) -> Node3D:
+	who.scale *= size; var k := who.scale.x; who.position = Vector3(at.x, at.y - 0.02 - HIPS.x * k, at.z - 0.256 * k); _look.add_child(who)
+	for m: GeometryInstance3D in who.get_children(): m.visibility_range_end = far; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return who
 
 func honk() -> void:

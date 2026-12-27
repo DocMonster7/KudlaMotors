@@ -167,7 +167,7 @@ func _stops_at(c: Traffic.Car, z: int) -> bool: return main.traffic.buses.here.g
 func _bus_door(c: Traffic.Car) -> Vector3: var o := c.v.global_transform * Vector3(-c.half - 0.5, 0, -c.v.half().z + 1.1); o.y = main.city.height(o.x, o.z) + City.KERB; return o
 func _in_bus() -> void:
 	if body: main.crowd._own.erase(body); body.hide(); body.through = null; body.waits = true
-	stage = RIDES; _wait = 0.0; main.cam.who = car.v; main.cam.jump(); _note("gets on the bus" if trip.legs[_leg][3] >= 0 else "sits in the bus that comes into the city")
+	car.v.guest(Inhabitants.LOOKS + who); stage = RIDES; _wait = 0.0; main.cam.who = car.v; main.cam.jump(); _note("gets on the bus" if trip.legs[_leg][3] >= 0 else "sits in the bus that comes into the city")
 func _rides(dt: float) -> void:
 	_wait += dt; var g: Array = trip.legs[_leg]; var lost: bool = not car in main.traffic.cars; if not lost: _place(car.v.global_position)
 	var z: int = g[4]
@@ -178,7 +178,8 @@ func _rides(dt: float) -> void:
 	if not lost and car.run >= 0 and _wait < 1500 and not (car.dwell > 0.0 and _stops_at(car, z)): return
 	if not lost and car.run >= 0 and _wait < 1500 and car.dwell > 4.0 and car.v.speed > 0.1: return
 	var o := _bus_door(car) if not lost and car.dwell > 0.0 else _kerb_at(int(main.traffic.buses.stops[z][0]), main.traffic.buses.stops[z][1]); _note("gets off" + _in(int(main.traffic.buses.stops[z][0])))
-	var v: Vehicle = null if lost else car.v; car = null; if o.distance_to(_here) > 60: _jump(o)
+	var v: Vehicle = null if lost else car.v; if v: v.guest(-1)
+	car = null; if o.distance_to(_here) > 60: _jump(o)
 	_place(o, true); if body: body.move_to(o); body.ask = main.crowd._next
 	_leg += 1; main.cam.who = main.player; _next_leg(); if body: body.through = v
 

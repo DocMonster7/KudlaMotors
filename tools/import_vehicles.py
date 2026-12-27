@@ -205,7 +205,7 @@ def make(id, q):
         sel = np.where(M == m)[0]
         if not len(sel): continue
         name, colour, pic = mats[m]; colour = OTHER.get((id, name), colour); paint = PAINT.match(name) and pic is None
-        look[sel] = (.32, 0, 0, 1) if paint else (.12, .1, 0, 1) if GLASS.search(name) else (.35, .6, 0, 1) if METAL.search(name) else (.2, 0, 1, 1) if LAMP.search(name) else (.25, 0, .5, 1) if TAIL.search(name) else (.7, 0, 0, 1)
+        look[sel] = (.32, 0, 0, 1) if paint else (.12, .3, 0, 1) if name.startswith("window_open") else (.12, .1, 0, 1) if GLASS.search(name) else (.35, .6, 0, 1) if METAL.search(name) else (.2, 0, 1, 1) if LAMP.search(name) else (.25, 0, .5, 1) if TAIL.search(name) else (.7, 0, 0, 1)
         if pic is None:
             c = srgb(colour[:3]); c = np.array([.05, .06, .07]) if GLASS.search(name) and not TAIL.search(name) else np.maximum(c, .035); t = np.zeros((4, 4, 4), np.uint8); t[..., :3] = 255 if paint else c * 255; t[..., 3] = 128 if paint else 255
             tile[sel] = at.add(("flat", tuple(t[0, 0])), t); uv[sel] = .5; continue

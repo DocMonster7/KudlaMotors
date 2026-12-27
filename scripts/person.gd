@@ -253,8 +253,11 @@ static func hold(t: Array[Transform3D], grips: Vector3) -> void:
 	for go in 12:
 		var s: Vector3 = t[5].origin + t[5].basis.y * (SIZE[5].y / 2 - SIZE[5].x); if s.distance_to(grips) < (l1 + l2) * 0.985: break
 		var lean := Basis(Vector3.RIGHT, -0.05); for i: int in [1, 2, 3, 5]: t[i] = Transform3D(t[i].basis if i == 2 else lean * t[i].basis, hip + lean * (t[i].origin - hip))
-	for i: int in [3, 5]:
-		var out := signf(t[i].origin.x); var s: Vector3 = t[i].origin + t[i].basis.y * (SIZE[i].y / 2 - SIZE[i].x); var to := Vector3(grips.x * out, grips.y, grips.z) - s; var far := minf(to.length(), (l1 + l2) * 0.999); var dir := to.normalized()
+	for i: int in [3, 5]: reach(t, i, Vector3(grips.x * signf(t[i].origin.x), grips.y, grips.z))
+## One arm (3 left, 5 right) to a place, bent at the elbow.
+static func reach(t: Array[Transform3D], i: int, hand: Vector3) -> void:
+		var l1: float = SIZE[3].y - SIZE[3].x * 1.4; var l2: float = SIZE[4].y - SIZE[4].x * 2.4
+		var out := signf(t[i].origin.x); var s: Vector3 = t[i].origin + t[i].basis.y * (SIZE[i].y / 2 - SIZE[i].x); var to := hand - s; var far := minf(to.length(), (l1 + l2) * 0.999); var dir := to.normalized()
 		var along := (l1 * l1 - l2 * l2 + far * far) / (2.0 * far); var aside := Vector3(0.7 * out, -1.0, 0.1); aside = (aside - dir * aside.dot(dir)).normalized(); var elbow := s + dir * along + aside * sqrt(maxf(0.0, l1 * l1 - along * along))
 		var up := (s - elbow).normalized(); var fore := (elbow - (s + dir * far)).normalized()
 		t[i] = Transform3D(Basis(Quaternion(t[i].basis.y.normalized(), up)) * t[i].basis, s - up * (SIZE[i].y / 2 - SIZE[i].x))

@@ -40,6 +40,11 @@ func _buses_at(z: int, h: float, kind: String) -> float:
 	for r: int in serve[z]: n += per_hour(r, h, kind)
 	return maxf(n, 0.2)
 ## People who wait here: as many as come in the time between two buses, half of it on average, twice that for whoever needs one certain line.
+func aboard(r: int, stops_done: int, h: float, kind: String) -> int: return int(runs[r].aboard[kind][mini(stops_done, runs[r].stops.size())][int(fposmod(h, 24.0))])
+## How many of its stops a bus of this line has behind it, on its lane number `leg`, `s` metres along.
+func behind(r: int, leg: int, s: float) -> int:
+	var n := {}; for k in mini(leg + 1, runs[r].lanes.size()): for h: Array in here.get(int(runs[r].lanes[k]), []): if float(h[0]) in runs[r].stops and (k < leg or h[1] < s): n[h[0]] = true
+	return n.size()
 func waiting(z: int, h: float, kind: String) -> float: var i := int(fposmod(h, 24.0)); return d.people[kind].on[i][z] / _buses_at(z, h, kind) if d.people[kind].on[i][z] > 0 else 0.0
 ## [how many get on, how many get off, seconds it stands]
 func change(z: int, h: float, kind: String) -> Array:
