@@ -42,6 +42,7 @@ func _ready() -> void:
 	_label.theme = m.look; _label.add_theme_font_size_override("font_size", 22); _label.add_theme_color_override("font_outline_color", Color("22252b")); _label.add_theme_constant_override("outline_size", 8)
 	_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); _label.position = Vector2(28, m.get_viewport().get_visible_rect().size.y - 60); var ui := CanvasLayer.new(); ui.add_child(_label); add_child(ui)
 	if not drives: return
+	if m.args.has("part"): DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); DisplayServer.window_set_title("Kudla Motors, part " + m.args.part) # several beside each other: as fast as they can, also when one is covered
 	for i in m.traffic.info.size(): var q: Array = m.traffic.info[i]; if int(q[2]) < 2 and not _shut(i): _all[int(q[6])] = _all.get(int(q[6]), 0.0) + m.traffic.lanes[i].long
 	for e: int in _all: var n: int = m.traffic.info.reduce(func(a: int, q: Array) -> int: return a + int(int(q[6]) == e and int(q[2]) < 2), 0); _all[e] /= maxi(1, n)
 	if m.args.has("part"): _only(m.args.part)
