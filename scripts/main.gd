@@ -21,8 +21,12 @@ var running := true ## false while the start screen shows the city
 static var straight := false ## no start screen after a change of place
 var builder: Builder
 var day: Day
+var memory: Memory
+var date := Day.FIRST ## when the game begins
+var hour := 9.5
 var look := Theme.new()
 var start := Vector3(0.6, 0, 9.5)
+var _seen := Vector3.ZERO ## what the start screen looks at
 var track := false
 var _homes: Array[Transform3D] = []
 var _help := true
@@ -35,6 +39,9 @@ func _ready() -> void:
 	track = args.has("track") or track_next; Settings.main = self
 	var plays := DisplayServer.get_name() != "headless" and not args.has("seconds") ## somebody sits there; otherwise it is a check or a picture
 	if plays: Settings.read()
+	Register._out.clear(); Register._next.clear() # after a change of place those of the old one are gone
+	memory = Memory.new(self, plays); add_child(memory); var old := memory.old
+	date = str(args.get("date", old.get("date", date))); hour = float(args.get("hour", old.get("hour", hour)))
 	_keys(); _light()
 	look.default_font = load("res://fonts/lilita-one.ttf")
 	if track: add_child(Track.new())
@@ -42,9 +49,9 @@ func _ready() -> void:
 		city = City.new(); add_child(city)
 		traffic = Traffic.new(city)
 		if city.bare and DisplayServer.get_name() != "headless" and not args.has("vehicle"): fleet = ["car"] ## the checks still try all of them
-		City.busy = City.taken_at(float(args.get("hour", 9.5))); _park()
+		City.busy = City.taken_at(hour); _park(); memory.vehicles()
 		if args.has("at"): var q: PackedFloat64Array = args.at.split_floats(","); start = Vector3(q[0], 0, q[1])
-		city.fetch(start); start.y = city.height(start.x, start.z) + 0.2
+		start.y = city.height(start.x, start.z) + 0.2; var was: Variant = memory.place(); _seen = was.origin if was != null else start; city.fetch(_seen)
 	for i in fleet.size():
 		var v := Vehicle.make(fleet[i])
 		v.add_to_group("vehicles")
@@ -58,9 +65,9 @@ func _ready() -> void:
 			var line: Array[Vector3] = [Vector3(6.2 * s, 0.15, z), Vector3(6.2 * s, 0.15, z - 14)]
 			if i % 4 == 3: line = [Vector3(6.2, 0.15, z), Vector3(4.8, 0.15, z), Vector3(4.4, 0, z), Vector3(-4.4, 0, z), Vector3(-4.8, 0.15, z), Vector3(-6.2, 0.15, z), Vector3(-4.8, 0.15, z), Vector3(-4.4, 0, z), Vector3(4.4, 0, z), Vector3(4.8, 0.15, z)] # crosses the road
 			add_child(Person.make(line, i))
-	player = Player.enter(start, 21)
+	player = Player.enter(_seen if city else start, 21)
 	add_child(player); add_child(cam)
-	player._base.basis = Basis.looking_at(_ahead); player._before = player._base
+	player._base.basis = Basis.looking_at(_ahead) if not city or memory.place() == null else Basis(Vector3.UP, memory.place().basis.get_euler().y); player._before = player._base
 	label.position = Vector2(28, 22); label.theme = look; label.size.x = 760; label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	label.add_theme_font_size_override("font_size", 23); label.add_theme_color_override("font_outline_color", Color("22252b")); label.add_theme_constant_override("outline_size", 8)
 	var ui := CanvasLayer.new()
@@ -72,16 +79,20 @@ func _ready() -> void:
 		if city and args.has("drive"): city.who = player; traffic.who = player; _bring(cars[args.get("vehicle", "car")])
 		take(args.get("vehicle", "car"))
 	else: cam.who = player; cam.jump()
+	if city: var mine := memory.parked(); if mine: get_in(mine)
 	if city:
 		city.who = player; traffic.who = player; add_child(traffic)
 		var empty := city.bare and DisplayServer.get_name() != "headless" ## the checks still try the people
 		if "traffic" in city.hidden: traffic.many = 0
-		traffic.now = traffic.flow.day_of(str(args.get("date", Day.FIRST))) * 24 + float(args.get("hour", 9.5))
+		elif plays: traffic.many = Settings.now.traffic
+		traffic.now = traffic.flow.day_of(date) * 24 + hour
 		if args.has("cars"): traffic.many = int(args.cars)
 		crowd = Crowd.new(city); crowd.who = player; crowd.traffic = traffic; traffic.crowd = crowd; add_child(crowd); add_child(Street.new(city, traffic))
 		if empty: crowd.many = 0
+		elif plays: crowd.many = Settings.now.people
 		if args.has("people"): crowd.many = int(args.people)
-		traffic.fill(); crowd.fill()
+		if memory.same and traffic.flow.again(old.flow_hour, old.n, old.wait): traffic.signals.again(old.lights); if traffic.many > 0: traffic.again(old.cars)
+		traffic.fill(traffic.cars.is_empty()); crowd.fill(old.get("people", []) if crowd.many > 0 else [])
 	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
 	menu = Menu.new(self); add_child(menu)
 	if city and (args.has("tour") or args.has("shots")): add_child(Tour.new(self))
@@ -100,8 +111,10 @@ func run(yes: bool) -> void:
 	running = yes; label.visible = yes; cam.set_process(yes)
 	if yes: cam.jump()
 	_help_for = 30.0
-func change_place() -> void: track_next = not track; straight = true; get_tree().reload_current_scene.call_deferred()
-func restart() -> void: straight = false; get_tree().reload_current_scene.call_deferred()
+func change_place() -> void: memory.save(); track_next = not track; straight = true; get_tree().reload_current_scene.call_deferred()
+func restart() -> void: memory.save(); straight = false; get_tree().reload_current_scene.call_deferred()
+func anew() -> void: memory.forget(); straight = true; get_tree().reload_current_scene.call_deferred()
+func quit() -> void: memory.save(); get_tree().quit()
 var _help_for := 30.0 ## seconds until the text about the keys goes by itself
 
 ## Places for the parked vehicles: at the left edge of the widest two-way street near the middle of the map.
@@ -184,6 +197,7 @@ func _light() -> void:
 	add_child(w)
 
 func _keys() -> void:
+	if InputMap.has_action("gas"): return # known since the first scene
 	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N],
 		"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN] }
 	for a in map:
@@ -289,7 +303,7 @@ var _ahead := Vector3.FORWARD ## where one looks at the start
 func _process(dt: float) -> void:
 	_t += dt; _help_for -= dt; if _help_for < 0: _help = false; _help_for = INF
 	if not running: # the start screen: round the place, seen from above
-		var c := start + Vector3(0, 7, 0); cam.fov = 55; cam.global_position = c + Vector3(sin(_t * 0.05) * 62, 24, cos(_t * 0.05) * 62); cam.look_at(c)
+		var c := (_seen if city else start) + Vector3(0, 7, 0); cam.fov = 55; cam.global_position = c + Vector3(sin(_t * 0.05) * 62, 24, cos(_t * 0.05) * 62); cam.look_at(c)
 		cam.h_offset = -14
 	else: cam.h_offset = 0.0
 	var near := player.near()

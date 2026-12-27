@@ -215,14 +215,9 @@ func _spawn(first: bool) -> void:
 			if _on[i].any(func(o: Car) -> bool: return absf(o.s - s) < 14.0): continue
 		if c.run >= 0 and p.long < 14: continue
 		if c.run >= 0: for q1: Array in buses.here.get(i, []): if s > q1[1] - 9.0: c.done = q1[0]
-		c.group = GROUP.get(id, "car"); var how: Dictionary = flow.d.driving[c.group]
-		c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster
-		var spare: Array = _pool.get(id, [])
-		if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
-		else: c.v = spare.pop_back(); c.v.show()
-		c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(_r.randi() % 8); c.v.register()
+		_dress(c, id, _r.randi() % 8); c.v.register()
 		c.rides = (0.6 if _r.randf() < 0.5 else -0.6) if GROUP.get(id, "") == "two" else 0.0; c.lat = c.rides
-		c.path = p; c.s = s; c.long = c.v.half().z * 2; c.half = c.v.half().x; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0
+		c.path = p; c.s = s; c.pace = _r.randf_range(0.85, 1.12); c.tick = _r.randi() % 8; c.rest = _r.randf() * 0.17; c.v.speed = 4.0
 		if _comes_out(i, c.v.half().x, c.group): _back_to_pool(c.v); continue
 		var way := (_point(p, minf(s + 1.0, p.long)) - _point(p, s - 1.0)).normalized(); var room := true # nobody is put into somebody on the lane beside it or on the junction
 		for o in cars:
@@ -232,6 +227,37 @@ func _spawn(first: bool) -> void:
 		if not room: _back_to_pool(c.v); continue
 		_on[i].append(c); cars.append(c); here += 1; _buses += int(c.run >= 0); _choose(c); _pose(c, 0.0)
 		return
+
+## A vehicle of this kind for it, one that was put aside or a new one.
+func _dress(c: Car, id: String, rider: int) -> void:
+	c.group = GROUP.get(id, "car"); var how: Dictionary = flow.d.driving[c.group]; c.stand = maxf(how.stand, 0.9); c.gap = how.gap; c.faster = how.faster; var spare: Array = _pool.get(id, [])
+	if spare.is_empty(): c.v = Vehicle.make(id); c.v.add_to_group("vehicles"); add_child(c.v)
+	else: c.v = spare.pop_back(); c.v.show()
+	c.v.solid(false); c.fresh = 3; c.v.tow(); c.v.ridden_by(rider); c.long = c.v.half().z * 2; c.half = c.v.half().x
+
+const KEPT := ["next", "s", "pace", "aside", "side", "tail", "rides", "lat", "run", "leg", "done", "dwell", "since", "go", "missed", "clock"] ## of each car, for scripts/memory.gd
+func keep() -> Array:
+	return cars.map(func(c: Car) -> Dictionary:
+		var q := { "id": c.v.id, "line": c.v.line, "rider": c.v.rider, "speed": c.v.speed, "at": c.v.global_transform, "loose": c.state == LOOSE, "lane": c.path.lane, "from": c.path.from, "was": c.was.from if c.was else -1 }
+		for k: String in KEPT: q[k] = c.get(k)
+		return q)
+## The vehicles that were here, each on its way again.
+func again(l: Array) -> void:
+	for q: Dictionary in l:
+		var c := Car.new(); var on: bool = q.get("lane", -1) is int and q.get("lane", -1) >= 0; var from: Variant = q.lane if on else q.get("from")
+		if not KEPT.all(func(k: String) -> bool: return typeof(q.get(k)) == typeof(c.get(k))) or not from is int or from < 0 or from >= lanes.size() or not KINDS.has(q.id): continue
+		for k: String in KEPT: c.set(k, q[k])
+		var turn := _turn(from, c.next); if turn < 0 or not is_finite(c.s) or c.run >= buses.runs.size(): continue
+		c.link = link(from, c.next, turn); c.path = lanes[from] if on else c.link; c.s = clampf(c.s, 0.0, c.path.long)
+		var was: Variant = q.get("was"); if was is int and was >= 0 and was < lanes.size() and _turn(was, from) >= 0: c.was = link(was, from, _turn(was, from))
+		_dress(c, q.id, int(q.get("rider", 0))); c.v.register(q.line); c.tick = cars.size() % 8; cars.append(c)
+		if q.get("loose") == true: c.state = LOOSE; c.go = false; c.v.global_transform = q.at; c.v.speed = 0.0; c.v.let_go(); c.v.freeze = not city.solid_at(q.at.origin); continue
+		c.v.speed = float(q.get("speed", 0.0)); if on: _on[from].append(c)
+		if c.go or not on: _in.get_or_add(int(info[c.next][0]), []).append(c)
+		_pose(c, 0.0)
+func _turn(a: int, b: int) -> int: ## which turn leads from one lane into the other, -1 if none does
+	for o: Array in info[a][7]: if int(o[0]) == b: return int(o[1])
+	return -1
 
 func _back_to_pool(v: Vehicle) -> void: v.signed_off(); v.tow(); v.hide(); v.solid(false); v.speed = 0.0; v.position.y = -500; _pool.get_or_add(v.id, []).append(v)
 
@@ -364,9 +390,9 @@ func fit() -> void:
 	_plan(at); while cars.size() > goal: _drop(cars[-1])
 	_gather()
 
-func fill() -> void:
+func fill(more := true) -> void: # more: new ones too, also where one sees them come
 	_gather(); flow.run_to(now); _plan(who.where() if not who.vehicle else who.vehicle.global_position)
-	for i in goal * 3: if cars.size() < goal: _spawn(true); if i % 10 == 9: _plan(_seen)
+	for i in goal * 3 if more else 0: if cars.size() < goal: _spawn(true); if i % 10 == 9: _plan(_seen)
 
 func _sounds(at: Vector3) -> void: # only the five nearest are heard
 	var l := cars.filter(func(c: Car) -> bool: return c.state != LOOSE); l.sort_custom(func(a: Car, b: Car) -> bool: return a.v.global_position.distance_squared_to(at) < b.v.global_position.distance_squared_to(at))

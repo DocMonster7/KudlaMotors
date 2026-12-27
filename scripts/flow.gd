@@ -46,6 +46,12 @@ func start(h: float) -> void:
 		for t in range(_first[i], _first[i + 1]): q += maxf(0.0, _u0[t] + d.lean[_at(h)] * _u1[t])
 		n[i] = minf(q * lv / 3600.0 * maxf(_long[i] / _v[i], d.step), _hold[i] * 0.6); _wait[i] = 0.0
 
+## The city as it was left. false: it does not fit.
+func again(h: float, full: PackedFloat32Array, waits: PackedFloat32Array) -> bool:
+	if full.size() != size or waits.size() != size or not is_finite(h) or h < 0.0: return false
+	for i in size: if not (full[i] >= 0.0 and full[i] <= _hold[i] * 2.0 + 1.0 and waits[i] >= 0.0 and is_finite(waits[i])): return false
+	wait(); hour = h; _hour(_at(h)); n = full.duplicate(); _wait = waits.duplicate(); return true
+
 ## Lets the city run until this hour, beside the game on another processor core.
 func run_to(h: float) -> void:
 	if hour < 0 or absf(h - hour) > 1.0: start(h); return

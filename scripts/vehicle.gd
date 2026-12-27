@@ -30,6 +30,7 @@ var _painted: Array[MeshInstance3D] = []
 static var _looks := {} ## the material of each kind
 var _parts := {} ## wheels of a ready-made model, by name
 var _look := Node3D.new() ## everything one sees; on two wheels it leans
+var rider := -1 ## which of the eight looks they have
 var _rider: Node3D ## somebody of the traffic who sits in it
 var towed := false ## the traffic moves it along its lane, no physics of its own
 var hum := 0.0 ## engine of a vehicle in the traffic, 0 to 1
@@ -243,6 +244,7 @@ func _gears(v: float, dt: float) -> void:
 	elif gear > 0 and v < tops[gear - 1] * (0.8 if _gas > 0.5 else 0.6): gear -= 1; _shift = spec.gear_change_s * 0.6
 
 func _physics_process(dt: float) -> void:
+	if freeze: speed = 0.0; return # far away, held still by main.gd: the player may have left many
 	if _rests(dt): return
 	var up := global_basis.y
 	var ahead := -global_basis.z
@@ -393,6 +395,7 @@ func seat() -> Transform3D:
 	return (global_transform if towed else get_global_transform_interpolated()) * _look.transform * Transform3D(Basis(), Vector3(s[0], s[1], s[2]))
 
 func ridden_by(number: int) -> void: # -1: nobody
+	rider = number
 	if _rider: _rider.queue_free(); _rider = null
 	if number < 0 or not spec.has("seat"): return
 	_rider = Person.sitting(number)
