@@ -80,7 +80,7 @@ func show_of(p: int, line: int) -> void:
 func _take_photo(p: int) -> void:
 	if DisplayServer.get_name() == "headless": return
 	if not _studio:
-		_studio = SubViewport.new(); _studio.size = PHOTO; _studio.own_world_3d = true; _studio.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(_studio)
+		_studio = SubViewport.new(); _studio.size = PHOTO; _studio.own_world_3d = true; _studio.render_target_update_mode = SubViewport.UPDATE_DISABLED; _studio.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_studio) # else the camera still stands where the one before needed it
 		var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color("a9cfe6"); e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color.WHITE; e.ambient_light_energy = 0.55
 		var c := Camera3D.new(); c.name = "eye"; c.environment = e; c.fov = 24; _studio.add_child(c); var sun := DirectionalLight3D.new(); sun.rotation = Vector3(-0.6, 2.6, 0); sun.light_energy = 0.7; _studio.add_child(sun); _photo.texture = _studio.get_texture()
 	if _studio.has_node("sitter"): var old := _studio.get_node("sitter"); _studio.remove_child(old); old.queue_free()
