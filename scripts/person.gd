@@ -38,6 +38,7 @@ var _near: Array[Vehicle] = [] ## vehicles close enough to matter, looked up a f
 var _in_way := false
 var _tick := randi() % 30 ## not all of them work in the same step
 var _held := 0.0 ## how long something has been in the way
+var hemmed := 0.0 ## the same on a crossing, also over turning round
 var back := Callable() ## who says what to do if it does not go away
 var _floor := NAN
 
@@ -208,6 +209,7 @@ func _walk(dt: float) -> void:
 		else: _goal = (_goal + 1) % line.size()
 		return
 	_held = _held + dt if _in_way and not waits else 0.0
+	hemmed = 0.0 if not on_road else minf(hemmed + dt, 9.0) if _in_way else maxf(0.0, hemmed - dt * 0.5)
 	if on_road and _in_way and not waits: _step_back(dt)
 	if on_road and _held > 1.0 and _held < 1.0 + dt * 1.5: _go_round()
 	if _held > 4.0 and back.is_valid(): _held = 0.0; _round.clear(); back.call(self)

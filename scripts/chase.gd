@@ -45,6 +45,15 @@ func _behind(v: Vehicle, a: Vector3, b: Vector3) -> float:
 		if o == v or o.global_position.distance_squared_to(a) > 400: continue
 		var h := o.half(); h.y = maxf(h.y, 1.75); var t := o.global_transform.affine_inverse(); if AABB(Vector3(-h.x, 0, -h.z), Vector3(h.x * 2, h.y, h.z * 2)).grow(0.3).intersects_segment(t * a, t * b): out = maxf(out, 1.0 if h.y >= 1.9 else 0.4)
 	return out
+## Never inside a vehicle: then it stays just in front of it.
+func _outside(v: Vehicle, look: Vector3, back: Vector3, far_off: float) -> float:
+	for o: Vehicle in get_tree().get_nodes_in_group("vehicles"):
+		if o == v or o.global_position.distance_squared_to(look) > 400: continue
+		var h := o.half(); var t := o.global_transform.affine_inverse(); var box := AABB(Vector3(-h.x, 0, -h.z), Vector3(h.x * 2, h.y * 2 + 0.2, h.z * 2)).grow(0.25)
+		if not box.has_point(t * (look + back * far_off)): continue
+		var hit: Variant = box.intersects_segment(t * look, t * (look + back * far_off))
+		if hit != null: far_off = maxf(1.2, (t * look).distance_to(hit) - 0.05)
+	return far_off
 func _place(k: float) -> void:
 	var v := who as Vehicle
 	var t := v.get_global_transform_interpolated() if v else (who as Player).seen()
@@ -67,6 +76,7 @@ func _place(k: float) -> void:
 	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(look, look + back * (far_off + 0.3), Vehicle.LAYER_WORLD))
 	if not h.is_empty(): far_off = maxf(0.4, look.distance_to(h.position) - 0.3)
+	if v: far_off = _outside(v, look, back, far_off)
 	global_position = look + back * far_off
 	look_at(look)
 	fov = lerpf(fov, Settings.now.view + (clampf(absf(v.speed) - 6, 0, 22) * 0.7 if v else 0.0), k)

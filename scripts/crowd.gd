@@ -169,7 +169,7 @@ func _aim(p: Person) -> void: # keeps to the left of the line, so that those who
 func _back(p: Person) -> void: # something stands in the way and stays there: they turn round
 	if not _way.has(p): return
 	var w: Array = _way[p]
-	if not w[4].is_empty() and w[4][0] == 1: var z: Array = w[4][1]; var a: Vector3 = z[1]; z[1] = z[2]; z[2] = a; p.line[1] = z[2]; z[3] = w[0]; z[4] = w[1]
+	if not w[4].is_empty() and w[4][0] == 1: var z: Array = w[4][1]; var a: Vector3 = z[1]; z[1] = z[2]; z[2] = a; p.line[1] = z[2]; var from: int = w[0]; var corner: int = w[1]; w[0] = z[3]; w[1] = z[4]; z[3] = from; z[4] = corner # both sides change places, or whoever turns round twice walks back over the road
 	elif w[4].is_empty(): w[2] = -w[2]; w[1] = clampi(w[1] + w[2], 0, _lines[w[0]].size() - 1); _aim(p)
 	p._in_way = false
 
@@ -192,7 +192,7 @@ func _next(p: Person) -> void: # has come to a corner of its line
 	if _wait.has(p):
 		var b: Array = _wait[p]
 		if b[2] != null: boarded += 1; _gone(p) # through the door
-		else: _stand(p, b[0], p.line[1])
+		else: p.on_road = false; _stand(p, b[0], p.line[1])
 		return
 	if not _way.has(p): return
 	var w: Array = _way[p]
@@ -222,7 +222,7 @@ func _physics_process(_dt: float) -> void: # one each step: is it too far away?
 		_out.erase(o); if not is_instance_valid(o[3].v) or o[3].dwell <= 0 or all.size() >= many + 2: continue
 		var q := _new(traffic.buses.who(o[0], traffic.now, traffic.kind, _r.randf())); var w := _near(Vector2(o[2].x, o[2].z)); left_bus += 1; if w[0] < 0 or w[2] > 7: _gone(q); continue # no footpath and no way beside the kerb here
 		q.show(); q.move_to(o[2]); _way[q] = [w[0], w[1] + 1, 1 if _r.randf() < 0.5 else -1, _r.randf_range(0.05, 0.42), []]; _aim(q); q.through = o[3].v
-	for p: Person in _wait.keys(): if _wait[p][2] != null and (_wait[p][2].dwell <= 0 or _wait[p][2].state != Traffic.DRIVE): p.through = null; _stand(p, _wait[p][0], _free_spot(_wait[p][0])); p.waits = p._base.origin.distance_to(p.line[1]) < 0.5 # it has gone without them
+	for p: Person in _wait.keys(): if _wait[p][2] != null and (_wait[p][2].dwell <= 0 or _wait[p][2].state != Traffic.DRIVE): p.through = null; _stand(p, _wait[p][0], _free_spot(_wait[p][0])); p.on_road = city.edge(p.where().x, p.where().z) < -0.3; p.waits = p._base.origin.distance_to(p.line[1]) < 0.5 # it has gone without them
 	if _due < 0:
 		_due = 0.5; _plan()
 		if all.size() < goal: _come()
