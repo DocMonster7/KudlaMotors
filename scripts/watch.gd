@@ -21,12 +21,12 @@ func _next() -> void:
 	await get_tree().process_frame; await get_tree().process_frame; f.start(int(main.traffic.now * 60.0)); _ready_ = true
 ## One who is on the way like this, with a good part of it before them.
 func _pick() -> int:
-	var f: Inhabitants = main.folk; var now := Papers.today(f)
+	var f: Inhabitants = main.folk
 	for go in WHO.size():
 		var w: Array = WHO[_i % WHO.size()]; _i += 1; var l := []
 		for p: int in f.trips:
 			var t: Inhabitants.Trip = f.trips[p]; if t.how != w[1] or f.drawn.has(p) or (f.now - t.t) / t.long > 0.35 or t.long < 5: continue
-			var a := Papers.age(f, p, now); if a < w[2] or a > w[3] or rows.any(func(r: Dictionary) -> bool: return r.p == p): continue
+			var a := int(f.age(p)); if a < w[2] or a > w[3] or rows.any(func(r: Dictionary) -> bool: return r.p == p): continue
 			if w[1] == 2 and f.leg(p, t)[0] != 0 and f.legs(p, t).size() > 1 and f.legs(p, t)[0][0] == 1: continue
 			l.append(p)
 		if l: _kind = w[0]; return l[randi() % l.size()]
@@ -38,7 +38,7 @@ func _process(_dt: float) -> void:
 	_t += dt; _left -= dt
 	if _ready_ and main.folk.ready():
 		_ready_ = false; var t0 := Time.get_ticks_usec(); var p := _pick(); main.follow.start(p); var f: Inhabitants = main.folk; _jumps.append((Time.get_ticks_usec() - t0) / 1000.0); _left = LOOKS * (2.0 if f.trips.has(p) and f.trips[p].how == 2 else 1.0); _ms.clear()
-		rows.append({ "p": p, "kind": _kind, "name": f.title(p), "age": Papers.age(f, p, Papers.today(f)), "at": main.day.clock(), "jump_ms": roundi(_jumps[-1]), "script_ms": 0.0, "physics_ms": 0.0, "n": 0 }); print("WATCH ", main.day.clock(), "  ", _kind, ": ", f.title(p), ", ", rows[-1].age); _settle = 1.5; return
+		rows.append({ "p": p, "kind": _kind, "name": f.title(p), "age": int(f.age(p)), "at": main.day.clock(), "jump_ms": roundi(_jumps[-1]), "script_ms": 0.0, "physics_ms": 0.0, "n": 0 }); print("WATCH ", main.day.clock(), "  ", _kind, ": ", f.title(p), ", ", rows[-1].age); _settle = 1.5; return
 	if rows.is_empty() or rows[-1].has("fps"): return
 	_settle -= dt; if _settle > 0: return # the leap across the city itself is counted apart
 	_ms.append(dt * 1000.0); _all.append(dt * 1000.0); var r: Dictionary = rows[-1]; r.script_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0; r.physics_ms += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0; r.n += 1; r.cars = main.traffic.cars.size(); r.people = main.crowd.all.size(); r.stage = main.follow.stage; r.ended = main.follow.ended

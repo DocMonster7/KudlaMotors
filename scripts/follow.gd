@@ -14,6 +14,7 @@ var body: Person
 var car: Traffic.Car
 var done := [] ## [minute, what happened], for the checks and the diary
 var ended := 0 ## trips made to the end
+var last := "" ## what became of the one before
 var _leg := 0
 var _wait := 0.0
 var _here := Vector3.ZERO
@@ -30,7 +31,8 @@ func anybody() -> int:
 	if best >= 0 and who < 0: return best
 	var m := int(folk.now)
 	for go in 4000: var p := randi() % folk.size; if not folk.trips.has(p) and folk.role[p] in [1, 2, 4, 5, 6, 7] and folk.how[p] != 0: var n := folk.next(p, m); if n - m < 90: return p
-	return randi() % folk.size
+	for go in 1000: var p := randi() % folk.size; if folk.role[p] != Inhabitants.GONE: return p
+	return 0
 
 func start(p: int) -> bool:
 	if not main.city or not main.day or main.builder.on: return false
@@ -193,6 +195,7 @@ func skip() -> void:
 
 func _physics_process(dt: float) -> void:
 	if who < 0 or not folk.ready(): return
+	if folk.role[who] == Inhabitants.GONE: last = "%s has died, %d years old" % [folk.title(who), folk.age(who)]; start(anybody()); return
 	_clock(48.0 if stage == STAYS else 1440.0)
 	match stage:
 		STAYS:
@@ -223,4 +226,4 @@ func says() -> String:
 		RIDES: s += "Rides in the bus, goes " + _to(trip.b)
 		DRIVES: s += "Goes %s %s" % [_to(trip.b), folk.HOW[trip.how]]
 	var l := PackedStringArray(); for i in range(0, _plan.size(), 4): l.append("%s %s" % [Inhabitants.clock(_plan[i]), _to(_plan[i + 1])])
-	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home")
+	return s + ("\nThis day: " if _day == today else "\nThen: ") + (", ".join(l) if l else "stays at home") + "\n%d people live here; this year %d were born and %d died" % [folk.alive, folk.births, folk.deaths] + ("\n" + last if last else "")

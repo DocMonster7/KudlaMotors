@@ -31,6 +31,7 @@ func same(a: Dictionary, b: Dictionary, when: String) -> void:
 	ok(off < 0.001 and absf(a.flow_hour - b.flow_hour) < 0.0001, "%s: the traffic of all %d roads, most difference %.4f vehicles" % [when, a.n.size(), off])
 	ok(a.own.size() == b.own.size() and far(a.own, b.own, 2) < 0.05 and far(a.own, b.own, 3) < 0.05, "%s: %d vehicles of the player where they stood, with their numbers; farthest %.3f m" % [when, b.own.size(), far(a.own, b.own, 2)])
 	ok(a.gone == b.gone, "%s: %d parking places kept empty" % [when, b.gone])
+	for i in mini(a.cars.size(), b.cars.size()): if a.cars[i][2].distance_to(b.cars[i][2]) > 0.5 or a.cars[i].slice(3) != b.cars[i].slice(3): print("       MOVED ", a.cars[i], " -> ", b.cars[i])
 	ok(far(a.cars, b.cars, 2) < 0.6 and range(a.cars.size()).all(func(i: int) -> bool: return a.cars[i].slice(3) == b.cars[i].slice(3)), "%s: %d vehicles in the traffic, each at its place, with its number and its way; farthest %.3f m" % [when, a.cars.size(), far(a.cars, b.cars, 2)])
 	ok(a.people.size() > 0 and a.people.size() <= b.people.size(), "%s: %d people were here, %d now" % [when, a.people.size(), b.people.size()])
 	var lost: Array = a.people.filter(func(p: Array) -> bool: return not b.people.any(func(q: Array) -> bool: return q[0] == p[0] and q[1] == p[1] and q[3] == p[3] and (p[3] >= 0 or Vector2(q[2].x - p[2].x, q[2].z - p[2].z).length() < 0.05)))

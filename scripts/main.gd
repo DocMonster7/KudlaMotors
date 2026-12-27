@@ -42,7 +42,7 @@ func _ready() -> void:
 	track = args.has("track") or track_next; Settings.main = self
 	var plays := DisplayServer.get_name() != "headless" and not args.has("seconds") ## somebody sits there; otherwise it is a check or a picture
 	if plays: Settings.read()
-	Register._out.clear(); Register._next.clear() # after a change of place those of the old one are gone
+	Register.fresh() # after a change of place those of the old one are gone
 	memory = Memory.new(self, plays); add_child(memory); var old := memory.old
 	date = str(args.get("date", old.get("date", date))); hour = float(args.get("hour", old.get("hour", hour)))
 	_keys(); _light()

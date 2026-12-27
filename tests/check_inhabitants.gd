@@ -9,8 +9,8 @@ func wait(s: float) -> void: for i in int(s * 60): await process_frame
 func _initialize() -> void: _run.call_deferred()
 func _run() -> void:
 	print("Inhabitants"); m = load("res://main.tscn").instantiate(); root.add_child(m); var f: Inhabitants = m.folk; var t: Traffic = m.traffic; var day := t.flow.day_of("2025-03-04")
-	var far := {}; var ways := 0; var foot := 0; for p in f.size: if f.role[p] >= Inhabitants.DAY and f.how[p] > 0: ways += 1; far[f.how[p]] = far.get(f.how[p], 0) + 1
-	ok(f.size == 100000 and absf(ways / 100000.0 - 0.305) < 0.02, "%d people, %d of them travel to work: census 36.4 %% work, 16 %% of them do not travel" % [f.size, ways])
+	var far := {}; var ways := 0; var foot := 0; for p in f.size: if f.role[p] >= Inhabitants.DAY and f.role[p] != Inhabitants.GONE and f.how[p] > 0: ways += 1; far[f.how[p]] = far.get(f.how[p], 0) + 1
+	ok(absf(f.alive - 100000) < 1500 and absf(ways / 100000.0 - 0.305) < 0.02, "%d people, %d of them travel to work: census 36.4 %% work, 16 %% of them do not travel" % [f.alive, ways])
 	ok(float(far[Inhabitants.BUS] + far[Inhabitants.AUTO]) / ways > 0.3 and far[Inhabitants.FOOT] / float(ways) > 0.15, "to work: on foot %d, by bus %d, on two wheels %d, by car %d, by auto %d" % [far[1], far[2], far[3], far[4], far[5]])
 	var none := 0; var wrong := 0; var home := 0; var n := 0
 	for p in range(0, f.size, 211): # some of them, their whole day
@@ -28,13 +28,14 @@ func _run() -> void:
 	ok(a == f.at and on == on2 and on.size() > 500, "two hours lived through and started two hours later: the same city, %d on the way" % on.size())
 	var seen := {}; var ages := [0, 0, 0]; var young := 0; var drivers := 0; var without := 0; var out := 0; var long := 0.0; var now := Papers.today(f)
 	for p in f.size:
-		var y := Papers.years(f, p); ages[0 if y < 18 else 1 if y < 60 else 2] += 1; var l := Papers.licence(f, p, now); var drives: bool = f.own[p] > 0 or f.how[p] in [3, 4]
+		var y := f.age(p); if f.role[p] == Inhabitants.GONE: continue
+		ages[0 if y < 18 else 1 if y < 60 else 2] += 1; var l := Papers.licence(f, p, now); var drives: bool = f.own[p] > 0 or f.how[p] in [3, 4]
 		if drives: drivers += 1; young += int(y < 18.2); without += int(l.is_empty()); out += int(not l.is_empty() and l.till < now)
 		if l: if seen.has(l.number) or not l.number.contains(" O") or l.given - Papers.born(f, p) < 18.0 * Papers.YEAR or l.till <= l.given: long += 1.0
 		if l: seen[l.number] = true
 	ok(ages[0] > 15000 and ages[2] > 5000 and young == 0, "%d children, %d adults, %d over 60; %d drivers, too young %d" % [ages[0], ages[1], ages[2], drivers, young])
 	ok(without > 0 and without < drivers * 0.06 and out < drivers * 0.08 and long == 0.0, "drivers without a licence %d, run out %d; numbers twice, or given too early: %d" % [without, out, long])
-	Register.take("car"); var odd := 0; for i in Register.rows.size(): var v := Papers.vehicle(f, i, "x"); odd += int(v.from >= Papers.FIRST or v.till <= v.from or not (v.number.contains("I") or v.number.contains("O")))
+	Register.take("car"); var odd := 0; for i in Register.rows.size(): var v := Papers.vehicle(f, i, "x", now); odd += int(v.from >= Papers.FIRST or v.till <= v.from or not (v.number.contains("I") or v.number.contains("O")))
 	ok(odd == 0, "papers of %d vehicles, wrong ones %d" % [Register.rows.size(), odd])
 	# one person, a whole day
 	m.traffic.sound = false; var ids := { "foot": -1, "bus": -1, "two": -1, "auto": -1 }; var by := { "foot": 1, "bus": 2, "two": 3, "auto": 5 }; var only: String = m.args.get("way", "foot")

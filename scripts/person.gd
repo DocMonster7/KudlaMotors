@@ -72,6 +72,7 @@ static func make(points: Array[Vector3], number: int, p: Person = null, who := "
 	elif old >= 60.0: p.size = 0.97; p.pace = lerpf(1.1, 0.75, clampf((old - 60.0) / 25.0, 0.0, 1.0))
 	var skin: String = pick.call(SKIN)
 	var hair: String = pick.call(HAIR); if old >= 55.0: hair = GREY[0 if old < 64.0 else 1 if old < 73.0 else 2]
+	elif hair == GREY[0] and old < 45.0: hair = HAIR[0]
 	var top: String = pick.call(["T Shirt", "T Shirt", "Dress Shirt", "Long Sleeve", "Sweater", "Tank Top"] if who == "" else ["Dress Shirt"] if who == "student" else ["T Shirt", "Long Sleeve"])
 	var legs: String = pick.call(["Long", "Long", "Long", "Shorts", "Short Skirt", "Long Skirt"] if who == "" else ["Long", "Long", "Long Skirt"] if who == "student" else ["Long"])
 	var skirt := legs.contains("Skirt")
