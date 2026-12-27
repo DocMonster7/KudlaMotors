@@ -26,6 +26,16 @@ func _run() -> void:
 	ok(none == 0 and wrong == 0, "%d trips, without a way %d, out of order %d" % [n, none, wrong]); ok(home == ceili(f.size / 211.0), "everybody is at home in the end")
 	f.start((day * 24 + 7) * 60); f.wait(); f.run_to(day * 24 + 9.0, 1 << 30); var a := f.at.duplicate(); var on := f.trips.keys(); f.start((day * 24 + 9) * 60); f.wait(); on.sort(); var on2 := f.trips.keys(); on2.sort()
 	ok(a == f.at and on == on2 and on.size() > 500, "two hours lived through and started two hours later: the same city, %d on the way" % on.size())
+	var seen := {}; var ages := [0, 0, 0]; var young := 0; var drivers := 0; var without := 0; var out := 0; var long := 0.0; var now := Papers.today(f)
+	for p in f.size:
+		var y := Papers.years(f, p); ages[0 if y < 18 else 1 if y < 60 else 2] += 1; var l := Papers.licence(f, p, now); var drives: bool = f.own[p] > 0 or f.how[p] in [3, 4]
+		if drives: drivers += 1; young += int(y < 18.2); without += int(l.is_empty()); out += int(not l.is_empty() and l.till < now)
+		if l: if seen.has(l.number) or not l.number.contains(" O") or l.given - Papers.born(f, p) < 18.0 * Papers.YEAR or l.till <= l.given: long += 1.0
+		if l: seen[l.number] = true
+	ok(ages[0] > 15000 and ages[2] > 5000 and young == 0, "%d children, %d adults, %d over 60; %d drivers, too young %d" % [ages[0], ages[1], ages[2], drivers, young])
+	ok(without > 0 and without < drivers * 0.06 and out < drivers * 0.08 and long == 0.0, "drivers without a licence %d, run out %d; numbers twice, or given too early: %d" % [without, out, long])
+	Register.take("car"); var odd := 0; for i in Register.rows.size(): var v := Papers.vehicle(f, i, "x"); odd += int(v.from >= Papers.FIRST or v.till <= v.from or not (v.number.contains("I") or v.number.contains("O")))
+	ok(odd == 0, "papers of %d vehicles, wrong ones %d" % [Register.rows.size(), odd])
 	# one person, a whole day
 	m.traffic.sound = false; var ids := { "foot": -1, "bus": -1, "two": -1, "auto": -1 }; var by := { "foot": 1, "bus": 2, "two": 3, "auto": 5 }; var only: String = m.args.get("way", "foot")
 	var least := INF; var walks := { "foot": 120.0, "bus": 60.0, "two": 250.0, "auto": 250.0 } # whoever has the shortest way of those who go like this, or the check takes an hour

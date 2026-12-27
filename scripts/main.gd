@@ -15,6 +15,7 @@ var traffic: Traffic
 var crowd: Crowd
 var folk: Inhabitants
 var follow: Follow
+var papers: Papers
 var info: Info
 var picture: Look
 var map: CityMap
@@ -99,9 +100,10 @@ func _ready() -> void:
 		traffic.fill(traffic.cars.is_empty()); crowd.fill(old.get("people", []) if crowd.many > 0 else [])
 	if city: map = CityMap.new(self); add_child(map); if not plays: map.small_on = args.has("minimap")
 	menu = Menu.new(self); add_child(menu)
-	if city: follow = Follow.new(self, folk); add_child(follow)
+	if city: follow = Follow.new(self, folk); add_child(follow); papers = Papers.new(folk, look); ui.add_child(papers)
 	if city and (args.has("tour") or args.has("shots")): add_child(Tour.new(self))
-	if plays: Settings.apply(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if plays: Settings.apply(); if not args.has("watch"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if city and args.has("watch"): add_child(Watch.new(self))
 	if plays and not straight and args.is_empty(): run(false); menu.open("start")
 	straight = false
 	if args.has("menu"): _show.call_deferred(args.menu)
@@ -203,7 +205,7 @@ func _light() -> void:
 
 func _keys() -> void:
 	if InputMap.has_action("gas"): return # known since the first scene
-	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N], "people": [KEY_P],
+	var map := { "gas": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "hand": [KEY_SPACE], "run": [KEY_SHIFT], "door": [KEY_E, KEY_F], "reset": [KEY_R], "view": [KEY_C], "free": [KEY_ESCAPE], "info": [KEY_F3], "help": [KEY_F1, KEY_H], "build": [KEY_B], "map": [KEY_M], "track": [KEY_T], "horn": [KEY_G], "hour": [KEY_N], "people": [KEY_P], "papers": [KEY_I],
 		"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN] }
 	for a in map:
 		InputMap.add_action(a, 0.12)
@@ -220,6 +222,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not running: return
 	if follow and e.is_action_pressed("people") and not builder.on: follow.start(follow.anybody()); return
 	if follow and follow.who >= 0:
+		if e.is_action_pressed("papers"): _papers = not _papers; return
 		if e.is_action_pressed("door") or e.is_action_pressed("reset"): follow.stop(); return
 		if e.is_action_pressed("hour"): follow.skip(); return
 		if e.is_action_pressed("build") or e.is_action_pressed("horn") or e.is_action_pressed("track") or e is InputEventKey and e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9: return
@@ -308,6 +311,7 @@ func _where() -> String:
 	if Engine.get_process_frames() % 40 == 0: var n := traffic.nearest(me.global_position if me else player.where()); _road = traffic.street(n[0]) if n[1] < 25 else ""
 	return _road
 var _road := ""
+var _papers := true ## of whoever is followed
 var _ahead := Vector3.FORWARD ## where one looks at the start
 
 func _process(dt: float) -> void:
@@ -320,8 +324,9 @@ func _process(dt: float) -> void:
 	var near := player.near()
 	var say := "%s   %d km/h   gear %d" % [me.title(), roundi(absf(me.speed) * 3.6), me.gear + 1] if me else "On foot%s" % ("   E  get in: " + near.title() if near else "")
 	if follow and follow.who >= 0: say = follow.says()
+	if papers: papers.show_of(follow.who if _papers and not builder.on else -1, follow.line())
 	if city: var w := _where(); say += "\n" + w + ("   " if w else "") + (day.clock() if day else "") + ("\n" + day.date(traffic.flow) if day else "")
-	if _help and follow and follow.who >= 0: say += "\nP somebody else   E back to yourself   N on to when they leave   mouse look   wheel nearer   C from above   F1 hide this\nMap: Mangalore OSS, © OpenStreetMap contributors"
+	if _help and follow and follow.who >= 0: say += "\nP somebody else   E back to yourself   N on to when they leave   I papers   mouse look   wheel nearer   C from above   F1 hide this\nMap: Mangalore OSS, © OpenStreetMap contributors"
 	elif _help: say += ("\nWASD drive   space handbrake   E get out   R upright   G horn" if me else "\nWASD walk   shift run   E get in") + "   mouse look   wheel nearer   C from above\n" + ("1 the car" if fleet.size() == 1 else "1 to 0 a vehicle") + "   B build   N an hour later   P follow somebody   T %s   F3 info   F1 hide this   M map   Esc menu\nMap: Mangalore OSS, © OpenStreetMap contributors" % ("test track" if city else "city")
 	label.text = say
 	if args.has("clean"): label.hide()

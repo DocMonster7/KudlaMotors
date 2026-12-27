@@ -48,7 +48,7 @@ func _init(t: Traffic) -> void:
 	home = two.call(size, false); work = two.call(size, false); bus = two.call(size, false); role = u1.call(size); how = u1.call(size); begins = u1.call(size); hours = u1.call(size); own = u1.call(size); _drive = u1.call(_n * _n); _foot = u1.call(_j * _j)
 	for i in many: _cells.get_or_add(Vector3i(kind[i], floori(x[i] / 2000.0), floori(y[i] / 2000.0)), PackedInt32Array()).append(i)
 	for k: String in d.day.goes: _goes.append(d.day.goes[k]); _goes_to.append({ "shop": SHOP, "visit": HOME, "worship": WORSHIP, "green": GREEN }[k])
-	at = home.duplicate(); _then.resize(size)
+	at = home.duplicate(); _then.resize(size); Person.ages = _age_of
 
 # ---- places
 ## Of a place, on the plan: x east, y towards the south like everything in the game.
@@ -228,6 +228,7 @@ func driver(i: int, m: float, group: String) -> int:
 	return l[_t._r.randi() % l.size()] if l else -1
 ## What they drive: always the same one, with the same number.
 func vehicle(p: int, by: int) -> String: return "auto" if by == AUTO else ["bike", "scooter"][p % 2] if by == TWO else ["hatchback", "sedan", "compact", "saloon", "wagon", "minivan", "mpv"][p % 7]
+func _age_of(number: int) -> float: return Papers.years(self, clampi(number - LOOKS, 0, size - 1))
 const LOOKS := 1000 ## the person with this number looks like number 1000 + p of scripts/person.gd, wherever one sees them
 func wears(p: int) -> String: return "student" if role[p] == PUPIL else "hospital" if work[p] < kind.size() and kind[work[p]] == HOSPITAL else ""
 

@@ -85,7 +85,9 @@ func _place(to: Vector3, leap := false) -> void:
 	_here = to; var pl: Player = main.player; pl._before = pl._base; pl._base.origin = to; if body and stage != RIDES: pl._base.basis = body._base.basis
 	pl._body.global_position = to; if leap: pl._before = pl._base; pl._now = Person.pose(pl._base, "stand", 0.0)
 
-func _clock(minutes: float) -> void: if main.day: main.day.sky.minutes_per_day = minutes
+func _clock(minutes: float) -> void: if main.day: main.day.sky.minutes_per_day = minutes / Engine.time_scale # the sky looks at the real clock
+## Of the vehicle they sit in, in the register.
+func line() -> int: return car.v.line if car and stage in [RIDES, DRIVES] and is_instance_valid(car.v) else -1
 func _door(place: int, what: int) -> Vector3: var q: Vector2 = folk.side(folk.lane[place], folk.s[place] / 10.0)[what]; return main.city.on_ground(q.x, q.y) # 0 at the kerb, 1 behind the wall
 func _at(place: int) -> String: var s := folk.place(who, place); return "at " + s if not s.begins_with("a place") else "outside the city"
 func _to(place: int) -> String: var s := folk.place(who, place); return s if s in ["home"] else "to " + s if not s.begins_with("a place") else "out of the city"
