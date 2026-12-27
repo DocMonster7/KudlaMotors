@@ -200,6 +200,7 @@ func _job(p: int, n: int) -> PackedInt32Array:
 
 ## What somebody does on this day, always the same: [leaves at, goes to, how, minutes it takes, ...], ends at home.
 func plan(p: int, n: int) -> PackedInt32Array:
+	_alone()
 	var l := PackedInt32Array(); var r := role[p] if p < size else AWAY # back in time, before they came
 	if r >= GONE: return l
 	var e := evening(p, n); var zero := n * 1440; var h := home[p]; var trip := PackedInt32Array([e[0], e[1], e[2], e[3], e[4], h, e[2], e[3]]) if e else l
@@ -236,6 +237,7 @@ func _one_of(k: int, from: int, reach: float, r: RandomNumberGenerator) -> int:
 	var w := PackedFloat32Array(); w.resize(l.size()); for i in l.size(): w[i] = exp(-far(from, l[i]) / reach) + 1e-9
 	return l[r.rand_weighted(w)]
 func evening(p: int, n: int) -> Array:
+	_alone()
 	if p >= size or role[p] >= GONE: return []
 	var h := house[p]; var key := h << 20 | n; var o: Dictionary = d.out; var w := _week(n)
 	var f: Dictionary = _fam.get(key, {}); if f.is_empty() and not _fam.has(key):
@@ -320,6 +322,8 @@ func start(m: int) -> void:
 func ready() -> bool:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): wait()
 	return _task < 0 and now >= 0.0
+## Plans are made with things there is only one of (_r, _who, _fam). While the other core makes them, nobody else may: the game waits until it is ready.
+func _alone() -> void: if _task >= 0 and OS.get_thread_caller_id() == OS.get_main_thread_id(): wait()
 func wait() -> void: if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
 
 ## The city lives on until this hour of the year. most: microseconds it may take now; what is left is done in the next pictures.
