@@ -7,6 +7,8 @@ func ok(what: bool, say: String) -> void:
 	print("  ", "ok   " if what else "FAIL ", say)
 func wait(s: float) -> void: for i in int(s * 60): await process_frame
 func _initialize() -> void: _run.call_deferred()
+func _way(f: Inhabitants, p: int, back: bool) -> Inhabitants.Trip:
+	var q := Inhabitants.Trip.new(); q.a = f.work[p] if back else f.home[p]; q.b = f.home[p] if back else f.work[p]; q.how = f.how[p]; return q
 func _run() -> void:
 	print("Inhabitants"); m = load("res://main.tscn").instantiate(); root.add_child(m); var f: Inhabitants = m.folk; var t: Traffic = m.traffic; var day := t.flow.day_of("2025-03-04")
 	var far := {}; var ways := 0; var foot := 0; for p in f.size: if f.role[p] >= Inhabitants.DAY and f.role[p] < Inhabitants.GONE and f.how[p] > 0: ways += 1; far[f.how[p]] = far.get(f.how[p], 0) + 1
@@ -47,7 +49,8 @@ func _run() -> void:
 		for back in 2:
 			var q := Inhabitants.Trip.new(); q.a = f.work[p] if back else f.home[p]; q.b = f.home[p] if back else f.work[p]; q.how = by[only]
 			for g: Array in f.legs(p, q): d += g[1] if g[0] != Inhabitants.BUS else f.far(q.a, q.b)
-		if d < least and d > walks[only] * 2.0 and f.plan(p, day).size() == 8: least = d; ids[only] = p
+		if m.args.has("riding"): d = f.legs(p, _way(f, p, int(m.args.get("trip", 0)) == 1))[-1][1] + walks[only] * 2.0 + f.far(f.home[p], f.work[p]) * 0.3 # the walk after getting off counts, and the ride a little
+		if d < least and d > walks[only] * 2.0 and f.plan(p, day).size() == 8 and (not m.args.has("riding") or f.plan(p, day)[int(m.args.get("trip", 0)) * 4 + 2] == by[only]): least = d; ids[only] = p
 	var one := int(m.args.get("trip", -1)); var at := 420 if one < 0 else f.plan(ids[only], day)[one * 4] - day * 1440 - 5 # --trip=0: only the first trip of the day, --trip=1: only the second
 	if m.args.has("riding"): # --riding: begins when they stand at the stop
 		var l := f.plan(ids[only], day); var q := Inhabitants.Trip.new(); q.a = f.home[ids[only]] if one == 0 else l[one * 4 - 3]; q.b = l[one * 4 + 1]; q.t = l[one * 4]; q.how = l[one * 4 + 2]; q.long = l[one * 4 + 3]
@@ -58,6 +61,7 @@ func _run() -> void:
 		if fo.stage == Follow.STAYS and fo._enters <= 0.0: fo.skip()
 		await process_frame; spent += 1.0 / 60.0
 		if m.args.has("trace") and fo.stage == Follow.RIDES and int(spent * 60) % 600 == 0: var c := fo.car; print("       bus %s lane %d of %d, to stop %s of %s, at %.0f of %.0f m, %.1f m/s, %s, served %d, dwell %.1f, stuck %.0f" % [t.buses.runs[c.run].id, c.leg, t.buses.runs[c.run].lanes.size(), fo.trip.legs[fo._leg][4], t.buses.runs[c.run].stops, c.s, c.path.long, c.v.speed, c.why, c.done, c.dwell, c.stuck])
+		if m.args.has("trace") and fo.stage == Follow.WALKS and fo.body and int(spent * 60) % 300 == 0: var b := fo.body; print("       on foot at %s, goes to %s, state %d, waits %s, in the way %s, on the road %s, held %.1f, pace %.2f, near %s" % [b._base.origin.snappedf(0.1), b.line[b._goal].snappedf(0.1), b.state, b.waits, b._in_way, b.on_road, b._held, b.pace, b._near.map(func(v: Vehicle) -> String: return "%s %.1f m %.1f m/s" % [v.id, v.global_position.distance_to(b._base.origin), v.speed])])
 		if fo.done.size() > told: told += 1; print("       %4d s, %d ms  %s  %s" % [spent, Time.get_ticks_msec() - t0, Inhabitants.clock(fo.done[told - 1][0]), fo.done[told - 1][1]])
 		if fo.stage == stage and stage != Follow.STAYS: leap = maxf(leap, Vector2(fo._here.x - last.x, fo._here.z - last.z).length())
 		last = fo._here; stage = fo.stage
